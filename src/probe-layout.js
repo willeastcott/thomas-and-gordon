@@ -1,5 +1,5 @@
 import { shedZ } from './buffers.js';
-import { pointsZ, sidingX } from './siding.js';
+import { pointsZ, sidingEnd, sidingX } from './siding.js';
 
 // The final two runs see the cleared goods road from both engines.
 // Keep a guard band around each panorama for filtering.
@@ -14,7 +14,7 @@ export const layout = {
     runs: [
         { x: 0, start: shedZ - 5, end: 1472 },
         { x: 5.6, start: -16, end: 144 },
-        { x: sidingX, start: pointsZ, end: pointsZ + 64 },
+        { x: sidingX, start: pointsZ, end: sidingEnd },
         { x: -5.6, start: 64, end: 88, clearSiding: true },
         { x: 0, start: 56, end: 120, clearSiding: true }
     ]

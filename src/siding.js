@@ -1,16 +1,20 @@
-// The ramp ends at 1295.96. One 32 m length of track curves away
-// from the running line, followed by a straight length to the stops.
-export const pointsZ = 1296;
-export const sidingX = -5.6;
-export const drinkZ = 1350;
+// The train arrives towards increasing Z. The water siding branches off
+// at the approach ramp on the opposite side of the line to the platform.
+export const pointsZ = 1216;
+export const turnoutZ = pointsZ + 16;
+export const sidingEnd = pointsZ + 128;
+export const sidingX = 6.4;
+export const drinkZ = sidingEnd - 17;
+export const clearTime = 316.34;
+export const forwardTime = 316.72;
 const fraction = (z) => Math.min(1, Math.max(0, (z - pointsZ) / 32));
-export function branchX(z) {
+export function branchX(z, width = sidingX) {
     const u = fraction(z);
-    return sidingX * u * u * (3 - 2 * u);
+    return width * u * u * (3 - 2 * u);
 }
-function gradient(z) {
+function gradient(z, width = sidingX) {
     const u = fraction(z);
-    return sidingX * 6 * u * (1 - u) / 32;
+    return width * 6 * u * (1 - u) / 32;
 }
 
 // A rigid 0-6-0 cannot bend with the track. Split the difference between
@@ -27,8 +31,8 @@ export function chassis(z) {
 
 // Keep the gauge perpendicular to the centreline. A cross section at
 // constant z is a little wider where the rails run diagonally.
-export function railX(x, z) {
-    return branchX(z) + x * Math.hypot(1, gradient(z));
+export function railX(x, z, width = sidingX) {
+    return branchX(z, width) + x * Math.hypot(1, gradient(z, width));
 }
 
 // Integrate along the curve for the axle rotation. Only the extra travel

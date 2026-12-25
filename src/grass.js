@@ -1,7 +1,6 @@
 import * as pc from 'playcanvas';
 import { Batch, draw, paint, texture, random, PI, cos, sin, range } from './engine.js';
 import { sway } from './weather.js';
-import { sidingX } from './siding.js';
 
 const soil = -0.366;
 
@@ -136,7 +135,7 @@ export async function verges() {
     const verge = await strip(rnd, 1.55, 2560);
     const field = await strip(rnd, 6.8, 2630);
     const grass = sway(paint({ gloss: 0.035, cull: pc.CULLFACE_NONE }), true);
-    return (detail, town, yard, waterRoad) => {
+    return (detail, town, yard, rightRail, turnout) => {
         const direction = rnd() < 0.5 ? -1 : 1;
         const height = town ? 0.64 : 1;
         const plant = (mesh, x, side, scale) => {
@@ -144,10 +143,10 @@ export async function verges() {
             row.setLocalScale(side, height * scale, side * direction);
         };
         const variant = rnd() < 0.5 ? 0 : 1;
-        plant(middle[variant], 2.21, 1, 1);
+        if (rightRail && !turnout) plant(middle[variant], 2.21, 1, 1);
         if (yard) plant(middle[1 - variant], -2.21, -1, 1);
         for (const side of [-1, 1]) {
-            const rail = side === 1 ? 5.6 : waterRoad ? sidingX : yard ? -5.6 : 0;
+            const rail = side === 1 ? rightRail : yard ? -5.6 : 0;
             plant(verge, rail + side * 2.21, side, 1);
             if (town) plant(field, rail + side * 3.48, side, 0.8);
         }

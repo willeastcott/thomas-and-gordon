@@ -37,7 +37,7 @@ The [English captions](../public/media/story.vtt) follow the recording through a
 | 4:31 | Four gulls leave the fence by the bridge. |
 | 4:37 | The tracking shot keeps the distant trees and the next bridge in view throughout the chase. |
 | 5:06 | Three onlookers laugh as Thomas arrives out of breath. |
-| 5:16 | Thomas takes the curved siding beyond the platform ramp. Gordon passes him on the straight main line. |
+| 5:14 | Thomas uncouples and backs clear of the points at the approach ramp. The points change. He runs forward on the water siding past the coaches, then Gordon passes on the main line. |
 | 5:27 | A close-up shows Thomas panting, with drooping eyelids and a small open mouth. |
 | 5:40 | The tank lid opens under the crane. The stream narrows as it falls, refracts the scene and breaks into droplets. |
 
@@ -51,7 +51,7 @@ The black pupil and white of each eye follow the same sphere. Their surface norm
 
 Gordon has two leading axles, three coupled driving axles and one trailing axle. Each wheelset rolls at a rate set by its tyre radius. The 120° offset between outside crankpins follows the three-cylinder [Gresley A1](https://en.wikipedia.org/wiki/LNER_Gresley_Classes_A1_and_A3). The two outside [Walschaerts valve gears](https://railwaywondersoftheworld.com/valvegears2.html) connect the centre driver to a sliding crosshead. The solver constrains the valve spindle to its axis and keeps the rods at fixed lengths through changes of direction and cutoff. The internal cylinder and its conjugated gear are omitted.
 
-The [DynamicSkyEffect](https://api.playcanvas.com/engine/classes/DynamicSkyEffect.html) provides volumetric clouds and outdoor lighting. The enamel samples 495 panoramas along the tracks. The goods siding has a second set with the trucks removed, which both engines use while Gordon rests there. Open areas in the atlas reveal the sky. A shared mirror camera renders the scenery for the side windows of all three coaches, clipped at the glass plane.
+The [DynamicSkyEffect](https://api.playcanvas.com/engine/classes/DynamicSkyEffect.html) provides volumetric clouds and outdoor lighting. The enamel samples 511 panoramas along the tracks. The goods siding has a second set with the trucks removed, which both engines use while Gordon rests there. Open areas in the atlas reveal the sky. A shared mirror camera renders the scenery for the side windows of all three coaches, clipped at the glass plane.
 
 [Hardware instancing](../src/instancing.js) groups repeated track sections, fences, trees and station buildings by mesh and material. Each camera and sun cascade has its own list of visible copies. The renderer tests each copy against the original tile limits and the view frustum, then uploads matrices only when the selection changes. Only add fixed, opaque objects to the list because their transforms are captured once when the railway is built.
 

@@ -19,7 +19,7 @@ try {
         const { app, camera, sky, sun } = await import('/src/engine.js');
         const { opening } = await import('/src/direction.js');
         const { positions, OFFSET } = await import('/src/actors.js');
-        const { pointsZ, sidingX, railX } = await import('/src/siding.js');
+        const { pointsZ, sidingX, railX, clearTime, forwardTime } = await import('/src/siding.js');
         const audio = document.querySelector('audio');
         audio.pause();
         // Advance the clock synchronously so no sample depends on the display refresh rate.
@@ -53,8 +53,6 @@ try {
                 Math.abs(p.cx - p.x)
             );
         }
-        const release = positions(315.9);
-        const clear = positions(317.8);
         const yard = positions(145.67);
         const arrival = positions(162.82);
         const departure = yard.cz + 2 * 13.41 + 6.705 < -60 && positions(148).z > yard.z &&
@@ -107,16 +105,48 @@ try {
         pose(282.24);
         if (camera.camera.farClip !== 212) throw Error('Long view leaked into the next shot');
 
-        const endRamp = Math.max(...parts('Ramp').map((m) => m.aabb.getMax().z));
-        if (pointsZ < endRamp || pointsZ - endRamp > 0.15) throw Error('Points should start at the foot of the ramp');
-        const drivers = Array.from({ length: 6 }, (_, i) => parts('Tw' + i)[0].node);
-        let wheelError = 0;
-        for (let i = 0; i <= 90; i++) {
-            const t = 315.94 + i / 25;
+        const approach = Math.min(...parts('Ramp').filter((m) => m.aabb.center.z > 1000).map((m) => m.aabb.getMin().z));
+        if (pointsZ < approach || pointsZ - approach > 1) throw Error('Points must be by the approach ramp');
+        const thomas = parts('TBuffer')[0], tender = parts('TenderBuffer')[0];
+        const rear = coaches[0].findByName('CoachRearBuffer').render.meshInstances[0];
+        const front = coaches[2].findByName('CoachFrontBuffer').render.meshInstances[0];
+        const blades = app.root.findByName('Switch blades');
+        pose(314.5);
+        const width = parts('Thomas')[0].aabb.halfExtents.x;
+        if (Math.abs(thomas.aabb.getMax().z - rear.aabb.getMin().z) > 0.01)
+            throw Error('Thomas must start coupled to the last coach');
+        for (const t of [clearTime, (clearTime + forwardTime) / 2, forwardTime]) {
             pose(t);
+            if (thomas.aabb.getMax().z >= pointsZ || positions(t).z !== positions(clearTime).z)
+                throw Error('Thomas must stand clear while the points change');
+        }
+        const drivers = Array.from({ length: 6 }, (_, i) => parts('Tw' + i)[0].node);
+        let wheelError = 0, clearance = Infinity;
+        const coachSide = parts('Coach')[0].aabb.getMax().x;
+        let lastPose = positions(314.5);
+        for (let i = 1; i <= 510; i++) {
+            const t = 314.5 + i / 60;
+            pose(t);
+            const p = positions(t);
+            if (Math.hypot(p.x - lastPose.x, p.z - lastPose.z) > 0.42 ||
+                (t <= clearTime && (p.x !== 0 || p.z > lastPose.z)) ||
+                (t > forwardTime && p.z < lastPose.z - 1e-6))
+                throw Error('Discontinuous movement through the reversal at ' + t);
+            lastPose = p;
+            const bladeAngle = blades.getLocalEulerAngles().y;
+            if (((t < clearTime || t > 319.5) && bladeAngle >= 0) ||
+                (t >= forwardTime && t < 319.2 && bladeAngle <= 0))
+                throw Error('Points set against the movement at ' + t);
+            // Project the nearest coach corner onto the turning engine's lateral axis.
+            if (t >= forwardTime && thomas.aabb.getMax().z >= rear.aabb.getMin().z) {
+                const dx = p.x - coachSide;
+                const dz = rear.aabb.getMin().z - p.z;
+                clearance = Math.min(clearance, dx * Math.cos(p.yaw) + dz * Math.sin(p.yaw) - width);
+            }
             for (const wheel of drivers) {
                 const { x, z } = wheel.getPosition();
-                wheelError = Math.max(wheelError, Math.abs(x - railX(Math.sign(wheel.getLocalPosition().x) * 1.065, z)));
+                const rail = Math.sign(wheel.getLocalPosition().x) * 1.065;
+                wheelError = Math.max(wheelError, Math.abs(x - (t >= forwardTime ? railX(rail, z) : rail)));
             }
         }
         for (const t of [316.5, 318.56, 321.87, 332.25, 341, 357, 317]) {
@@ -128,7 +158,8 @@ try {
             if (t >= 319 && Math.abs(tank.getPosition().x - sidingX) > 0.001)
                 throw Error('Thomas must stay on the water siding at ' + t);
         }
-        if (positions(319).gz + 3 >= positions(319).z || positions(322).gz + 3 <= positions(322).z ||
+        if (positions(319).gz <= positions(319).z || positions(321.25).gz + 3 >= positions(321.25).z ||
+            positions(322.62).gz + 3 <= positions(322.62).z ||
             positions(336).cz < positions(341).z + 30)
             throw Error('Gordon must pass Thomas and clear the water stop');
         pose(343);
@@ -193,10 +224,6 @@ try {
                 );
             }
         }
-        const thomas = parts('TBuffer')[0],
-            tender = parts('TenderBuffer')[0];
-        const rear = coaches[0].findByName('CoachRearBuffer').render.meshInstances[0];
-        const front = coaches[2].findByName('CoachFrontBuffer').render.meshInstances[0];
         const impacts = [];
         for (const [t, a, b] of [
             [140.96, thomas, rear],
@@ -349,8 +376,7 @@ try {
             gap,
             lift: high - low,
             maxChange,
-            release: release.cz - release.z - 10.555,
-            separation: Math.hypot(clear.cx - clear.x, clear.cz - clear.z - 10.555),
+            clearance,
             flow,
             sky: sky.cloudType
         };
@@ -439,7 +465,8 @@ try {
     console.log('Verified 15 doors and passengers, reverse seeking, contact and recovery of both buffer pairs.');
     assert(result.gap > 0, 'The flag sweep must clear the train');
     assert(result.maxChange < 1e-6, 'Thomas must stay attached for the departure and run');
-    assert(result.release > 1.5 && result.separation > 5, 'Thomas must back free before taking the siding');
+    assert(Number.isFinite(result.clearance) && result.clearance > 0, 'Coach clearance ' + result.clearance);
+    console.log('Minimum clearance past the coach', result.clearance);
     console.log('Checked the clear siding, stable chase horizon and turnout. Maximum wheel offset', result.wheelError);
     assert.deepEqual(result.flow, [false, true, true, true, false, false, true]);
     assert.equal(result.sky, 'volumetric');

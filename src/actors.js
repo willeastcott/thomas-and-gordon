@@ -1,11 +1,11 @@
 import * as pc from 'playcanvas';
 import { lidAngle } from './water.js';
 import { cylinderSteam, steamDepth } from './drains.js';
-import { opening, reveal, runUp, nextMorning, onSiding, pullIn } from './direction.js';
+import { opening, reveal, runUp, nextMorning, onSiding } from './direction.js';
 import { boarding } from './boarding.js';
 import { gust } from './weather.js';
 import { approach, bump, coupling, pickupZ, thomasStroke, tenderStroke } from './buffers.js';
-import { chassis, curveTravel, drinkZ } from './siding.js';
+import { chassis, curveTravel, drinkZ, pointsZ, clearTime, forwardTime } from './siding.js';
 import { carrying, gear, links, rest, drivingRadius } from './motion.js';
 import { app, camera, node, part, paint, texture, col, random, min, max, sin, cos, abs, PI, range } from './engine.js';
 
@@ -215,7 +215,7 @@ function locomotive(tag) {
         // The cap swings back about the hinge once Thomas is under the crane.
         lid?.setLocalEulerAngles(lidAngle(t), 0, 0);
         buffers.setLocalPosition(0, 0, big ? tenderStroke(t) * 0.5 : -thomasStroke(t) * 0.5);
-        const turning = !big && t >= pullIn;
+        const turning = !big && t >= forwardTime;
         const angle = ((turning ? z + curveTravel(z) : z) / r) % (2 * PI);
         base.setLocalPosition(x, 0, z);
         if (!big) base.setLocalEulerAngles(0, yaw * degrees, 0);
@@ -311,20 +311,21 @@ export function positions(t) {
         z = run(t);
         cz = z + 10.555;
         gz = z + OFFSET + approach(t, 181.36, coupling, 9, 1.55) - tenderStroke(t);
-    } else if (t < pullIn) {
-        x = cx = 0;
-        gx = 0;
-        z = finish - 2.45 * range(t, 314.89, 316.48);
-        cz = finish + 10.555;
-        gz = finish + OFFSET;
     } else {
-        // Pick Thomas up at the points beyond the platform. Gordon and
-        // the coaches stay on the through road for the entire departure.
-        gx = cx = 0;
-        z = 1331 - 10.65 * distance(319.15 - t, 0, 1.5) + (drinkZ - 1331) * range(t, 332.18, 339.82);
-        ({ x, yaw } = chassis(z));
-        gz = finish + OFFSET + 11 * distance(t, 316.08, 317.25) - 8.66 * distance(t, 319.14, 320.92)
-            + 13.66 * distance(t, 326.7, 330.7) - 16 * distance(t, 334.75, 337.5);
+        // Back on the straight until even the front buffers are clear.
+        // Wait for the blades to move, then run past the standing express.
+        x = gx = cx = 0;
+        const clear = pointsZ - 5;
+        z = finish + (clear - finish) * range(t, 314.62, clearTime);
+        if (t >= forwardTime) {
+            const stop = 1296;
+            const travel = distance(t, forwardTime, 317.47) - distance(t, 320.03, 321.33);
+            const duration = (320.03 + 321.33 - forwardTime - 317.47) / 2;
+            z = clear + (stop - clear) * travel / duration + (drinkZ - stop) * range(t, 332.18, 339.82);
+            ({ x, yaw } = chassis(z));
+        }
+        gz = finish + OFFSET + 5.7 * distance(t, 320.54, 321.67) + 10.3 * distance(t, 326.7, 330.7)
+            - 16 * distance(t, 334.75, 337.5);
         cz = gz - OFFSET + 10.555;
     }
     return { x, z, yaw, gx, gz, cx, cz };
@@ -383,10 +384,10 @@ function expressions(t) {
         // Follow Gordon, then let the gaze fall on “He had no breath.”
         ty = t < 303.12 ? 9 : -4;
         tx = -4;
-        gx = -16;
+        gx = -16 + 34 * range(t, 318.7, 319.7);
         if (T === 'exhausted') {
             const follow = range(t, 318.56, 318.98) - range(t, 328.57, 329.34);
-            tx = -2 + 19 * follow;
+            tx = -2 - 18 * follow;
             ty = -3 + 5 * follow - 3 * range(t, 330.99, 331.66);
         }
     }
@@ -426,8 +427,8 @@ export function cast() {
         express = expressTrain();
     }
     function animate(t, p) {
-        // Sample on the same side of each edit, even on the first frame.
-        const dt = (t >= pullIn && t < pullIn + 0.01) || (t >= reveal && t < reveal + 0.01) ? 0.01 : -0.01;
+        // Sample on the same side of the edit, even on the first frame.
+        const dt = t >= reveal && t < reveal + 0.01 ? 0.01 : -0.01;
         const q = positions(t + dt);
         const intro = t >= 0 && t < opening.end;
         const { x, z, cx, cz } = p;

@@ -1,6 +1,6 @@
 import * as pc from 'playcanvas';
 import { app, paint, draw, Batch, abs, clamp, cos, sin, PI, range } from './engine.js';
-import { pointsZ, railX } from './siding.js';
+import { turnoutZ, railX } from './siding.js';
 
 // Generate one seamless patch of crushed stone, then reuse it on every
 // 32 m track section. No downloads or image decoding on the render path.
@@ -100,7 +100,7 @@ function profile(x, z) {
     );
 }
 
-function embankment(random, turnout = false) {
+function embankment(random, turnout = 0) {
     const bed = new Batch();
     const half = [0, 0.26, 0.51, 0.78, 0.91, 1.065, 1.22, 1.4, 1.58, 1.67, 1.79, 1.942, 2.1, 2.27, 2.43, 2.61];
     const section = [
@@ -127,8 +127,8 @@ function embankment(random, turnout = false) {
             const k = bed.p.length / 3,
                 prev = k - section.length;
             bed.vertex(
-                turnout ? railX(x, pointsZ + 16 + z) : x,
-                profile(x, z) - (turnout ? 0.025 * range(z, 8, 0) : 0),
+                turnout ? railX(x, turnoutZ + z * Math.sign(turnout), abs(turnout)) : x,
+                profile(x, z) - (turnout ? 0.025 * range(z * Math.sign(turnout), 8, 0) : 0),
                 z,
                 (Math.sign(x) * tilt) / slope,
                 1 / slope,
@@ -204,8 +204,8 @@ export function permanentWay() {
         bed = embankment(random),
         loose = looseStone(random);
     const granite = paint({ gloss: 0.09 });
-    return (tile, detail, x, offset, turnout = false) => {
-        draw('Ballast', turnout ? embankment(random, true) : bed, ballast, tile, x, 0, offset, false);
+    return (tile, detail, x, offset, turnout = 0) => {
+        draw('Ballast', turnout ? embankment(random, turnout) : bed, ballast, tile, x, 0, offset, false);
         if (!turnout) draw('Loose stone', loose, granite, detail, x, 0, offset, false);
     };
 }

@@ -10,7 +10,7 @@ import { spoutZ, waterStop } from './water.js';
 import { arrivals, figure, waitingPose } from './boarding.js';
 import { contact } from './actors.js';
 import { shedZ } from './buffers.js';
-import { branchX, pointsZ, railX, sidingX } from './siding.js';
+import { branchX, pointsZ, turnoutZ, railX, sidingEnd, sidingX, clearTime, forwardTime } from './siding.js';
 import {
     app,
     node,
@@ -57,17 +57,19 @@ const polished = paint({ gloss: 0.58, metalness: 0.48 });
 const leaf = sway(paint({ gloss: 0.08 }));
 const brights = [0xe6b64e, 0xfffcde, 0xd97545, 0xf6d973];
 const foliage = [0x658442, 0x537446, 0x9ca84d, 0x748e39, 0x46744c, 0x77994a];
-function tracks(turnout = false) {
+// Signed separation of the two roads, negative for a trailing turnout.
+function tracks(turnout = 0, facing = false) {
+    const along = (z) => turnoutZ + Math.sign(turnout) * z;
     const b = new Batch(),
         r = new Batch();
     for (let i = 0; i < 40; i++) {
         const z = i * 0.8 - 15.6;
         // Extend the main sleepers at the switch instead of laying a
         // second set over them. The curved road has its own chairs.
-        const centre = turnout ? branchX(pointsZ + 16 + z) : 0;
-        const width = turnout ? Math.min(-centre, 3.319) : 3.319;
+        const centre = turnout ? branchX(along(z), abs(turnout)) : 0;
+        const width = turnout ? Math.min(centre, 3.319) : 3.319;
         b.box(
-            0.028 * sin(i * 2.35) + centre + (width - 3.319) / 2,
+            0.028 * sin(i * 2.35) + centre + (3.319 - width) / 2,
             -0.226,
             z,
             width,
@@ -76,18 +78,20 @@ function tracks(turnout = false) {
             [0x775e50, 0x71564c, 0x785f54, 0x67554a, 0x80675a][i % 5]
         );
         for (const s of [-1, 1]) {
-            const x = turnout ? railX(s * 1.065, pointsZ + 16 + z) : s * 1.065;
+            const x = turnout ? railX(s * 1.065, along(z), abs(turnout)) : s * 1.065;
             if (turnout && abs(abs(x) - 1.065) < 0.4) continue;
             b.box(x, -0.145, z, 0.377, 0.055, 0.207, 0x493933);
             b.box(x + s * 0.141, -0.102, z, 0.056, 0.076, 0.08, 0x63554c);
             b.box(x - s * 0.136, -0.109, z, 0.062, 0.053, 0.08, 0x766559);
         }
     }
-    const length = turnout ? 0.5 : 32;
+    const length = turnout || facing ? 0.5 : 32;
     for (let z = -16 + length / 2; z < 16; z += length) {
         const tieStart = b.p.length;
         const railStart = r.p.length;
         for (const s of [-1, 1]) {
+            // The two inner rails here are the movable switch blades.
+            if (facing && z < -12 && s === (turnout ? -1 : 1)) continue;
             b.box(s * 1.065, -0.096, z, 0.098, 0.127, length, 0x594740);
             r.box(s * 1.065, -0.031, z, 0.126, 0.062, length, 0xb7b6ac);
         }
@@ -95,14 +99,48 @@ function tracks(turnout = false) {
             for (const [batch, first] of [[b, tieStart], [r, railStart]]) {
                 for (let i = first; i < batch.p.length; i += 3) {
                     const depth = batch.p[i + 2];
-                    batch.p[i] = railX(batch.p[i], pointsZ + 16 + depth);
+                    batch.p[i] = railX(batch.p[i], along(depth), abs(turnout));
                     // Set the crossing a few millimetres below the running rail.
-                    batch.p[i + 1] -= 0.006 * range(depth, 4, 0);
+                    batch.p[i + 1] -= 0.006 * range(depth * Math.sign(turnout), 4, 0);
                 }
             }
         }
     }
     return [b.mesh(), r.mesh()];
+}
+
+function waterPoints(parent) {
+    // Pivot both tapered blades about their heels four metres from the toe.
+    const blades = new Batch();
+    for (let z = -3.75; z < 0; z += 0.5) {
+        for (const side of [-1, 1]) {
+            const first = blades.p.length;
+            blades.box(0, -0.091, z, 0.094, 0.119, 0.5, 0x594740);
+            blades.box(0, -0.031, z, 0.126, 0.062, 0.5, 0xb7b6ac);
+            for (let i = first; i < blades.p.length; i += 3) {
+                const d = 4 + blades.p[i + 2];
+                const taper = range(d, 2.8, 0);
+                const x = side === 1 ? 1.065 : railX(-1.065, pointsZ + d);
+                blades.p[i] = x + blades.p[i] * (1 - 0.85 * taper) - side * 0.165 * taper;
+            }
+        }
+    }
+    blades.box(1.09, -0.1, -3.2, 4.65, 0.058, 0.089, 0x433e38);
+    const rails = draw('Switch blades', blades.mesh(), polished, parent, 0, 0, pointsZ + 4, false);
+    const stand = new Batch();
+    stand.box(3.21, -0.11, pointsZ + 0.8, 1.44, 0.46, 0.55, 0x393834);
+    stand.box(3.21, 0.21, pointsZ + 0.8, 0.29, 0.38, 0.34, 0x28272a);
+    stand.add(parent);
+    const handle = new Batch();
+    handle.box(0, 0.56, 0, 0.081, 1.26, 0.09, 0x29272b);
+    handle.box(0, 0.83, 0, 0.38, 0.38, 0.22, 0xbe3422);
+    handle.box(0, 0.83, 0, 0.39, 0.11, 0.23, 0xfff3d9);
+    const lever = draw('Points lever', handle.mesh(), matte, parent, 3.21, 0.32, pointsZ + 0.8);
+    return (t) => {
+        const thrown = range(t, clearTime + 0.04, forwardTime - 0.04) - range(t, 319.2, 319.5);
+        rails.setLocalEulerAngles(0, 2.5 * (thrown - 0.5), 0);
+        lever.setLocalEulerAngles(0, 0, -52 + 104 * thrown);
+    };
 }
 const treeTypes = [];
 function makeTree(type) {
@@ -136,7 +174,7 @@ function makeTree(type) {
     }
     return m.mesh();
 }
-function fence(style, length = 8) {
+function fence(style) {
     const m = new Batch();
     const c = style ? 0xe8e0cd : 0x806344;
     for (let i = 0; i < 4; i++) {
@@ -144,8 +182,6 @@ function fence(style, length = 8) {
         if (style) for (let k = 1; k < 8; k++) m.box(0, 0.394, i * 2 - 3.93 + k * 0.25, 0.095, 1.404, 0.141, c);
     }
     for (let y of [0.133, 0.756]) m.box(0.052, y, 0, 0.091, 0.109, 8, c);
-    // Keep uniform instance transforms even on the short return panels.
-    if (length !== 8) for (let i = 2; i < m.p.length; i += 3) m.p[i] *= length / 8;
     return m.mesh();
 }
 function bank() {
@@ -194,7 +230,8 @@ export function buildRailway() {
 }
 
 async function countryside(ties, steel, hedge, ballast) {
-    const pole = telegraph(), railing = fence(0), white = fence(1), shortFence = fence(1, 2.8);
+    const main = tracks(0, true);
+    const pole = telegraph(), railing = fence(0), white = fence(1);
     const field = new Batch();
     const plantGrass = await verges();
     field.box(0, -0.599, 0, 350, 0.466, 32, 0xffffff);
@@ -210,7 +247,12 @@ async function countryside(ties, steel, hedge, ballast) {
         const tile = node('Lineside ' + z, app.root, 0, 0, z);
         const town = z < 144 || z > 1190;
         const yard = z <= -80 || (z >= 80 && z <= 112);
-        const waterRoad = z >= pointsZ && z <= pointsZ + 64;
+        // The second country road merges before the station throat.
+        // Keep the main line straight throughout, including the platform.
+        const mergeZ = turnoutZ - 96;
+        const waterRoad = z > pointsZ && z < sidingEnd;
+        const turnout = z === mergeZ ? -5.6 : z === turnoutZ ? sidingX : 0;
+        const roads = yard ? [-5.6, 0, 5.6] : z < mergeZ ? [0, 5.6] : waterRoad && !turnout ? [0, sidingX] : [0];
         const detail = node('Near track', tile);
         tiles.push({ tile, detail, z });
         // Extend the three roads into the sheds, keeping the seeded
@@ -218,30 +260,24 @@ async function countryside(ties, steel, hedge, ballast) {
         const sections = z === -144 ? [-32, 0] : [0];
         for (const dz of sections) {
             draw('Grass', land, grass, tile, 0, 0, dz, false);
-            for (const x of yard ? [-5.6, 0, 5.6] : [0, 5.6]) {
+            for (const x of roads) {
                 const offset = dz + (x < 0 ? -3.2 * Math.sign(z) : 0);
                 ballast(tile, detail, x, offset);
-                draw('Sleepers', ties, timber, tile, x, 0, offset, false);
-                draw('Rails', steel, polished, tile, x, 0, offset, false);
+                draw('Sleepers', z === turnoutZ ? main[0] : ties, timber, tile, x, 0, offset, false);
+                draw('Rails', z === turnoutZ ? main[1] : steel, polished, tile, x, 0, offset, false);
             }
         }
-        if (z === pointsZ || z === pointsZ + 32) {
-            const turnout = z === pointsZ;
-            const x = turnout ? 0 : sidingX;
-            const [sleepers, rails] = turnout ? tracks(true) : [ties, steel];
-            ballast(tile, detail, x, 16, turnout);
-            draw('Sleepers', sleepers, timber, tile, x, 0, 16, false);
-            draw('Rails', rails, polished, tile, x, 0, 16, false);
+        if (turnout) {
+            const [sleepers, rails] = tracks(turnout, z === turnoutZ);
+            ballast(tile, detail, 0, 0, turnout);
+            draw('Sleepers', sleepers, timber, tile, 0, 0, 0, false);
+            draw('Rails', rails, polished, tile, 0, 0, 0, false);
         }
-        plantGrass(detail, town, yard, waterRoad);
+        plantGrass(detail, town, yard, turnout ? abs(turnout) : roads.at(-1), !!turnout);
         const hills = new Batch();
         const bushes = new Batch();
         for (const s of [-1, 1]) {
-            const edge = s < 0 && waterRoad ? sidingX - 6.8 : (town ? 12.4 : 5.76) * s + 2.8;
-            if (s < 0 && (z === pointsZ || z === pointsZ + 64)) {
-                const corner = draw('Fence', shortFence, matte, tile, -11, 0, z === pointsZ ? -16 : 16);
-                corner.setLocalEulerAngles(0, 90, 0);
-            }
+            const edge = (town ? 12.4 : 5.76) * s + 2.8;
             for (let j = 0; j < 3; j++) {
                 hills.blob(
                     s * random(67, 109),
@@ -269,7 +305,7 @@ async function countryside(ties, steel, hedge, ballast) {
             }
             for (let j = 0; j < 2; j++) {
                 if (!town || z > 38) draw('Hedge', hedge, leaf, tile, edge + 2.041 * s, 0, j * 16 - 8);
-                const x = town ? s * random(16, 28) - (waterRoad && s < 0 ? 6 : 0) : edge + s * random(9, 17);
+                const x = town ? s * random(16, 28) : edge + s * random(9, 17);
                 const tree = draw(
                     'Elm',
                     treeTypes[floor(random(0, 6))],
@@ -284,7 +320,6 @@ async function countryside(ties, steel, hedge, ballast) {
             }
             if (town || random() < 0.48) {
                 const house = part('House', tile, s * random(18, 33) + 2.8, -0.348, random(-12, 12), 90 * s);
-                if (s < 0 && waterRoad) house.translateLocal(0, 0, 5);
                 const f = random(0.7, 1.237);
                 house.setLocalScale(f, f, f);
             }
@@ -302,7 +337,7 @@ async function countryside(ties, steel, hedge, ballast) {
                     9
                 );
         }
-        if (!town || z > 41) draw('Post', pole, matte, tile, waterRoad ? -11.65 : town ? -8.77 : -3.79, 0, 9);
+        if (!town || z > 41) draw('Post', pole, matte, tile, town ? -8.77 : -3.79, 0, 9);
         hills.add(tile, grass, false);
         bushes.add(tile, leaf, false);
     }
@@ -439,8 +474,8 @@ function buildStations() {
         contact(truck, 0, 3.96, 9.16);
     }
 
-    // Stop the level paving a little short of the water crane, leaving room
-    // for a full ramp at each end. The trackside edges line up with the coping.
+    // The water siding branches off beside the approach ramp.
+    const setPoints = waterPoints(country);
     const small = new Batch();
     const start = 1223.56,
         end = start + 64;
@@ -457,10 +492,10 @@ function buildStations() {
     small.box(sidingX - 3.51, -0.26, spoutZ, 1.49, 0.30, 1.49, 0x797771);
     // The transverse stop sits just short of the end of the rails.
     for (const x of [sidingX - 1.065, sidingX + 1.065]) {
-        small.box(x, 0.45, 1359.32, 0.19, 1.08, 0.3, 0x44332b);
-        small.box(x, 0.96, 1359.04, 0.57, 0.33, 0.15, 0xe4dbce);
+        small.box(x, 0.45, sidingEnd - 0.68, 0.19, 1.08, 0.3, 0x44332b);
+        small.box(x, 0.96, sidingEnd - 0.96, 0.57, 0.33, 0.15, 0xe4dbce);
     }
-    small.box(sidingX, 0.956, 1359.17, 3.012, 0.394, 0.153, 0xad3925);
+    small.box(sidingX, 0.956, sidingEnd - 0.83, 3.012, 0.394, 0.153, 0xad3925);
     small.add(country);
     const react = platformReaction(country);
     const spectators = [];
@@ -480,7 +515,7 @@ function buildStations() {
     part('SignalBox', country, 13.43, -0.3, 1295);
     part('Tank', country, sidingX - 3.51, 0, spoutZ, 180);
     const fillTank = waterStop(country);
-    const driver = part('Driver', country, sidingX - 4.667, -0.366, spoutZ + 0.125, 72);
+    const driver = part('Driver', country, sidingX - 4.06, -0.366, spoutZ - 1.25, 45);
     contact(driver, 0, 0.8, 0.55, 0.005);
     const fly = gulls();
     const barrow = luggageBarrow(town, contact);
@@ -498,6 +533,7 @@ function buildStations() {
         }
         country.enabled = z > 1055;
         if (country.enabled) {
+            setPoints(t);
             react(t);
             for (const pose of spectators) pose(t);
         }

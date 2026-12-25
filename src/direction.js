@@ -8,7 +8,6 @@ export const nextMorning = 113.6;
 export const onSiding = (t) => t >= reveal && t < nextMorning;
 export const chase = 277;
 export const chaseEnd = 282.24;
-export const pullIn = 315.94;
 
 // Audio seconds, dolly anchor, then camera x,y,z and point of interest x,y,z,
 // vertical field of view. Shot endpoints share the anchor of the first frame.
@@ -103,15 +102,15 @@ export const shots = [
         [-0.7, 2.54, 1232.54, -3.35, 2.67, 1232.32, 38]
     ],
     [307.48, 'T', [3.98, 2.74, 4.41, 0, 2.93, 2.28, 34], [3.51, 3.07, 4.08, 0, 2.97, 2.39, 31]],
-    [314.16, 'world', [6.53, 2.24, 1234.3, 0, 1.81, 1232.83, 37], [7.3, 2.84, 1234.17, 0, 1.88, 1231.46, 38]],
-    // See the turnout beyond the ramp from above, then look back along
-    // both roads as Gordon draws level with Thomas.
-    [pullIn, 'T', [12.4, 12.6, 3.67, -0.5, 1, 1.65, 39], [10.41, 8.6, 12.31, 1.01, 1.42, 0.6, 33]],
-    [318.56, 'world', [0.85, 4.45, 1351, -3.58, 2.22, 1330, 28], [-2.46, 2.9, 1348, -2.72, 2.66, 1335, 29]],
-    [321.88, 'G', [-2.87, 2.48, 11.44, 0, 3.09, 5.02, 32], [-2.18, 3.16, 10.62, 0, 3.25, 5.63, 31]],
-    [327.14, 'T', [1.84, 3.45, 7.57, 0, 2.94, 2.62, 27], [0.18, 2.93, 7.41, 0, 2.92, 2.66, 29]],
+    [314.16, 'world', [6.53, 2.24, 1234.3, 0, 1.81, 1232.83, 37], [7.6, 3, 1233.8, 0, 2, 1230.7, 39]],
+    // Hold on the points through the reversal, then look back along
+    // both roads to see Thomas draw ahead and Gordon pass him in turn.
+    [315.22, 'world', [15, 14, 1223, 0, 1.3, 1218, 46], [16, 13, 1250, 5.8, 1.3, 1243, 46]],
+    [318.56, 'world', [7.6, 7.7, 1311, 2.45, 1.36, 1281, 30], [3.6, 3, 1314, 3.2, 2.4, 1299, 30]],
+    [322.64, 'G', [1.73, 2.48, 11.44, 0, 3.09, 5.02, 32], [1.09, 3.16, 10.62, 0, 3.25, 5.63, 31]],
+    [327.14, 'T', [-1.84, 3.45, 7.57, 0, 2.94, 2.62, 27], [-0.18, 2.93, 7.41, 0, 2.92, 2.66, 29]],
     [332.24, 'T', [3.15, 2.12, 11.64, 0, 2.43, 0.47, 31], [3.57, 3.25, 10.97, -0.45, 2.47, 0.65, 32]],
-    [337.63, 'T', [-7.55, 5.3, 13.3, -1.77, 2.73, 1.45, 26], [-7.19, 5.31, 7.22, -1.49, 3, 1.28, 37]],
+    [338.52, 'T', [-5.64, 5.53, 10.37, -1.4, 2.78, 1.45, 31], [-7.19, 5.31, 7.22, -1.49, 3, 1.28, 37]],
     [341.46, 'T', [-3.22, 5.17, 4.14, -1.11, 3.71, 1.16, 26], [-3.06, 4.65, 3.87, -1.11, 3.65, 1.17, 24]],
     [346.47, 'T', [0.62, 2.89, 7.7, 0, 2.95, 2.76, 26], [1.52, 3.22, 7.81, 0, 2.92, 2.68, 27]],
     [350.71, 'T', [5.46, 3.48, 9.41, 0, 2.38, 1, 33], [9.94, 4.74, 13, -1, 2.08, 0, 31]]
@@ -137,7 +136,7 @@ const clearance = new Map([
     [198.56, 0.58],
     [210.62, 0.65],
     [220.78, 0.55],
-    [337.63, 0.64],
+    [338.52, 0.64],
     [341.46, 0.55]
 ]);
 export function direct(t, p, view) {
@@ -155,6 +154,7 @@ export function direct(t, p, view) {
     if (start === opening.station) move = range(t, 21.2, 27.1);
     if (start === 39.86) move = range(t, 40.69, 43.89);
     if (start === 68.62) move = range(t, 68.62, 73.96);
+    if (start === 315.22) move = Math.pow(max(0, (t - 317.1) / (end - 317.1)), 1.65);
     const [dx, h, dz, tx, y, tz, fov] = a.map((v, k) => mix(v, b[k], move));
     const jump = range(t, 73.94, 74.12) - range(t, 74.12, 74.46);
     const jolt = 0.31 * jump + sin(21 * (t - 140.98)) * 0.033 * range(t, 140.91, 141.12) * (1 - range(t, 141, 141.69));
@@ -182,7 +182,8 @@ export function direct(t, p, view) {
     // The boarding camera looks just past the nearest canopy column.
     camera.camera.nearClip = start === 190.22 ? 1.64 : max(0.85, min(2.4, distance * 0.14));
     frame.dof.focusDistance = distance * 0.94;
-    frame.dof.focusRange = anchor === 'intro' ? (start === 0 ? 205 : 68) : max(2.5, distance * 0.48);
+    const focusSpan = start === 318.56 ? 1.2 : 0.48;
+    frame.dof.focusRange = anchor === 'intro' ? (start === 0 ? 205 : 68) : max(2.5, distance * focusSpan);
     // Set the key light before CameraFrame updates the sky and shadow map.
     sky.azimuth = t >= opening.bridge && t < opening.end ? 53 : morning;
     sky.seconds = Math.max(0, t);

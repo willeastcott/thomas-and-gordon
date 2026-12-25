@@ -7,7 +7,7 @@ const tileWidth = width + 2 * border;
 const tileHeight = height + 2 * border;
 
 export async function loadProbes(device) {
-    const response = await fetch(window.sceneryURL || './media/scenery-probes.webp?v=siding');
+    const response = await fetch(window.sceneryURL || './media/scenery-probes.webp?v=points');
     if (!response.ok) throw Error('Reflection atlas download failed (' + response.status + ')');
     const image = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'none' });
     if (image.width !== tileWidth * columns || image.height !== tileHeight * rows) {
@@ -49,14 +49,14 @@ function railwayEnvironment(device) {
 
         vec4 reflectScenery(vec3 ray) {
             vec3 p = vPositionW;
-            float rightTrack = step(${track / 2}, p.x);
+            float rightTrack = p.z < 200.0 ? step(${track / 2}, p.x) : 0.0;
             float base = mix(${origin(runs[0])}, ${origin(runs[1])}, rightTrack);
             float trackX = rightTrack * ${track};
             if (restingOnSiding > 0.5) {
                 float goodsRoad = step(${track / 2}, -p.x);
                 base = mix(${origin(runs[4])}, ${origin(runs[3])}, goodsRoad);
                 trackX = -goodsRoad * ${track};
-            } else if (p.z >= ${runs[2].start}.0 && p.x < ${runs[2].x / 2}) {
+            } else if (p.z >= ${runs[2].start}.0 && p.z < ${runs[2].end}.0 && p.x > ${runs[2].x / 2}) {
                 base = ${origin(runs[2])};
                 trackX = ${runs[2].x};
             }

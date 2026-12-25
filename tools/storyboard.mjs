@@ -13,7 +13,7 @@ const cues = [
     [248, 'Gathering speed'],
     [272.65, 'Under the bridge'],
     [306.4, 'Everyone laughed'],
-    [320.6, 'A lesson for Thomas'],
+    [321.5, 'A lesson for Thomas'],
     [343.2, 'A long drink'],
     [353.3, 'Time to rest']
 ];
