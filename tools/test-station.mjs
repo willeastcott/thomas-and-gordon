@@ -159,16 +159,25 @@ try {
             if (t >= alongside && Math.abs(tank.getPosition().x - sidingX) > 0.001)
                 throw Error('Thomas must stay on the water siding at ' + t);
         }
-        pose(alongside);
+        const rolling = positions(alongside);
+        const pair = positions(alongside + 1);
+        pose(alongside + 1);
         const faceGap = parts('Ggrin')[0].aabb.center.z - parts('Texhausted')[0].aabb.center.z;
-        const pair = positions(alongside);
-        if (Math.abs(faceGap) > 0.3 || positions(alongside - 0.01).z >= pair.cz ||
-            positions(332).z !== pair.z || positions(318.74).gz !== pair.gz)
-            throw Error('Cut from the rear coach to both engines at rest with their faces level');
-        const initialTravel = positions(320).gz - pair.gz;
-        const nextSecond = positions(321).gz - positions(320).gz;
+        if (positions(alongside - 0.01).z >= rolling.cz || pair.z - rolling.z < 1 ||
+            Math.abs(faceGap) > 0.3 || positions(332).z !== pair.z)
+            throw Error('Thomas must roll to a stop level with Gordon and wait there');
+        let lastStep = Infinity;
+        for (let i = 1; i <= 25; i++) {
+            const step = positions(alongside + i / 25).z - positions(alongside + (i - 1) / 25).z;
+            if (step <= 0 || step >= lastStep) throw Error('Thomas must slow throughout the first second');
+            lastStep = step;
+        }
+        if (lastStep > 0.001 || positions(319.74).gz !== rolling.gz || positions(319.84).gz <= rolling.gz)
+            throw Error('Thomas must settle before Gordon departs at 5:19.74');
+        const initialTravel = positions(321).gz - pair.gz;
+        const nextSecond = positions(322).gz - positions(321).gz;
         if (initialTravel <= 0 || initialTravel > 0.4 || nextSecond < initialTravel || nextSecond > 1 ||
-            positions(322.62).gz - pair.gz < 2 || positions(322.62).gz - pair.gz > 5 ||
+            positions(323.62).gz - pair.gz < 2 || positions(323.62).gz - pair.gz > 5 ||
             positions(336).cz < positions(341).z + 30)
             throw Error('Gordon must ease past Thomas and clear the water stop');
         pose(343);
@@ -283,7 +292,10 @@ try {
         }
         const turning = exhaustAt(318.17);
         const beside = exhaustAt(alongside);
-        if (beside.some((p) => Math.abs(p.z - pair.z - 2.125) > 4))
+        // The shot opens in motion, with a trail up to 2.2 seconds old.
+        const approachSpeed = (positions(alongside + 0.01).z - rolling.z) / 0.01;
+        const lipZ = rolling.z + 2.125;
+        if (beside.some((p) => p.z < lipZ - 2.2 * approachSpeed - 4 || p.z > lipZ + 4))
             throw Error('Steam from the approach carried across the cut');
         if (exhaustAt(318.17).some((p, i) => p.distance(turning[i]) > 0.001))
             throw Error('Steam changed after a backward seek');

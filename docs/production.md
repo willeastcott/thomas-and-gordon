@@ -38,7 +38,7 @@ The [English captions](../public/media/story.vtt) follow the recording through a
 | 4:37 | The tracking shot keeps the distant trees and the next bridge in view throughout the chase. |
 | 5:06 | Three onlookers laugh as Thomas arrives out of breath. |
 | 5:14 | Thomas uncouples, backs clear of the points at the approach ramp and takes the siding. |
-| 5:18 | Cut to the engines standing side by side. Gordon eases away on the main line. |
+| 5:18 | Thomas rolls to a stop beside Gordon over one second. After a short pause, Gordon eases away on the main line. |
 | 5:27 | A close-up shows Thomas panting, with drooping eyelids and a small open mouth. |
 | 5:40 | The tank lid opens under the crane. The stream narrows as it falls, refracts the scene and breaks into droplets. |
 

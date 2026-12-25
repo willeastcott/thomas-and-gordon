@@ -369,15 +369,15 @@ export function positions(t) {
         const clear = pointsZ - 5;
         z = finish + (clear - finish) * range(t, 314.62, clearTime);
         if (t >= forwardTime) {
-            // Skip the length of the train at the cut. Gordon's face is
-            // three units farther forward than Thomas's on the chassis.
+            // At the cut Thomas is still rolling. Brake for one second
+            // to bring his face level with Gordon's longer smokebox.
             const stop = finish + OFFSET + 3;
             z = t < alongside
                 ? clear + 18 * distance(t, forwardTime, 317.47)
-                : stop + (drinkZ - stop) * range(t, 332.18, 339.82);
+                : stop - 5 * distance(alongside + 1 - t, 0, 1) + (drinkZ - stop) * range(t, 332.18, 339.82);
             ({ x, yaw } = chassis(z));
         }
-        gz = finish + OFFSET + 16 * (distance(t, 318.74, 334.12) - distance(t, 334.75, 337.5));
+        gz = finish + OFFSET + 16 * (distance(t, 319.74, 335.12) - distance(t, 335.75, 338.5));
         cz = gz - OFFSET + 10.555;
     }
     return { x, z, yaw, gx, gz, cx, cz };
