@@ -40,13 +40,6 @@ for s in (-1,1):
         box('Axlebox',(s*1.343,y,radius),(.27,.347,.351),black,.036)
         box('Oil box',(s*1.488,y,radius),(.068,.27,.249),gun,.019)
         box('Oil lid',(s*1.5,y,.711),(.113,.29,.05),graphite,.008)
-    # The coach ends are solid timber without the express gangway.
-    crown=[(x,4.549-.257*(x/1.605)**2) for x in arc(-1.493,1.493,28)]
-    slab('End panel',crown+[(1.493,1.363),(-1.493,1.363)],s*4.917-.067,s*4.917+.067,endgrain,1,.012)
-    for k in (-1,1):
-        box('End post',(k*1.418,s*4.983,2.833),(.116,.061,2.917),walnut,.009)
-        wire('Grab rail',[(k*1.236,s*y,z) for y,z in
-            ((4.976,1.688),(5.079,1.714),(5.079,3.124),(4.976,3.156))],.025,graphite)
     box('Waist panel',(s*1.43,0,1.974),(.133,9.877,1.217),teak,.008)
     box('Fascia',(s*1.433,0,4.044),(.135,9.881,.502),teak,.009)
     for h in (1.42,2.532,3.874,4.217):
@@ -79,9 +72,13 @@ for j in range(4):
         box('Bench seat',(0,y-k*.22,1.796),(2.681,.63,.183),seat,.042)
 
 group('TeakCoachGlass')
+light_inner,light_outer=.841,1.145
+light_bottom=2.633
 for s in (-1,1):
     for j in range(12):
         coach_pane(0,s*1.489,(j-5.5)*.8,3.19,.505,1.187,s)
+    # The shared glazing turns end for end on Clarabel.
+    coach_pane(1,-4.918,s*(light_inner+light_outer)/2,3.283,.312,1.32,1)
 
 # The player mirrors the longitudinal pivot to fit the second wheelset.
 group('TeakAxle',(0,-axle_y,radius))
@@ -103,6 +100,7 @@ def fit_stock(keys,dy=0):
             fitted.objects.link(copy)
             copy.parent=root
             copy.location.y+=dy
+            if key=='TeakCoachGlass': copy.rotation_euler.z=pi
 fit_stock(['TeakAxle'],2*axle_y)
 
 # Signwriting as strokes in the panel plane keeps the lettering editable
@@ -132,16 +130,103 @@ def signwriting(name,s):
                  .022,ivory,curved=True)
         u+=widths[c]
 
+varnish=paint('Varnished teak ends','AD6032',.36,0,.24)
+ink=paint('Painted lashes and lips','201416',.44)
+peach=paint('Warm eyelids','EDBA91',.39)
+ivory_paint=paint('Ivory eye paint','F4EBE3',.38)
+eye_edge=paint('Lower lid shadow','613527',.42)
+
+def coach_ends(end):
+    # Annie looks towards Thomas. Clarabel looks back along the line.
+    # Keep the grab irons and dark end posts only on their coupled ends.
+    crown=[(x,4.549-.257*(x/1.605)**2) for x in arc(-1.493,1.493,28)]
+    slab('End panel',crown+[(1.493,1.363),(-1.493,1.363)],-end*4.917-.067,-end*4.917+.067,endgrain,1,.012)
+    for k in (-1,1):
+        box('End post',(k*1.418,-end*4.983,2.833),(.116,.061,2.917),walnut,.009)
+        wire('Grab rail',[(k*1.236,-end*y,z) for y,z in
+            ((4.976,1.688),(5.079,1.714),(5.079,3.124),(4.976,3.156))],.025,graphite)
+
+    # Narrow, recessed end lights have sloped heads following the roof.
+    def panel(points):
+        slab('Teak face panel',points,end*4.917-.067,end*4.917+.067,varnish,1)
+    a,b=light_inner,light_outer
+    panel(crown+[(1.493,3.817),(b,3.817),(a,3.936),(-a,3.936),(-b,3.817),(-1.493,3.817)])
+    panel([(-1.493,light_bottom),(1.493,light_bottom),(1.493,1.363),(-1.493,1.363)])
+    panel([(-a,3.936),(a,3.936),(a,light_bottom),(-a,light_bottom)])
+    for k in (-1,1):
+        panel([(k*b,3.817),(k*1.493,3.817),(k*1.493,light_bottom),(k*b,light_bottom)])
+    edge=[(x,4.629-.257*(x/1.605)**2) for x in arc(-1.596,1.596,32)]
+    slab('Roof end trim',edge+[(x,z-.105) for x,z in reversed(edge)],end*5.077-.023,end*5.077+.023,graphite,1,.009)
+
+def wooden_nose(end):
+    # Horizontal sections run from the panel up over a softened ridge
+    # and back down. Turn the tip under sharply to catch a triangle of shade.
+    sections=[(3.748,.129,0),(3.681,.136,.006),(3.566,.148,.029),
+              (3.463,.16,.069),(3.332,.176,.134),(3.149,.201,.237),
+              (2.981,.227,.332),(2.937,.234,.353),(2.907,.238,.354),
+              (2.881,.242,.337),(2.84,.249,.261),(2.749,.264,.039),(2.734,.267,0)]
+    ridge=[(-1,0),(-.872,.022),(-.756,.113),(-.35,.76),(-.19,.924),
+           (-.08,.985),(0,1),(.08,.985),(.19,.924),(.35,.76),(.756,.113),(.872,.022),(1,0)]
+    vs=[(-end*x*w,end*(4.981+d*r),z) for z,w,d in sections for x,r in ridge]
+    n=len(ridge)
+    fs=[(j,j+n,j+n+1,j+1) for row in range(len(sections)-1)
+        for j in range(row*n,row*n+n-1)]
+    geo('Carved coach nose',vs,fs,varnish,smooth=True)
+
 def coach_details(name,end):
     group(name)
+    coach_ends(end)
+    wooden_nose(end)
+    annie=name=='Annie'
+    # Hand-painted details use the same viewer-relative coordinates at
+    # opposite ends of the train. Keep the paint flat against the wood.
+    def brush(label,outline,material,depth=4.989):
+        vs=[(-end*x,end*depth,z) for x,z in outline]
+        area=sum(x*h-z*u for (x,z),(u,h) in zip(outline,outline[1:]+outline[:1]))
+        face=list(range(len(vs)))
+        geo(label,vs,[face if area>0 else face[::-1]],material)
+
     for s in (-1,1):
         signwriting(name,s)
-        x=s*.511
-        oval('Eye',(x,end*4.984,3.171),(.283,.102,.339),white,20)
-        oval('Pupil',(x-.045,end*5.068,3.182),(.148,.057,.206),pupil,16)
-        wire('Eyebrow',[(x+.34*t,end*4.993,3.791-.15*t*t) for t in arc(-1,1,10)],.036,brow)
-    oval('Nose',(0,end*4.981,2.69),(.217,.156,.23),bead,16)
-    wire('Smile',[(.516*t,end*4.989,2.108+.166*t*t) for t in arc(-1,1,16)],.038,mouth)
+        cx=s*(.516 if annie else .49)
+        cz=3.416 if annie else 3.4
+        slope=-s*((.294-.064*s) if annie else .51)
+        def lid(x):
+            return cz+slope*(x-cx)+(.008 if annie else .022)
+
+        # Clip both the oval white and the pupil at the very same lash.
+        def oval_paint(label,x,z,w,h,material,depth,upper=False):
+            loop=[(x+w*cos(t),z+h*sin(t)) for t in arc(0,tau,40)[:-1]]
+            outline=[]
+            for p,q in zip(loop,loop[1:]+loop[:1]):
+                u=p[1]-lid(p[0])
+                v=q[1]-lid(q[0])
+                if (u>0)==upper: outline.append(p)
+                if u*v<0:
+                    cross=p[0]+(q[0]-p[0])*u/(u-v)
+                    outline.append((cross,lid(cross)))
+            brush(label,outline,material,depth)
+        oval_paint('Lower eye rim',cx,cz,.2,.349,eye_edge,4.988)
+        oval_paint('Ivory eye',cx,cz,.174,.307,ivory_paint,4.992)
+        oval_paint('Coach pupil',cx-.074,cz-.082,.091,.139,pupil,4.996)
+        oval_paint('Painted eyelid',cx,cz,.184,.333,peach,4.988,True)
+        lash=[(-.248,.004),(-.225,.018),(-.08,.024),(.157,.022),(.233,.012),
+              (.245,-.007),(.175,-.023),(-.143,-.017),(-.238,-.013)]
+        brush('Lash line',[(cx+s*x,lid(cx+s*x)+z) for x,z in lash],ink,5)
+
+    width=1 if annie else .89
+    lips=[(-.267,.048),(-.16,.018),(-.114,.012),(-.078,.044),(-.058,.048),
+          (-.033,.041),(0,.018),(.033,.043),(.057,.048),(.079,.042),(.119,.014),
+          (.162,.019),(.273,.066),(.205,.007),(.151,-.025),(.082,-.05),
+          (.009,-.056),(-.074,-.048),(-.155,-.023),(-.222,.014)]
+    brush('Painted smile',[(x*width,2.212+z) for x,z in lips],ink)
+    for k in (-1,1):
+        crease=[(.277,.128),(.292,.149),(.311,.111),(.354,-.046),
+                (.366,-.118),(.326,-.062),(.287,.025),(.275,.083)]
+        brush('Smile crease',[(k*x*width,2.237+z) for x,z in crease],ink)
+    brush('Chin stroke',[(x*width,1.949+z) for x,z in
+          [(-.102,-.012),(-.057,.017),(.009,.028),(.067,.017),(.098,-.001),(.016,-.006)]],ink)
+
 coach_details('Annie',-1)
 start('18   Clarabel',(22,5.55,0))
 fit_stock(['TeakCoach','TeakCoachGlass','TeakAxle'])

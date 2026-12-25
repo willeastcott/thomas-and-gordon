@@ -169,14 +169,20 @@ for pane in fittings('Wayside','Upper pane')+fittings('Wayside','Lower pane')+fi
     assert bottom_of(pane)>top_of(paving)+.7
     assert top_of(pane)<bottom_of(awning) or bottom_of(pane)>top_of(awning)
 print('Checked all 21 station sills and the clearance between both window rows and the canopy.')
-for name in ('17   Annie','18   Clarabel'):
+for name,facing in [('17   Annie',-1),('18   Clarabel',1)]:
     stock=bpy.data.collections[name].all_objects
     tyres=[o for o in stock if o.name.startswith('Tread')]
     assert len(tyres)==4 and len([o for o in stock if o.name.startswith('Axle.') or o.name=='Axle'])==2
     assert all(abs(min((o.matrix_local @ v.co).z for v in o.data.vertices))<.002 for o in tyres)
-    assert len([o for o in stock if o.name.startswith('Toughened pane')])==24
+    panes=[o for o in stock if o.name.startswith('Toughened pane')]
+    end_lights=[o for o in panes if all((o.matrix_local @ v.co).y*facing>4.9 for v in o.data.vertices)]
+    assert len(panes)==26 and len(end_lights)==2
+    for label in ('Painted eyelid','Coach pupil','Lash line','Smile crease'):
+        assert len([o for o in stock if o.name.startswith(label)])==2
+    nose,=[o for o in stock if o.name.startswith('Carved coach nose')]
+    assert 5.3<max((nose.matrix_local @ v.co).y*facing for v in nose.data.vertices)<5.4
     assert not any(o.name.startswith(('Bellows','Gangway')) for o in stock)
-print('Checked the four wheels, axle heights and 24 panes on each branch coach.')
+print('Checked the branch coach wheels, painted faces, nose clearance and 26 panes per coach.')
 total=0
 for node in glb['nodes']:
     obj = scene.objects['AO '+node['name']]

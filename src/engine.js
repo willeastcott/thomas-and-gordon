@@ -300,7 +300,7 @@ export async function loadIntro(progress) {
 // Keep a successful download if the other request needs retrying.
 let railway, atlas;
 export async function loadStory(progress) {
-    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb.gz?v=corridor', progress)
+    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb.gz?v=coach-faces', progress)
         .catch((error) => { railway = null; throw error; });
     atlas ??= loadProbes(app.graphicsDevice).catch((error) => { atlas = null; throw error; });
     const [resource, probes] = await Promise.all([railway, atlas]);
@@ -426,7 +426,7 @@ function surface(name) {
     if (name.endsWith('Buffer')) return brightwork;
     if (name.endsWith('Glass')) return glazing;
     if (name.startsWith('Gear')) return motionSteel;
-    if (name.startsWith('Coach') || name === 'TeakCoach') return lacquer;
+    if (name.startsWith('Coach') || ['TeakCoach', 'Annie', 'Clarabel'].includes(name)) return lacquer;
     if (/^G(grin|smug|sour|tired|gasp|doze)$/.test(name)) return gordonFace;
     if (name.includes('eye')) return eyes;
     return /^[GT][a-z]+$/.test(name) && !['Guard', 'Tank'].includes(name) ? china : matte;

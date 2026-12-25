@@ -74,7 +74,8 @@ check('carriages',carriages)
 teak=[]
 for i,coach in enumerate(('Annie','Clarabel')):
     for name,dz in [('TeakCoach',0),('TeakCoachGlass',0),(coach,0),('TeakAxle',0),('TeakAxle',-5.6)]:
-        teak.append((name,[0,0,dz-i*11.1],[1,1,1]))
+        reverse=i and name=='TeakCoachGlass'
+        teak.append((name,[0,0,dz-i*11.1],[-1,1,-1] if reverse else [1,1,1]))
 check('branch train',teak)
 for name in ('Man','Lady'):
     check(name,[name,*[(name+limb,[0,0,0],[side,1,1]) for limb in ('Arm','Leg') for side in (-1,1)]])

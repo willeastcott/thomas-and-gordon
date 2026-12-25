@@ -8,13 +8,13 @@ The soundtrack drives the 83 shots in [direction.js](../src/direction.js). Each 
 
 The [opening sets](../src/opening.js) use the first windmill frame of the supplied 25 fps reference as time zero. The bridge and station cuts land at 13.84 and 19.60 seconds. The 4:3 compositions extend sideways to fill the player. The windshaft rises 21° towards the hub and a second camera reflects the turning sails and bank in the pond. On the bridge, the shadow range extends from 54 to 148 m to reach the trees at the far end of the cutting.
 
-Thomas pulls [Annie and Clarabel](../tools/teak.py) until the cut to the story at 31.64 seconds. Each coach has four spoked wheels on two axles. Their buffers set the spacing, leaving 1.13 m between the wooden ends. The wheel rotation follows distance travelled, including when seeking backwards.
+Thomas pulls [Annie and Clarabel](../tools/teak.py) until the cut to the story at 31.64 seconds. Annie faces Thomas and Clarabel looks back. The two painted expressions sit between recessed end windows. Each coach has four spoked wheels on two axles. Their buffers set the spacing, leaving 1.13 m between the wooden ends. The wheel rotation follows distance travelled, including when seeking backwards.
 
 The player picks a new phase for the breeze on each replay. The scenery, steam and passengers use that phase and the recording time. Seeking back to the bridge reproduces the same take-off. The pointer response uses elapsed frame time so it still works with the narration paused.
 
 The canvas keeps its 16:9 layout in CSS pixels. PlayCanvas applies the device pixel ratio once, capped at 2. A 393 × 221 CSS pixel picture on a 3× phone renders at 786 × 442. Larger displays can render above 1080p.
 
-The browser preloads `intro.glb.gz` alongside the [cover](../public/media/cover.webp) and requests the audio metadata. The player prepares the pond, bridge and station shots behind the cover with the recording at zero. These three shots need 32 parts (7.1 MB), including Thomas, his smiling face and both branch coaches.
+The browser preloads `intro.glb.gz` alongside the [cover](../public/media/cover.webp) and requests the audio metadata. The player prepares the pond, bridge and station shots behind the cover with the recording at zero. These three shots need 32 parts (7.0 MB), including Thomas, his smiling face and both branch coaches.
 
 Once the opening is playable, the player loads the remaining 106 parts (16.0 MB) and the scenery reflection atlas (1.6 MB) while reusing the opening models. The cover becomes a live view when both engines are ready. If the opening finishes first or the viewer seeks ahead, the player pauses the recording until it can render the requested shot. Pausing during the wait cancels automatic playback. The offline file embeds both libraries and follows the same sequence locally.
 

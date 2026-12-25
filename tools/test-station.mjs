@@ -246,9 +246,16 @@ try {
             const gap = a.getMin().z - b.getMax().z;
             const lead = positions(t).z - 3.85 - a.getMax().z;
             if (gap < 0 || gap > 0.006 || lead < 0 || lead > 0.005) return false;
-            return teak.every((body) => {
+            return teak.every((body, i) => {
                 const wheels = body.children.filter((entity) => entity.name === 'TeakAxle');
+                const end = (name) => {
+                    const bounds = body.findByName(name).render.meshInstances[0].aabb;
+                    const z = body.getPosition().z;
+                    return i ? z - bounds.getMin().z : bounds.getMax().z - z;
+                };
                 return body.enabled && wheels.length === 2 &&
+                    Math.abs(end('TeakCoachGlass') - 4.918) < 0.002 &&
+                    end(i ? 'Clarabel' : 'Annie') > 5.3 &&
                     Math.abs(wheels[0].getPosition().z - wheels[1].getPosition().z - 5.6) < 0.001;
             });
         });
@@ -512,7 +519,7 @@ try {
     assert(result.branch && result.stopped && Math.abs(result.slip) < 0.0001, JSON.stringify(result));
     assert(result.departure, 'The coaches must start in the yard and Thomas must reach the ramp on the arrival cue');
     assert(result.wheelError < 0.03, 'A driving tyre is off centre on the turnout by ' + result.wheelError);
-    console.log('Checked Annie and Clarabel, buffer contact, wheel rotation and the stop at Ffarquhar.');
+    console.log('Checked both branch coach faces, end lights, buffer contact, wheel rotation and the stop at Ffarquhar.');
     assert(result.faces, 'Only the current faceplate should show, with both eyes hidden during sleep');
     assert.deepEqual(result.formats, [PIXELFORMAT_R8], 'AO must use single-channel GPU textures');
     console.log('Verified the yard departure, arrival, exhausted face and reverse seeks across face changes.');

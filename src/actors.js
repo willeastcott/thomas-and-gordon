@@ -451,7 +451,8 @@ function titleCoaches() {
     for (const [i, name] of ['Annie', 'Clarabel'].entries()) {
         const body = part('TeakCoach', train, 0, 0, -i * teakLength);
         part(name, body);
-        part('TeakCoachGlass', body);
+        // The narrow end lights flank the face at opposite ends of the pair.
+        part('TeakCoachGlass', body, 0, 0, 0, i * 180);
         contact(body, 0, 4.13, 14.5);
         const front = part('TeakAxle', body);
         const rear = part('TeakAxle', body);
