@@ -1,0 +1,41 @@
+// The ramp ends at 1295.96. One 32 m length of track curves away
+// from the running line, followed by a straight length to the stops.
+export const pointsZ = 1296;
+export const sidingX = -5.6;
+export const drinkZ = 1350;
+const fraction = (z) => Math.min(1, Math.max(0, (z - pointsZ) / 32));
+export function branchX(z) {
+    const u = fraction(z);
+    return sidingX * u * u * (3 - 2 * u);
+}
+function gradient(z) {
+    const u = fraction(z);
+    return sidingX * 6 * u * (1 - u) / 32;
+}
+
+// A rigid 0-6-0 cannot bend with the track. Split the difference between
+// the centre axle and the chord joining the leading and trailing axles.
+export function chassis(z) {
+    // Axle positions from the Blender underframe, measured from the pivot.
+    const mid = z + 0.019;
+    const span = 1.755 / Math.hypot(1, gradient(mid));
+    const front = branchX(mid + span);
+    const rear = branchX(mid - span);
+    const yaw = Math.atan2(front - rear, 2 * span);
+    return { x: (rear + 2 * branchX(mid) + front) / 4 - 0.019 * Math.sin(yaw), yaw };
+}
+
+// Keep the gauge perpendicular to the centreline. A cross section at
+// constant z is a little wider where the rails run diagonally.
+export function railX(x, z) {
+    return branchX(z) + x * Math.hypot(1, gradient(z));
+}
+
+// Integrate along the curve for the axle rotation. Only the extra travel
+// over a straight track is needed, and the result is independent of seeks.
+export function curveTravel(z) {
+    const step = fraction(z) * 2;
+    let extra = 0;
+    for (let i = 0; i < 16; i++) extra += Math.hypot(1, gradient(pointsZ + (i + 0.5) * step)) - 1;
+    return step * extra;
+}

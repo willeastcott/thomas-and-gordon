@@ -1,7 +1,8 @@
 import { shedZ } from './buffers.js';
+import { pointsZ, sidingX } from './siding.js';
 
-// One row of probes follows the express. The second track is only used
-// near the two stations. Keep a guard band around each panorama for filtering.
+// The final two runs see the cleared goods road from both engines.
+// Keep a guard band around each panorama for filtering.
 export const layout = {
     width: 128,
     height: 64,
@@ -11,9 +12,11 @@ export const layout = {
     spacing: 4,
     track: 5.6,
     runs: [
-        { x: 0, start: shedZ - 5, end: 1424 },
+        { x: 0, start: shedZ - 5, end: 1472 },
         { x: 5.6, start: -16, end: 144 },
-        { x: 5.6, start: 1200, end: 1424 }
+        { x: sidingX, start: pointsZ, end: pointsZ + 64 },
+        { x: -5.6, start: 64, end: 88, clearSiding: true },
+        { x: 0, start: 56, end: 120, clearSiding: true }
     ]
 };
 let count = 0;

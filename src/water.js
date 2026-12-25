@@ -1,9 +1,11 @@
 import * as pc from 'playcanvas';
 import { app, node, draw, col, range, clamp, PI, sin, cos } from './engine.js';
+import { sidingX, drinkZ } from './siding.js';
 
 const tau = 2 * PI;
 const spoutY = 4.151;
-const filler = [-1.107, 3.258, 1297.145];
+export const spoutZ = drinkZ + 1.145;
+const filler = [sidingX - 1.107, 3.258, spoutZ];
 const head = spoutY - filler[1];
 const gravity = 9.81;
 const initialSpeed = 1.37;

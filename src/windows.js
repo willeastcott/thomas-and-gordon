@@ -1,5 +1,5 @@
 import * as pc from 'playcanvas';
-import { opening } from './direction.js';
+import { nextMorning, opening } from './direction.js';
 import { app, camera, col, node } from './engine.js';
 
 // Both trains run on a straight line. The windows along the visible
@@ -148,7 +148,7 @@ export function coachReflections() {
         const x = p.cx + 1.489 * normalSign;
         distance = Math.abs(eye.x - p.cx) - 1.489;
         mirror.enabled =
-            ((t >= opening.station && t < opening.end) || (t >= 44.41 && t < 64.25) || t >= 113.6) &&
+            ((t >= opening.station && t < opening.end) || (t >= 44.41 && t < 64.25) || t >= nextMorning) &&
             distance > 0.02 &&
             Math.abs(eye.z - p.cz) < 94 &&
             normalSign * forward.x < 0.8;

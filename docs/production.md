@@ -4,7 +4,7 @@
 
 ## Staging the railway
 
-The soundtrack drives the 82 shots in [direction.js](../src/direction.js). Each shot has a time, an anchor, a camera position, a target and a vertical field of view. A moving anchor follows an engine or coach. The player interpolates the camera relative to it, then applies the viewer’s orbit around the subject. Travel is limited near the platform columns, wagons and water crane.
+The soundtrack drives the 83 shots in [direction.js](../src/direction.js). Each shot has a time, an anchor, a camera position, a target and a vertical field of view. A moving anchor follows an engine or coach. The player interpolates the camera relative to it, then applies the viewer’s orbit around the subject. Travel is limited near the platform columns, wagons and water crane.
 
 The [opening sets](../src/opening.js) use the first windmill frame of the supplied 25 fps reference as time zero. The bridge and station cuts land at 13.84 and 19.60 seconds. The 4:3 compositions extend sideways to fill the player. The windshaft rises 21° towards the hub and a second camera reflects the turning sails and bank in the pond. On the bridge, the shadow range extends from 54 to 148 m to reach the trees at the far end of the cutting.
 
@@ -25,7 +25,8 @@ The [English captions](../public/media/story.vtt) follow the recording through a
 | 0:14 | Thomas trails a fuller plume over the coaches as he approaches the bridge. |
 | 0:25 | The direction credit names Will Eastcott. |
 | 0:40 | A continuous move from Thomas’s boiler to his dome |
-| 1:13 and 2:03 | Gordon and Thomas wake up. Their eyes return as the faceplates change. |
+| 1:15 | Gordon first appears in the story, resting alone on the goods siding. Thomas draws alongside on the main line. |
+| 1:33 and 2:03 | Gordon and Thomas wake up. Their eyes return as the faceplates change. |
 | 1:57 | The clock shows five to eight. At 3:17 the hands reach eight. |
 | 2:21 and 3:05 | A damped spring compresses the buffers as each pair makes contact. |
 | 2:26 | Thomas starts pushing the coaches out of the yard. He reaches the platform ramp at 2:43. |
@@ -34,7 +35,9 @@ The [English captions](../public/media/story.vtt) follow the recording through a
 | 3:28 | Thomas looks down the line as the camera reveals the train. He stays coupled until the stop. |
 | 3:44 | The camera tracks Gordon’s valve gear as the express accelerates. |
 | 4:31 | Four gulls leave the fence by the bridge. |
+| 4:37 | The tracking shot keeps the distant trees and the next bridge in view throughout the chase. |
 | 5:06 | Three onlookers laugh as Thomas arrives out of breath. |
+| 5:16 | Thomas takes the curved siding beyond the platform ramp. Gordon passes him on the straight main line. |
 | 5:27 | A close-up shows Thomas panting, with drooping eyelids and a small open mouth. |
 | 5:40 | The tank lid opens under the crane. The stream narrows as it falls, refracts the scene and breaks into droplets. |
 
@@ -48,7 +51,7 @@ The black pupil and white of each eye follow the same sphere. Their surface norm
 
 Gordon has two leading axles, three coupled driving axles and one trailing axle. Each wheelset rolls at a rate set by its tyre radius. The 120° offset between outside crankpins follows the three-cylinder [Gresley A1](https://en.wikipedia.org/wiki/LNER_Gresley_Classes_A1_and_A3). The two outside [Walschaerts valve gears](https://railwaywondersoftheworld.com/valvegears2.html) connect the centre driver to a sliding crosshead. The solver constrains the valve spindle to its axis and keeps the rods at fixed lengths through changes of direction and cutoff. The internal cylinder and its conjugated gear are omitted.
 
-The [DynamicSkyEffect](https://api.playcanvas.com/engine/classes/DynamicSkyEffect.html) provides volumetric clouds and outdoor lighting. The enamel samples neighbouring panoramas from 499 positions along the tracks. Open areas in the atlas reveal the sky. A shared mirror camera renders the scenery for the side windows of all three coaches, clipped at the glass plane.
+The [DynamicSkyEffect](https://api.playcanvas.com/engine/classes/DynamicSkyEffect.html) provides volumetric clouds and outdoor lighting. The enamel samples 495 panoramas along the tracks. The goods siding has a second set with the trucks removed, which both engines use while Gordon rests there. Open areas in the atlas reveal the sky. A shared mirror camera renders the scenery for the side windows of all three coaches, clipped at the glass plane.
 
 [Hardware instancing](../src/instancing.js) groups repeated track sections, fences, trees and station buildings by mesh and material. Each camera and sun cascade has its own list of visible copies. The renderer tests each copy against the original tile limits and the view frustum, then uploads matrices only when the selection changes. Only add fixed, opaque objects to the list because their transforms are captured once when the railway is built.
 
@@ -60,7 +63,7 @@ The wheel maps rotate with their own hubs and spokes. A separate 128 × 24 textu
 
 ## Shader audit
 
-Run `npm run audit:shaders` after building. The [audit](../tools/audit-shaders.mjs) records WebGL shader source, attribute locations and program links from startup. It then samples the start, middle and end of all 82 shots in Chrome at 960 × 540. The report in `.work/shaders.json` includes the meshes using each program. A program bind counts a call to `useProgram` with a program during the 246 sampled frames. Several draws can share a bind.
+Run `npm run audit:shaders` after building. The [audit](../tools/audit-shaders.mjs) records WebGL shader source, attribute locations and program links from startup. It then samples the start, middle and end of each shot in Chrome at 960 × 540. The report in `.work/shaders.json` includes the meshes using each program. A program bind counts a call to `useProgram` with a program during the sampled frames. Several draws can share a bind.
 
 | Pass | Programs before | Programs after | Binds before | Binds after |
 | --- | ---: | ---: | ---: | ---: |
@@ -70,7 +73,7 @@ Run `npm run audit:shaders` after building. The [audit](../tools/audit-shaders.m
 | Effects and environment | 13 | 13 | 2,222 | 2,222 |
 | **Total** | **85** | **59** | **47,114** | **26,957** |
 
-These are measurements from the two-stage player before and after shader sharing. Counts may vary with the engine, graphics device and camera. Program binds and draw calls measure different work.
+These measurements used the 82-shot edit of the two-stage player before and after shader sharing. Counts may vary with the engine, graphics device and camera. Program binds and draw calls measure different work.
 
 The sun, bounce light and two mirror fills are directional. Disabling clustered lighting removes the local-light grid and its shader code. On its own this leaves the program count unchanged. Revisit this choice if adding point or spot lights.
 

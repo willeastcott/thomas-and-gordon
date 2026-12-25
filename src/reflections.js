@@ -7,7 +7,7 @@ const tileWidth = width + 2 * border;
 const tileHeight = height + 2 * border;
 
 export async function loadProbes(device) {
-    const response = await fetch(window.sceneryURL || './media/scenery-probes.webp?v=canopy');
+    const response = await fetch(window.sceneryURL || './media/scenery-probes.webp?v=siding');
     if (!response.ok) throw Error('Reflection atlas download failed (' + response.status + ')');
     const image = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'none' });
     if (image.width !== tileWidth * columns || image.height !== tileHeight * rows) {
@@ -35,6 +35,7 @@ function railwayEnvironment(device) {
         #undef addReflection
         uniform sampler2D sceneryAtlas;
         uniform float sceneryStrength;
+        uniform float restingOnSiding;
         vec4 lineside;
 
         vec4 readScenery(float index, vec3 ray) {
@@ -49,7 +50,16 @@ function railwayEnvironment(device) {
         vec4 reflectScenery(vec3 ray) {
             vec3 p = vPositionW;
             float rightTrack = step(${track / 2}, p.x);
-            float base = mix(${origin(runs[0])}, p.z < 600.0 ? ${origin(runs[1])} : ${origin(runs[2])}, rightTrack);
+            float base = mix(${origin(runs[0])}, ${origin(runs[1])}, rightTrack);
+            float trackX = rightTrack * ${track};
+            if (restingOnSiding > 0.5) {
+                float goodsRoad = step(${track / 2}, -p.x);
+                base = mix(${origin(runs[4])}, ${origin(runs[3])}, goodsRoad);
+                trackX = -goodsRoad * ${track};
+            } else if (p.z >= ${runs[2].start}.0 && p.x < ${runs[2].x / 2}) {
+                base = ${origin(runs[2])};
+                trackX = ${runs[2].x};
+            }
             float grid = p.z / ${spacing}.0;
             float index = base + floor(grid);
             float t = fract(grid);
@@ -69,7 +79,7 @@ function railwayEnvironment(device) {
             float vertical = ray.y > 0.0 ? roof - p.y : p.y + 0.15;
             vec2 travel = vec2(wall, vertical) / max(abs(ray.xy), vec2(0.001));
             float distanceAlongRay = clamp(min(travel.x, travel.y), 0.25, 38.0);
-            vec3 hit = ray * distanceAlongRay + vec3(p.x - rightTrack * ${track}, p.y - ${elevation}.0, t * ${spacing}.0);
+            vec3 hit = ray * distanceAlongRay + vec3(p.x - trackX, p.y - ${elevation}.0, t * ${spacing}.0);
             vec4 first = readScenery(index, hit);
             vec4 next = readScenery(index + 1.0, hit - vec3(0.0, 0.0, ${spacing}.0));
             return mix(first, next, smoothstep(0.0, 1.0, t));

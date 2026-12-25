@@ -19,6 +19,7 @@ try {
         const { app, camera, sky, sun } = await import('/src/engine.js');
         const { opening } = await import('/src/direction.js');
         const { positions, OFFSET } = await import('/src/actors.js');
+        const { pointsZ, sidingX, railX } = await import('/src/siding.js');
         const audio = document.querySelector('audio');
         audio.pause();
         // Advance the clock synchronously so no sample depends on the display refresh rate.
@@ -52,7 +53,8 @@ try {
                 Math.abs(p.cx - p.x)
             );
         }
-        const release = positions(317.8);
+        const release = positions(315.9);
+        const clear = positions(317.8);
         const yard = positions(145.67);
         const arrival = positions(162.82);
         const departure = yard.cz + 2 * 13.41 + 6.705 < -60 && positions(148).z > yard.z &&
@@ -71,6 +73,67 @@ try {
             app.fire('update', 1 / 120);
         };
         const coaches = parts('Coach').map((m) => m.node);
+        const tank = app.root.findByName('T');
+        const goods = parts('Mineral').map((m) => m.node);
+        const clearRoad = app.graphicsDevice.scope.resolve('restingOnSiding');
+        // Check the switch back to the cover, then scrub in both directions
+        // across the cuts which swap the five trucks for Gordon.
+        for (const t of [-1, 0, 32, 54.7, 73.67, 75.19, 75.2, 86, 88.1, 94, 113.59, 113.6, 195, 77, 54.7]) {
+            pose(t);
+            const resting = t >= 75.2 && t < 113.6;
+            if (engine.enabled !== (t < 0 || resting || t >= 162.82) || tank.enabled !== (!resting || t >= 88.1))
+                throw Error('Wrong engine visible at ' + t);
+            if (clearRoad.getValue() !== Number(resting) ||
+                goods.some((truck) => truck.enabled !== (!resting && (t < 0 || t >= opening.end))))
+                throw Error('The scenery and reflections must agree on siding occupancy at ' + t);
+            if (resting && (Math.abs(engine.getPosition().x + 5.6) > 0.001 ||
+                engine.getPosition().z !== 80.5 || parts('Gordon')[0].aabb.getMin().z < 61.5))
+                throw Error('Gordon must stand clear of the stops on the goods road');
+        }
+        pose(94);
+        if (tank.getPosition().x !== 0 || positions(89).z >= positions(94).z ||
+            Math.abs(parts('Tsmug')[0].aabb.getMax().z - parts('Ggasp')[0].aabb.getMax().z) > 1)
+            throw Error('Thomas must draw level on the centre road at the whistle');
+
+        const tiles = app.root.children.filter((e) => e.name.startsWith('Lineside '));
+        const horizon = [277, 278.68, 279.96, 279.98, 281.3, 282.23, 277].map((t) => {
+            pose(t);
+            if (camera.getPosition().z + camera.camera.farClip < 1060)
+                throw Error('The second bridge must stay inside the far plane throughout the chase');
+            return tiles.filter((tile) => tile.enabled).map((tile) => tile.name).join(',');
+        });
+        if (new Set(horizon).size !== 1 || !horizon[0].includes('Lineside 976'))
+            throw Error('Distant scenery changed mid-shot');
+        pose(282.24);
+        if (camera.camera.farClip !== 212) throw Error('Long view leaked into the next shot');
+
+        const endRamp = Math.max(...parts('Ramp').map((m) => m.aabb.getMax().z));
+        if (pointsZ < endRamp || pointsZ - endRamp > 0.15) throw Error('Points should start at the foot of the ramp');
+        const drivers = Array.from({ length: 6 }, (_, i) => parts('Tw' + i)[0].node);
+        let wheelError = 0;
+        for (let i = 0; i <= 90; i++) {
+            const t = 315.94 + i / 25;
+            pose(t);
+            for (const wheel of drivers) {
+                const { x, z } = wheel.getPosition();
+                wheelError = Math.max(wheelError, Math.abs(x - railX(Math.sign(wheel.getLocalPosition().x) * 1.065, z)));
+            }
+        }
+        for (const t of [316.5, 318.56, 321.87, 332.25, 341, 357, 317]) {
+            pose(t);
+            const p = positions(t);
+            if (p.gx !== 0 || coaches.some((coach) => coach.getPosition().x !== 0) ||
+                Math.abs(p.gz - p.cz - OFFSET + 10.555) > 0.001)
+                throw Error('The complete express must stay on the main line at ' + t);
+            if (t >= 319 && Math.abs(tank.getPosition().x - sidingX) > 0.001)
+                throw Error('Thomas must stay on the water siding at ' + t);
+        }
+        if (positions(319).gz + 3 >= positions(319).z || positions(322).gz + 3 <= positions(322).z ||
+            positions(336).cz < positions(341).z + 30)
+            throw Error('Gordon must pass Thomas and clear the water stop');
+        pose(343);
+        if (parts('TLid')[0].aabb.center.distance(app.root.findByName('Water crane flow').getPosition()) > 0.6)
+            throw Error('The water crane must be above the open filler');
         const doors = parts('CoachDoor').map((m) => m.node);
         const shadows = [6, opening.bridge, opening.station, 16, 192].map((t) => {
             pose(t);
@@ -182,7 +245,7 @@ try {
         // A sleeping faceplate replaces both eyes. Verify the swaps in
         // playback order and after scrubbing backwards across each cue.
         const faceChanges = [
-            ['G', 73.64, 'doze'], ['G', 73.67, 'gasp'], ['G', 85.79, 'tired'],
+            ['T', 73.64, 'smug'], ['G', 75.2, 'tired'], ['G', 85.79, 'tired'],
             ['G', 85.81, 'doze'], ['G', 93.43, 'gasp'], ['G', 86.9, 'doze'],
             ['T', 123.88, 'doze'], ['T', 123.9, 'yawn'], ['T', 131.08, 'yawn'],
             ['T', 131.83, 'sour'], ['T', 128.36, 'yawn'], ['T', 115, 'doze'],
@@ -273,7 +336,7 @@ try {
         };
         return {
             shadows, branch, slip, stopped, departure,
-            faces, formats,
+            faces, formats, wheelError,
             clockAngles, blade,
             steam,
             trail,
@@ -287,6 +350,7 @@ try {
             lift: high - low,
             maxChange,
             release: release.cz - release.z - 10.555,
+            separation: Math.hypot(clear.cx - clear.x, clear.cz - clear.z - 10.555),
             flow,
             sky: sky.cloudType
         };
@@ -295,6 +359,7 @@ try {
     assert(bridge > 130 && bridge === revisit && mill === station && mill === story && story < bridge);
     assert(result.branch && result.stopped && Math.abs(result.slip) < 0.0001, JSON.stringify(result));
     assert(result.departure, 'The coaches must start in the yard and Thomas must reach the ramp on the arrival cue');
+    assert(result.wheelError < 0.03, 'A driving tyre is off centre on the turnout by ' + result.wheelError);
     console.log('Checked Annie and Clarabel, buffer contact, wheel rotation and the stop at Ffarquhar.');
     assert(result.faces, 'Only the current faceplate should show, with both eyes hidden during sleep');
     assert.deepEqual(result.formats, [PIXELFORMAT_R8], 'AO must use single-channel GPU textures');
@@ -374,7 +439,8 @@ try {
     console.log('Verified 15 doors and passengers, reverse seeking, contact and recovery of both buffer pairs.');
     assert(result.gap > 0, 'The flag sweep must clear the train');
     assert(result.maxChange < 1e-6, 'Thomas must stay attached for the departure and run');
-    assert(result.release > 5, 'Thomas must be released at the later stop');
+    assert(result.release > 1.5 && result.separation > 5, 'Thomas must back free before taking the siding');
+    console.log('Checked the clear siding, stable chase horizon and turnout. Maximum wheel offset', result.wheelError);
     assert.deepEqual(result.flow, [false, true, true, true, false, false, true]);
     assert.equal(result.sky, 'volumetric');
     assert.deepEqual(result.blade, [false, true, true, true, false, true]);

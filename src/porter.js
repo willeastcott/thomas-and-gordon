@@ -1,5 +1,5 @@
 import { Batch, node, draw, part, matte, PI, cos, sin, range, clamp } from './engine.js';
-import { figure } from './boarding.js';
+import { figure, walk } from './boarding.js';
 import { breezeTime } from './weather.js';
 
 function wheelset() {
@@ -71,15 +71,9 @@ export function luggageBarrow(town, contact) {
         const beat = (distance * PI) / 0.612;
         head.setLocalEulerAngles(2 + 1.4 * cos(beat * 2) * gait, 18 * range(sin(t * 0.91), 0.16, 0.86), 0);
         for (const axle of wheels) axle.setLocalEulerAngles(((distance / 0.169) * 180) / PI, 0, 0);
-        for (const { arm, leg, sign } of limbs) {
-            arm.setLocalEulerAngles(-56, 0, 0);
-            const step = ((sign * Math.asin(sin(beat)) * 0.612) / PI) * gait;
-            const angle = Math.asin(step / 0.753);
-            const lift = 0.091 * Math.max(0, -sign * cos(beat)) ** 2 * gait;
-            const sole =
-                0.845 - 0.753 * cos(angle) - 0.056 * sin(angle) - Math.hypot(0.096 * cos(angle), 0.21 * sin(angle));
-            leg.setLocalPosition(sign * 0.115, 0.845 + lift - sole, 0);
-            leg.setLocalEulerAngles((angle * 180) / PI, 0, 0);
+        for (const limb of limbs) {
+            limb.arm.setLocalEulerAngles(-56, 0, 0);
+            walk(limb, beat, 0.612, gait);
         }
     };
 }

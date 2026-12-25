@@ -6,8 +6,9 @@ import { strict as assert } from 'node:assert';
 // else frozen, including the camera and wheel rotations. Disagreement across
 // a patch of pixels reveals layers fighting for the same depth.
 const source = readFileSync(new URL('../src/direction.js', import.meta.url), 'utf8');
-const cues = Array.from(source.matchAll(/^    \[\s*([\d.]+),\s*'/gm), (m) => Number(m[1]));
-assert(cues.length > 80);
+const named = new Map(Array.from(source.matchAll(/^export const (\w+) = ([\d.]+);/gm), ([, name, t]) => [name, Number(t)]));
+const cues = Array.from(source.matchAll(/^    \[\s*([\w.]+),\s*'/gm), ([, key]) => named.get(key) ?? Number(key));
+assert(cues.length > 80 && cues.every(Number.isFinite));
 const times =
     process.argv.length > 2
         ? process.argv.slice(2).map(Number)

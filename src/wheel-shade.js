@@ -40,14 +40,15 @@ export function wheelShade(device) {
             'litUserMainEndVS',
             `
             #ifdef FORWARD_PASS
-                // Ignore translation. Axles only roll about X, so this is
-                // the vertex's current direction relative to the frame.
+                // Project onto the axle and its horizontal perpendicular.
+                // The visibility map stays under the footplate on curves.
+                vec3 axle = normalize(dModelMatrix[0].xyz);
                 vec3 p = mat3(dModelMatrix) * vertex_position.xyz;
-                float side = sign(p.x + wheelRows.z);
+                float side = sign(dot(p, axle) + wheelRows.z);
                 float row = side < 0.0 ? wheelRows.x : wheelRows.y;
-                float angle = atan(-p.z, p.y) * 0.15915494309;
+                float angle = atan(p.x * axle.z - p.z * axle.x, p.y) * 0.15915494309;
                 vec3 light = textureLod(wheelVisibility, vec2(angle + wheelRows.w, row), 0.0).rgb;
-                float nx = normalize(vNormalW).x * side;
+                float nx = dot(normalize(vNormalW), axle) * side;
                 float face = nx > 0.0 ? light.r : light.b;
                 float ambient = mix(light.g, face, 0.74 * abs(nx));
                 // Keep the open faces bright, and let a little bounced

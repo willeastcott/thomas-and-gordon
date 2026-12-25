@@ -4,7 +4,7 @@
 
 Thomas is supposed to go back to the yard after helping the express out of Knapford. Gordon has other ideas.
 
-A five-minute, 57-second miniature railway story in 82 shots. The opening follows Thomas past the windmill, under the bridge and into Ffarquhar. PlayCanvas renders the trains, stations and countryside in real time. Move your pointer across the picture to look around a shot, even while the story is paused.
+A five-minute, 57-second miniature railway story in 83 shots. The opening follows Thomas past the windmill, under the bridge and into Ffarquhar. PlayCanvas renders the trains, stations and countryside in real time. Move your pointer across the picture to look around a shot, even while the story is paused.
 
 [![Thomas and Gordon in fifteen frames from the live player](docs/storyboard.jpg)](https://willeastcott.github.io/thomas-and-gordon/)
 

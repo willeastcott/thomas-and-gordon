@@ -123,7 +123,9 @@ export async function bake() {
     ctx.canvas.width = columns * tile.width;
     ctx.canvas.height = rows * tile.height;
     let count = 0;
+    const wagons = app.root.findByName('Goods siding wagons');
     for (const run of runs) {
+        wagons.enabled = !run.clearSiding;
         for (let z = run.start; z <= run.end; z += spacing) {
             app.root.findByName('Knapford').enabled = z < 270;
             app.root.findByName('Wayside station').enabled = z > 1060;

@@ -1,14 +1,16 @@
 import { permanentWay } from './ballast.js';
 import { instanceScenery } from './instancing.js';
 import { titleSets } from './opening.js';
+import { chase, chaseEnd, onSiding } from './direction.js';
 import { pasture, verges } from './grass.js';
 import { sway, weather } from './weather.js';
 import { gulls } from './gulls.js';
 import { luggageBarrow } from './porter.js';
-import { waterStop } from './water.js';
-import { figure, waitingPose } from './boarding.js';
+import { spoutZ, waterStop } from './water.js';
+import { arrivals, figure, waitingPose } from './boarding.js';
 import { contact } from './actors.js';
 import { shedZ } from './buffers.js';
+import { branchX, pointsZ, railX, sidingX } from './siding.js';
 import {
     app,
     node,
@@ -55,29 +57,50 @@ const polished = paint({ gloss: 0.58, metalness: 0.48 });
 const leaf = sway(paint({ gloss: 0.08 }));
 const brights = [0xe6b64e, 0xfffcde, 0xd97545, 0xf6d973];
 const foliage = [0x658442, 0x537446, 0x9ca84d, 0x748e39, 0x46744c, 0x77994a];
-function tracks() {
+function tracks(turnout = false) {
     const b = new Batch(),
         r = new Batch();
     for (let i = 0; i < 40; i++) {
         const z = i * 0.8 - 15.6;
+        // Extend the main sleepers at the switch instead of laying a
+        // second set over them. The curved road has its own chairs.
+        const centre = turnout ? branchX(pointsZ + 16 + z) : 0;
+        const width = turnout ? Math.min(-centre, 3.319) : 3.319;
         b.box(
-            0.028 * sin(i * 2.35),
+            0.028 * sin(i * 2.35) + centre + (width - 3.319) / 2,
             -0.226,
             z,
-            3.319,
+            width,
             0.144,
             0.303,
             [0x775e50, 0x71564c, 0x785f54, 0x67554a, 0x80675a][i % 5]
         );
-        for (let s of [-1, 1]) {
-            b.box(s * 1.065, -0.145, z, 0.377, 0.055, 0.207, 0x493933);
-            b.box(s * 1.206, -0.102, z, 0.056, 0.076, 0.08, 0x63554c);
-            b.box(s * 0.929, -0.109, z, 0.062, 0.053, 0.08, 0x766559);
+        for (const s of [-1, 1]) {
+            const x = turnout ? railX(s * 1.065, pointsZ + 16 + z) : s * 1.065;
+            if (turnout && abs(abs(x) - 1.065) < 0.4) continue;
+            b.box(x, -0.145, z, 0.377, 0.055, 0.207, 0x493933);
+            b.box(x + s * 0.141, -0.102, z, 0.056, 0.076, 0.08, 0x63554c);
+            b.box(x - s * 0.136, -0.109, z, 0.062, 0.053, 0.08, 0x766559);
         }
     }
-    for (const s of [-1, 1]) {
-        b.box(s * 1.065, -0.096, 0, 0.098, 0.127, 32, 0x594740);
-        r.box(s * 1.065, -0.031, 0, 0.126, 0.062, 32, 0xb7b6ac);
+    const length = turnout ? 0.5 : 32;
+    for (let z = -16 + length / 2; z < 16; z += length) {
+        const tieStart = b.p.length;
+        const railStart = r.p.length;
+        for (const s of [-1, 1]) {
+            b.box(s * 1.065, -0.096, z, 0.098, 0.127, length, 0x594740);
+            r.box(s * 1.065, -0.031, z, 0.126, 0.062, length, 0xb7b6ac);
+        }
+        if (turnout) {
+            for (const [batch, first] of [[b, tieStart], [r, railStart]]) {
+                for (let i = first; i < batch.p.length; i += 3) {
+                    const depth = batch.p[i + 2];
+                    batch.p[i] = railX(batch.p[i], pointsZ + 16 + depth);
+                    // Set the crossing a few millimetres below the running rail.
+                    batch.p[i + 1] -= 0.006 * range(depth, 4, 0);
+                }
+            }
+        }
     }
     return [b.mesh(), r.mesh()];
 }
@@ -113,7 +136,7 @@ function makeTree(type) {
     }
     return m.mesh();
 }
-function fence(style) {
+function fence(style, length = 8) {
     const m = new Batch();
     const c = style ? 0xe8e0cd : 0x806344;
     for (let i = 0; i < 4; i++) {
@@ -121,6 +144,8 @@ function fence(style) {
         if (style) for (let k = 1; k < 8; k++) m.box(0, 0.394, i * 2 - 3.93 + k * 0.25, 0.095, 1.404, 0.141, c);
     }
     for (let y of [0.133, 0.756]) m.box(0.052, y, 0, 0.091, 0.109, 8, c);
+    // Keep uniform instance transforms even on the short return panels.
+    if (length !== 8) for (let i = 2; i < m.p.length; i += 3) m.p[i] *= length / 8;
     return m.mesh();
 }
 function bank() {
@@ -162,14 +187,14 @@ export function buildRailway() {
     function animate(t, z) {
         titles(t);
         const time = breeze(t);
-        visible?.(z);
+        visible?.(z, t >= chase && t < chaseEnd);
         stations?.(t, z, time);
     }
     return { animate, addStory };
 }
 
 async function countryside(ties, steel, hedge, ballast) {
-    const pole = telegraph(), railing = fence(0), white = fence(1);
+    const pole = telegraph(), railing = fence(0), white = fence(1), shortFence = fence(1, 2.8);
     const field = new Batch();
     const plantGrass = await verges();
     field.box(0, -0.599, 0, 350, 0.466, 32, 0xffffff);
@@ -185,6 +210,7 @@ async function countryside(ties, steel, hedge, ballast) {
         const tile = node('Lineside ' + z, app.root, 0, 0, z);
         const town = z < 144 || z > 1190;
         const yard = z <= -80 || (z >= 80 && z <= 112);
+        const waterRoad = z >= pointsZ && z <= pointsZ + 64;
         const detail = node('Near track', tile);
         tiles.push({ tile, detail, z });
         // Extend the three roads into the sheds, keeping the seeded
@@ -199,11 +225,23 @@ async function countryside(ties, steel, hedge, ballast) {
                 draw('Rails', steel, polished, tile, x, 0, offset, false);
             }
         }
-        plantGrass(detail, town, yard);
+        if (z === pointsZ || z === pointsZ + 32) {
+            const turnout = z === pointsZ;
+            const x = turnout ? 0 : sidingX;
+            const [sleepers, rails] = turnout ? tracks(true) : [ties, steel];
+            ballast(tile, detail, x, 16, turnout);
+            draw('Sleepers', sleepers, timber, tile, x, 0, 16, false);
+            draw('Rails', rails, polished, tile, x, 0, 16, false);
+        }
+        plantGrass(detail, town, yard, waterRoad);
         const hills = new Batch();
         const bushes = new Batch();
         for (const s of [-1, 1]) {
-            const edge = (town ? 12.4 : 5.76) * s + 2.8;
+            const edge = s < 0 && waterRoad ? sidingX - 6.8 : (town ? 12.4 : 5.76) * s + 2.8;
+            if (s < 0 && (z === pointsZ || z === pointsZ + 64)) {
+                const corner = draw('Fence', shortFence, matte, tile, -11, 0, z === pointsZ ? -16 : 16);
+                corner.setLocalEulerAngles(0, 90, 0);
+            }
             for (let j = 0; j < 3; j++) {
                 hills.blob(
                     s * random(67, 109),
@@ -231,7 +269,7 @@ async function countryside(ties, steel, hedge, ballast) {
             }
             for (let j = 0; j < 2; j++) {
                 if (!town || z > 38) draw('Hedge', hedge, leaf, tile, edge + 2.041 * s, 0, j * 16 - 8);
-                const x = town ? s * random(16, 28) : edge + s * random(9, 17);
+                const x = town ? s * random(16, 28) - (waterRoad && s < 0 ? 6 : 0) : edge + s * random(9, 17);
                 const tree = draw(
                     'Elm',
                     treeTypes[floor(random(0, 6))],
@@ -246,6 +284,7 @@ async function countryside(ties, steel, hedge, ballast) {
             }
             if (town || random() < 0.48) {
                 const house = part('House', tile, s * random(18, 33) + 2.8, -0.348, random(-12, 12), 90 * s);
+                if (s < 0 && waterRoad) house.translateLocal(0, 0, 5);
                 const f = random(0.7, 1.237);
                 house.setLocalScale(f, f, f);
             }
@@ -263,13 +302,16 @@ async function countryside(ties, steel, hedge, ballast) {
                     9
                 );
         }
-        if (!town || z > 41) draw('Post', pole, matte, tile, town ? -8.77 : -3.79, 0, 9);
+        if (!town || z > 41) draw('Post', pole, matte, tile, waterRoad ? -11.65 : town ? -8.77 : -3.79, 0, 9);
         hills.add(tile, grass, false);
         bushes.add(tile, leaf, false);
     }
-    return (depth) => {
+    return (depth, longView) => {
+        // Along the express the camera travels from z=699 to 829 looking
+        // ahead. Keep the same distant silhouettes against the bright sky
+        // from cut to cut. Near grass and stones still follow the camera.
         for (const { tile, detail, z } of tiles) {
-            tile.enabled = abs(z - depth) < 203;
+            tile.enabled = longView ? z >= 656 && z <= 1072 : abs(z - depth) < 203;
             detail.enabled = abs(z - depth) < 52;
         }
     };
@@ -389,8 +431,9 @@ function buildStations() {
         stops.box(-5.6, 0.956, end * 61.19, 3.012, 0.394, 0.153, 0xad3925);
     }
     stops.add(town);
+    const wagons = node('Goods siding wagons', town);
     for (let j = 0; j < 5; j++) {
-        const truck = part('Mineral', town, -5.6, 0, 64.95 + j * 7.086);
+        const truck = part('Mineral', wagons, -5.6, 0, 64.95 + j * 7.086);
         const load = part('MineralLoad', truck, 0, [0, -0.23, -0.09, -0.45, -0.07][j], 180 * (j % 2));
         if (j === 3) load.enabled = false;
         contact(truck, 0, 3.96, 9.16);
@@ -411,7 +454,13 @@ function buildStations() {
     small.box(-5, 5.309, 1252, 5.331, 0.154, 48.146, 0x3e544d);
     small.box(-2.38, 5.113, 1252, 0.139, 0.373, 48.172, 0xf7ebd8);
     // The crane sits on a plinth above the grass, level with its cast base.
-    small.box(-3.51, -0.26, 1297.145, 1.49, 0.30, 1.49, 0x797771);
+    small.box(sidingX - 3.51, -0.26, spoutZ, 1.49, 0.30, 1.49, 0x797771);
+    // The transverse stop sits just short of the end of the rails.
+    for (const x of [sidingX - 1.065, sidingX + 1.065]) {
+        small.box(x, 0.45, 1359.32, 0.19, 1.08, 0.3, 0x44332b);
+        small.box(x, 0.96, 1359.04, 0.57, 0.33, 0.15, 0xe4dbce);
+    }
+    small.box(sidingX, 0.956, 1359.17, 3.012, 0.394, 0.153, 0xad3925);
     small.add(country);
     const react = platformReaction(country);
     const spectators = [];
@@ -429,17 +478,24 @@ function buildStations() {
     for (let j = 0; j < 3; j++) part('House', country, -10.419, 0.066, 1234 + j * 16, 90);
     part('Bench', country, -4.839, 1.103, 1234, 90);
     part('SignalBox', country, 13.43, -0.3, 1295);
-    part('Tank', country, -3.51, 0, 1297.145, 180);
+    part('Tank', country, sidingX - 3.51, 0, spoutZ, 180);
     const fillTank = waterStop(country);
-    const driver = part('Driver', country, -4.667, -0.366, 1297.27, 72);
+    const driver = part('Driver', country, sidingX - 4.667, -0.366, spoutZ + 0.125, 72);
     contact(driver, 0, 0.8, 0.55, 0.005);
     const fly = gulls();
     const barrow = luggageBarrow(town, contact);
+    const disembarked = arrivals(town, contact);
+    const siding = app.graphicsDevice.scope.resolve('restingOnSiding');
     return (t, z, time) => {
+        wagons.enabled = !onSiding(t);
+        siding.setValue(onSiding(t) ? 1 : 0);
         fly(t);
         for (const rotor of sails) rotor.setLocalEulerAngles(0, 0, time * 19 + 6 * sin(time * 0.82));
         town.enabled = z > -350 && z < 298;
-        if (town.enabled) barrow(t);
+        if (town.enabled) {
+            barrow(t);
+            disembarked(t);
+        }
         country.enabled = z > 1055;
         if (country.enabled) {
             react(t);

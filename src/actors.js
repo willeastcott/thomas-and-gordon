@@ -1,10 +1,11 @@
 import * as pc from 'playcanvas';
 import { lidAngle } from './water.js';
 import { cylinderSteam, steamDepth } from './drains.js';
-import { opening } from './direction.js';
+import { opening, reveal, runUp, nextMorning, onSiding, pullIn } from './direction.js';
 import { boarding } from './boarding.js';
 import { gust } from './weather.js';
 import { approach, bump, coupling, pickupZ, thomasStroke, tenderStroke } from './buffers.js';
+import { chassis, curveTravel, drinkZ } from './siding.js';
 import { carrying, gear, links, rest, drivingRadius } from './motion.js';
 import { app, camera, node, part, paint, texture, col, random, min, max, sin, cos, abs, PI, range } from './engine.js';
 
@@ -208,14 +209,16 @@ function locomotive(tag) {
     if (big) contact(base, -9.6, 4.38, 10.5);
     const chimney = exhaust(tag, body);
     const r = big ? drivingRadius : 0.695;
-    function animate(t, x, z, speed, mood, look, lift, active) {
+    function animate(t, x, z, speed, mood, look, lift, active, yaw = 0) {
         base.enabled = active;
         if (!active) return chimney(t, x, z, speed, mood, false);
         // The cap swings back about the hinge once Thomas is under the crane.
         lid?.setLocalEulerAngles(lidAngle(t), 0, 0);
         buffers.setLocalPosition(0, 0, big ? tenderStroke(t) * 0.5 : -thomasStroke(t) * 0.5);
-        const angle = (z / r) % (2 * PI);
+        const turning = !big && t >= pullIn;
+        const angle = ((turning ? z + curveTravel(z) : z) / r) % (2 * PI);
         base.setLocalPosition(x, 0, z);
+        if (!big) base.setLocalEulerAngles(0, yaw * degrees, 0);
         const bounce = big && t > 93.4 && t < 94.2 ? 0.152 * sin((PI * (t - 93.4)) / 0.8) : 0;
         body.setLocalPosition(0, bounce + 0.009 * sin(angle * 2) * min(1, abs(speed)) + 0.004 * sin(t * 7), 0);
         body.setLocalEulerAngles(0, 0, 0.123 * cos(angle) * min(1, abs(speed) / 5));
@@ -260,6 +263,7 @@ function run(t) {
 }
 export function positions(t) {
     let x = 5.6,
+        yaw = 0,
         z = 84,
         gx = 0,
         gz = 81,
@@ -278,17 +282,18 @@ export function positions(t) {
         return { x: 0, z, gx, gz, cx: 0, cz: z - 3.85 - teakLength / 2 };
     } else if (t < 44.41) {
         z = 54 + 9 * range(t, 31, 45);
-        gz = 24;
     } else if (t < 64.25) {
         z = 5 + (t - 44) * 2.65;
         cz = z - 3.85 - 6.705;
-        gz = 26 + 13 * range(t, 54.44, 62.93);
-    } else if (t < 75.2) {
-        z = 45 + 18 * range(t, 65, 74.9);
-        gz = 60;
-    } else if (t < 113.6) {
-        gz = 85;
-        z = 65 + 23 * range(t, 86.2, 93.71) + 32 * range(t, 101.53, 108);
+    } else if (t < reveal) {
+        z = 45 + 15.5 * range(t, 65, 73.96);
+    } else if (t < nextMorning) {
+        // The dead-end goods road is left of the through line. Line up
+        // the two faces, allowing for Gordon's longer smokebox.
+        gx = -5.6;
+        gz = 80.5;
+        x = 0;
+        z = gz - 20 + 23 * range(t, 86.2, 93.71) + 32 * range(t, 101.53, 108);
     } else if (t < 179) {
         x = cx = 0;
         gx = 5.6;
@@ -306,20 +311,23 @@ export function positions(t) {
         z = run(t);
         cz = z + 10.555;
         gz = z + OFFSET + approach(t, 181.36, coupling, 9, 1.55) - tenderStroke(t);
-    } else if (t < 318.56) {
+    } else if (t < pullIn) {
         x = cx = 0;
         gx = 0;
-        z = finish - 8.5 * range(t, 315.38, 318.56);
+        z = finish - 2.45 * range(t, 314.89, 316.48);
         cz = finish + 10.555;
         gz = finish + OFFSET;
     } else {
-        x = 0;
-        gx = cx = 5.6;
-        z = 1283 + 13 * range(t, 332.18, 339.82);
-        gz = 1277 + 12 * range(t, 318.2, 329.4) + 109 * range(t, 326.4, 339.82);
+        // Pick Thomas up at the points beyond the platform. Gordon and
+        // the coaches stay on the through road for the entire departure.
+        gx = cx = 0;
+        z = 1331 - 10.65 * distance(319.15 - t, 0, 1.5) + (drinkZ - 1331) * range(t, 332.18, 339.82);
+        ({ x, yaw } = chassis(z));
+        gz = finish + OFFSET + 11 * distance(t, 316.08, 317.25) - 8.66 * distance(t, 319.14, 320.92)
+            + 13.66 * distance(t, 326.7, 330.7) - 16 * distance(t, 334.75, 337.5);
         cz = gz - OFFSET + 10.555;
     }
-    return { x, z, gx, gz, cx, cz };
+    return { x, z, yaw, gx, gz, cx, cz };
 }
 function expressions(t) {
     let T = 'grin',
@@ -328,11 +336,11 @@ function expressions(t) {
         gx = 11,
         ty = 0,
         gy = -3;
-    if (t >= 64 && t < 75.2) {
+    if (t >= 64 && t < reveal) {
         T = 'smug';
-        G = t > 73.66 ? 'gasp' : 'doze';
+        tx = -3 - 21 * range(t, 69.86, 73.46);
     }
-    if (t >= 75.2 && t < 113.6) {
+    if (onSiding(t)) {
         T = t < 101.51 ? 'smug' : 'grin';
         G = t < 85.8 ? 'tired' : t < 93.42 ? 'doze' : t < 96.2 ? 'gasp' : t < 110.42 ? 'sour' : 'smug';
         // Gordon only looks towards Thomas when the whistle wakes him.
@@ -340,7 +348,7 @@ function expressions(t) {
         tx = -22;
         ty = 7;
     }
-    if (t >= 113.6 && t < 179) {
+    if (t >= nextMorning && t < 179) {
         T = t < 123.89 ? 'doze' : t < 131.83 ? 'yawn' : t < 140.9 ? 'sour' : t < 145 ? 'gasp' : t < 169 ? 'tired' : 'sour';
         tx = t > 162 ? 19 : -3;
         ty = t < 135 ? 1 : 6;
@@ -418,14 +426,16 @@ export function cast() {
         express = expressTrain();
     }
     function animate(t, p) {
-        const q = positions(t - 0.01);
+        // Sample on the same side of each edit, even on the first frame.
+        const dt = (t >= pullIn && t < pullIn + 0.01) || (t >= reveal && t < reveal + 0.01) ? 0.01 : -0.01;
+        const q = positions(t + dt);
         const intro = t >= 0 && t < opening.end;
         const { x, z, cx, cz } = p;
         titles(intro, cx, cz);
         const face = expressions(t);
-        const speed = (key) => max(-30, min(30, (p[key] - q[key]) * 100));
-        thomas.animate(t, x, z, speed('z'), face.T, face.tx, face.ty, true);
-        express?.(t, p, face, speed('gz'), intro);
+        const speed = (key) => max(-30, min(30, (q[key] - p[key]) / dt));
+        thomas.animate(t, x, z, speed('z'), face.T, face.tx, face.ty, !onSiding(t) || t >= runUp, p.yaw);
+        express?.(t, p, face, speed('gz'));
     }
     return { animate, addStory };
 }
@@ -442,12 +452,12 @@ function expressTrain() {
         return c;
     });
     const board = boarding(coaches, contact, positions(190));
-    return (t, { gx, gz, cx, cz }, face, speed, intro) => {
-        gordon.animate(t, gx, gz, speed, face.G, face.gx, face.gy, !intro && (t < 113.6 || t >= 162.82));
+    return (t, { gx, gz, cx, cz }, face, speed) => {
+        gordon.animate(t, gx, gz, speed, face.G, face.gx, face.gy, t < 0 || onSiding(t) || t >= 162.82);
         coaches.forEach((e, i) => {
             if (i === 0) coachBuffers[i].rear.setLocalPosition(0, 0, thomasStroke(t) * 0.5);
             if (i === 2) coachBuffers[i].front.setLocalPosition(0, 0, -tenderStroke(t) * 0.5);
-            e.enabled = (t >= 44.41 && t < 64.25) || t >= 113.6;
+            e.enabled = (t >= 44.41 && t < 64.25) || t >= nextMorning;
             e.setLocalPosition(
                 cx,
                 0.007 * sin(t * 17 + i) * range(t, 140.9, 141.2) * (1 - range(t, 141.8, 143.6)),

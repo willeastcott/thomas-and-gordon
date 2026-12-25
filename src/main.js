@@ -354,7 +354,7 @@ export async function init(progress, failed) {
         // those frames. The ordinary precompile loop would stop the intro
         // until every shader had finished. Restore the live pose immediately.
         if (app.precompileScene && app.graphicsDevice.extParallelShaderCompile) {
-            for (const sample of [32, 44.8, 55.2, 202, 341.7]) {
+            for (const sample of [32, 44.8, 55.2, 77, 202, 341.7]) {
                 await new Promise(requestAnimationFrame);
                 render(sample);
                 try {

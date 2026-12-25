@@ -103,7 +103,9 @@ export function instanceScenery() {
     app.on('prerender', resetViews);
     app.on('postrender', resetViews);
     for (const sources of groups.values()) {
-        if (sources.length < 2) continue;
+        // The turnout is a single curved mesh. Let its textured ballast
+        // share the instanced track shader instead of compiling another.
+        if (sources.length < 2 && sources[0].name !== 'Ballast') continue;
         const { meshInstances, castShadows } = sources[0].render;
         const { mesh, material } = meshInstances[0];
         // All baked buildings and furniture can share the same two lit

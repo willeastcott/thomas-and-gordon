@@ -88,6 +88,41 @@ export function figure(name, parent, x, y, z, yaw) {
     return { body, limbs };
 }
 
+// Use distance for the walking cycle so a planted shoe stays on the paving.
+export function walk({ leg, sign }, beat, length, gait = 1) {
+    const step = ((sign * Math.asin(sin(beat)) * length) / PI) * gait;
+    const angle = Math.asin(step / 0.753);
+    const lift = 0.091 * Math.max(0, -sign * cos(beat)) ** 2 * gait;
+    const sole = 0.845 - 0.753 * cos(angle) - 0.056 * sin(angle) - Math.hypot(0.096 * cos(angle), 0.21 * sin(angle));
+    leg.setLocalPosition(sign * 0.115, 0.845 + lift - sole, 0);
+    const degrees = (angle * 180) / PI;
+    leg.setLocalEulerAngles(degrees, 0, 0);
+    return degrees;
+}
+
+export function arrivals(platform, contact) {
+    const walkers = [
+        ['Lady', 8.44, 19.1, 1.08, 0.51],
+        ['Man', 9.41, 16.3, 1.27, 0.61]
+    ].map(([name, x, z, speed, length]) => {
+        const { body, limbs } = figure(name, platform, x, 1.091, z, 0);
+        contact(body, 0, 0.78, 0.55, 0.005);
+        return (t) => {
+            body.enabled = t >= 54.64 && t < 58.04;
+            if (!body.enabled) return;
+            const distance = (t - 54.64) * speed;
+            body.setLocalPosition(x, 1.091, z + distance);
+            for (const limb of limbs) {
+                const swing = walk(limb, distance * PI / length, length);
+                limb.arm.setLocalEulerAngles(-0.74 * swing, 0, 0);
+            }
+        };
+    });
+    return (t) => {
+        for (const step of walkers) step(t);
+    };
+}
+
 const bays = [-5.528, -2.764, 0, 2.764, 5.528];
 const offsets = [0.35, 0.12, 0.44, 0.06, 0.29, 0, 0.39, 0.19, 0.52, 0.14, 0.26, 0.08, 0.47, 0.22, 0.38];
 
