@@ -111,6 +111,47 @@ try {
         const rear = coaches[0].findByName('CoachRearBuffer').render.meshInstances[0];
         const front = coaches[2].findByName('CoachFrontBuffer').render.meshInstances[0];
         const blades = app.root.findByName('Switch blades');
+        const tongues = [blades, app.root.findByName('Right blade')];
+        const steel = blades.render.meshInstances[0].material;
+        if (steel.metalness < 0.8 || !steel.diffuseMap || parts('Rails').some((r) => r.material !== steel) ||
+            parts('Sleepers').some((m) => !m.material.diffuseMap || m.material.metalness !== 0))
+            throw Error('Expected the same steel on the switch and both roads, with separate wooden sleepers');
+        // A straight running surface should never interpolate the cut
+        // end's longitudinal normal across the length of the rail.
+        for (const mesh of new Set(parts('Rails').map((r) => r.mesh))) {
+            const vertices = [], normals = [], triangles = [];
+            mesh.getPositions(vertices);
+            mesh.getNormals(normals);
+            mesh.getIndices(triangles);
+            for (let i = 0; i < triangles.length; i++) {
+                const a = triangles[i] * 3, b = triangles[i % 3 === 2 ? i - 2 : i + 1] * 3;
+                if (Math.abs(vertices[a + 2] - vertices[b + 2]) > 1 &&
+                    Math.max(Math.abs(normals[a + 2]), Math.abs(normals[b + 2])) > 0.95)
+                    throw Error('Rail joint interrupts the running surface');
+            }
+        }
+        // Measure the actual tips and heels in world space, including
+        // a reverse seek. Only the toe should move across the slide plate.
+        for (const [index, tongue] of tongues.entries()) {
+            const p = [];
+            tongue.render.meshInstances[0].mesh.getPositions(p);
+            const crown = [];
+            for (let i = 0; i < p.length; i += 3)
+                if (p[i + 1] === 0) crown.push(tongue.getPosition().clone().set(p[i], 0, p[i + 2]));
+            crown.sort((a, b) => a.z - b.z);
+            for (const t of [clearTime, forwardTime, 319.6, forwardTime, clearTime]) {
+                pose(t);
+                const matrix = tongue.getWorldTransform();
+                const tip = matrix.transformPoint(crown[0]);
+                const heel = matrix.transformPoint(crown.at(-1));
+                const stockX = index ? railX(1.065, tip.z) : -1.065;
+                const endX = index ? 1.065 : railX(-1.065, heel.z);
+                const closed = index ? t !== forwardTime : t === forwardTime;
+                if (Math.abs(heel.x - endX) > 0.003 ||
+                    Math.abs(Math.abs(tip.x - stockX) - (closed ? 0.068 : 0.248)) > 0.003)
+                    throw Error('Switch blade misaligned at ' + t);
+            }
+        }
         pose(314.5);
         const width = parts('Thomas')[0].aabb.halfExtents.x;
         if (Math.abs(thomas.aabb.getMax().z - rear.aabb.getMin().z) > 0.01)
@@ -544,7 +585,7 @@ try {
     assert(result.maxChange < 1e-6, 'Thomas must stay attached for the departure and run');
     assert(Number.isFinite(result.clearance) && result.clearance > 0, 'Coach clearance ' + result.clearance);
     console.log('Minimum clearance past the coach', result.clearance);
-    console.log('Checked the clear siding, stable chase horizon and turnout. Maximum wheel offset', result.wheelError);
+    console.log('Checked rail joints, switch tips and heels, the clear siding and chase horizon. Maximum wheel offset', result.wheelError);
     assert.deepEqual(result.flow, [false, true, true, true, false, false, true]);
     assert.equal(result.sky, 'volumetric');
     assert.deepEqual(result.blade, [false, true, true, true, false, true]);

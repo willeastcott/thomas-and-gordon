@@ -114,9 +114,13 @@ function embankment(random, turnout = 0) {
     for (let i = 0; i <= 320; i++) {
         const z = Math.floor(i / 8) * 0.8 + rows[i % 8] - 16;
         const gap = abs(rows[i % 8] - 0.4);
+        // Extend the shoulder under the two long lever timbers. Keep
+        // the stone texture at the same scale across the wider bed.
+        const pad = turnout > 0 ? 2.16 * range(z, -16, -15.75) * range(z, -13.6, -14.5) : 0;
         for (let j = 0; j < section.length; j++) {
             const x = section[j],
                 a = abs(x);
+            const offset = x + pad * range(x, 1.22, 1.76);
             const tilt = 0.25 * range(a, 1.72, 1.95);
             const slope = Math.hypot(1, tilt);
             const soot = (1 - range(gap, 0.139, 0.31)) * (1 - range(a, 1.65, 1.78));
@@ -127,7 +131,7 @@ function embankment(random, turnout = 0) {
             const k = bed.p.length / 3,
                 prev = k - section.length;
             bed.vertex(
-                turnout ? railX(x, turnoutZ + z * Math.sign(turnout), abs(turnout)) : x,
+                turnout ? railX(offset, turnoutZ + z * Math.sign(turnout), abs(turnout)) : x,
                 profile(x, z) - (turnout ? 0.025 * range(z * Math.sign(turnout), 8, 0) : 0),
                 z,
                 (Math.sign(x) * tilt) / slope,
@@ -135,7 +139,7 @@ function embankment(random, turnout = 0) {
                 0,
                 c,
                 shade,
-                (x + 0.027 * sin((z * PI) / 2)) / tileSize,
+                (offset + 0.027 * sin((z * PI) / 2)) / tileSize,
                 (-z + 0.034 * cos(6 * x)) / tileSize
             );
             if (i && j) bed.f.push(prev - 1, k - 1, prev, prev, k - 1, k);

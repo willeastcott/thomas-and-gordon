@@ -354,7 +354,8 @@ export async function init(progress, failed) {
         // those frames. The ordinary precompile loop would stop the intro
         // until every shader had finished. Restore the live pose immediately.
         if (app.precompileScene && app.graphicsDevice.extParallelShaderCompile) {
-            for (const sample of [32, 44.8, 55.2, 77, 202, 341.7]) {
+            // The 317 s view includes the moving blades and non-instanced turnout steel.
+            for (const sample of [32, 44.8, 55.2, 77, 202, 317, 341.7]) {
                 await new Promise(requestAnimationFrame);
                 render(sample);
                 try {

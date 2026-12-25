@@ -16,7 +16,7 @@ The canvas keeps its 16:9 layout in CSS pixels. PlayCanvas applies the device pi
 
 The browser preloads `intro.glb.gz` alongside the [cover](../public/media/cover.webp) and requests the audio metadata. The player prepares the pond, bridge and station shots behind the cover with the recording at zero. These three shots need 32 parts (7.1 MB), including Thomas, his smiling face and both branch coaches.
 
-Once the opening is playable, the player loads the remaining 104 parts (15.7 MB) and the scenery reflection atlas (1.5 MB) while reusing the opening models. The cover becomes a live view when both engines are ready. If the opening finishes first or the viewer seeks ahead, the player pauses the recording until it can render the requested shot. Pausing during the wait cancels automatic playback. The offline file embeds both libraries and follows the same sequence locally.
+Once the opening is playable, the player loads the remaining 104 parts (15.7 MB) and the scenery reflection atlas (1.6 MB) while reusing the opening models. The cover becomes a live view when both engines are ready. If the opening finishes first or the viewer seeks ahead, the player pauses the recording until it can render the requested shot. Pausing during the wait cancels automatic playback. The offline file embeds both libraries and follows the same sequence locally.
 
 The [English captions](../public/media/story.vtt) follow the recording through a native text track. The player places the active cue above the controls, away from title cards, or below the picture in portrait. The offline build embeds the same WebVTT, cover and recording.
 
@@ -43,6 +43,8 @@ The [English captions](../public/media/story.vtt) follow the recording through a
 | 5:40 | The tank lid opens under the crane. The stream narrows as it falls, refracts the scene and breaks into droplets. |
 
 ## Building the illusion of a miniature railway
+
+[Track geometry](../src/track.js) follows the same curves as the wheels. Each rail has a polished crown, a weathered web and a broad foot held in cast chairs on timber sleepers. Both routes share longer timbers through the points. The two blades pivot about separate heels, and the stretcher bar and lever follow the same cue. At the crossing, the wing rails and check rails leave room for the wheel flanges. The straight track repeats in instanced 32-metre sections.
 
 The chimney puffs and low steam use camera-facing planes. Each puff starts at the engine’s position and orientation at its release time. It briefly carries the engine’s velocity before drifting with the breeze. Seeking reconstructs the same trail from the audio clock. Gordon’s starting jets use slices through a turbulent volume. Both fade at opaque surfaces by comparing the fragment depth with the linear scene depth already used for depth of field. The fade distance scales with the size of each puff or jet so the steam can emerge from a narrow opening.
 
@@ -80,7 +82,7 @@ The sun, bounce light and two mirror fills are directional. Disabling clustered 
 
 Rigid opaque meshes use a shared material to generate linear depth and shadow programs. Instancing still selects a separate transform path. Set `movesVertices` on any material that changes positions in a vertex shader, as the wind and head-turn materials do. This keeps silhouettes aligned across passes. The main camera and mirrors have different lighting. Each view shares a normal transform across the baked instanced scenery. Steam uses the chimney radius to select clipping, while the cab and coach glazing use the same shader with mirror sampling disabled for the cab.
 
-The measured run linked 46 programs during opening preparation and 13 while preparing the story. With parallel shader compilation available, the player requests the story shaders between frames and restores the current pose before drawing. This uses the optional PlayCanvas 2.25 `precompileScene` implementation, which is internal to the engine. Without it the renderer compiles on first use. Check the audit for new links during playback after upgrading PlayCanvas.
+The 83-shot audit including the polished track linked 47 programs during opening preparation and 14 while preparing the story. With parallel shader compilation available, the player requests the story shaders between frames and restores the current pose before drawing. This uses the optional PlayCanvas 2.25 `precompileScene` implementation, which is internal to the engine. Without it the renderer compiles on first use. Check the audit for new links during playback after upgrading PlayCanvas.
 
 ## Rebuilding the soundtrack
 

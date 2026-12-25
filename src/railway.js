@@ -1,4 +1,5 @@
 import { permanentWay } from './ballast.js';
+import { tracks, waterPoints, polished, timber } from './track.js';
 import { instanceScenery } from './instancing.js';
 import { titleSets } from './opening.js';
 import { behindPlatform, knapford, platformFence, wayside } from './platforms.js';
@@ -11,7 +12,7 @@ import { spoutZ, waterStop } from './water.js';
 import { arrivals, figure, waitingPose } from './boarding.js';
 import { contact } from './actors.js';
 import { shedZ } from './buffers.js';
-import { branchX, pointsZ, turnoutZ, railX, sidingEnd, sidingX, clearTime, forwardTime } from './siding.js';
+import { pointsZ, turnoutZ, sidingEnd, sidingX } from './siding.js';
 import {
     app,
     node,
@@ -20,7 +21,6 @@ import {
     matte,
     Batch,
     paint,
-    texture,
     random,
     withSeed,
     PI,
@@ -32,117 +32,9 @@ import {
 } from './engine.js';
 
 const grass = pasture();
-// Longitudinal grain follows the timber across the gauge. The track mesh
-// has UVs in four-metre repeats, so neighbouring sleepers sample other rows.
-const timber = paint({
-    diffuseMap: texture(512, (g, size) => {
-        const pixels = g.createImageData(size, size);
-        for (let y = 0; y < size; y++)
-            for (let x = 0; x < size; x++) {
-                const phase = (2 * PI * x) / size;
-                const fibre = y + 1.6 * sin(phase + y * 0.13) + 0.68 * cos(phase * 5 + y * 0.04);
-                const noise = sin(x * 21.789 + y * 73.35) * 43758.52;
-                const c =
-                    203 +
-                    16 * sin(fibre * 1.77) +
-                    13 * cos(fibre * 0.41) +
-                    19 * (noise - floor(noise)) -
-                    34 * Math.pow(abs(sin(fibre * 0.364 + phase)), 34);
-                pixels.data.set([c, c, c, 255], 4 * (x + y * size));
-            }
-        g.putImageData(pixels, 0, 0);
-    }),
-    gloss: 0.14
-});
-const polished = paint({ gloss: 0.58, metalness: 0.48 });
 const leaf = sway(paint({ gloss: 0.08 }));
 const brights = [0xe6b64e, 0xfffcde, 0xd97545, 0xf6d973];
 const foliage = [0x658442, 0x537446, 0x9ca84d, 0x748e39, 0x46744c, 0x77994a];
-// Signed separation of the two roads, negative for a trailing turnout.
-function tracks(turnout = 0, facing = false) {
-    const along = (z) => turnoutZ + Math.sign(turnout) * z;
-    const b = new Batch(),
-        r = new Batch();
-    for (let i = 0; i < 40; i++) {
-        const z = i * 0.8 - 15.6;
-        // Extend the main sleepers at the switch instead of laying a
-        // second set over them. The curved road has its own chairs.
-        const centre = turnout ? branchX(along(z), abs(turnout)) : 0;
-        const width = turnout ? Math.min(centre, 3.319) : 3.319;
-        b.box(
-            0.028 * sin(i * 2.35) + centre + (3.319 - width) / 2,
-            -0.226,
-            z,
-            width,
-            0.144,
-            0.303,
-            [0x775e50, 0x71564c, 0x785f54, 0x67554a, 0x80675a][i % 5]
-        );
-        for (const s of [-1, 1]) {
-            const x = turnout ? railX(s * 1.065, along(z), abs(turnout)) : s * 1.065;
-            if (turnout && abs(abs(x) - 1.065) < 0.4) continue;
-            b.box(x, -0.145, z, 0.377, 0.055, 0.207, 0x493933);
-            b.box(x + s * 0.141, -0.102, z, 0.056, 0.076, 0.08, 0x63554c);
-            b.box(x - s * 0.136, -0.109, z, 0.062, 0.053, 0.08, 0x766559);
-        }
-    }
-    const length = turnout || facing ? 0.5 : 32;
-    for (let z = -16 + length / 2; z < 16; z += length) {
-        const tieStart = b.p.length;
-        const railStart = r.p.length;
-        for (const s of [-1, 1]) {
-            // The two inner rails here are the movable switch blades.
-            if (facing && z < -12 && s === (turnout ? -1 : 1)) continue;
-            b.box(s * 1.065, -0.096, z, 0.098, 0.127, length, 0x594740);
-            r.box(s * 1.065, -0.031, z, 0.126, 0.062, length, 0xb7b6ac);
-        }
-        if (turnout) {
-            for (const [batch, first] of [[b, tieStart], [r, railStart]]) {
-                for (let i = first; i < batch.p.length; i += 3) {
-                    const depth = batch.p[i + 2];
-                    batch.p[i] = railX(batch.p[i], along(depth), abs(turnout));
-                    // Set the crossing a few millimetres below the running rail.
-                    batch.p[i + 1] -= 0.006 * range(depth * Math.sign(turnout), 4, 0);
-                }
-            }
-        }
-    }
-    return [b.mesh(), r.mesh()];
-}
-
-function waterPoints(parent) {
-    // Pivot both tapered blades about their heels four metres from the toe.
-    const blades = new Batch();
-    for (let z = -3.75; z < 0; z += 0.5) {
-        for (const side of [-1, 1]) {
-            const first = blades.p.length;
-            blades.box(0, -0.091, z, 0.094, 0.119, 0.5, 0x594740);
-            blades.box(0, -0.031, z, 0.126, 0.062, 0.5, 0xb7b6ac);
-            for (let i = first; i < blades.p.length; i += 3) {
-                const d = 4 + blades.p[i + 2];
-                const taper = range(d, 2.8, 0);
-                const x = side === 1 ? 1.065 : railX(-1.065, pointsZ + d);
-                blades.p[i] = x + blades.p[i] * (1 - 0.85 * taper) - side * 0.165 * taper;
-            }
-        }
-    }
-    blades.box(1.09, -0.1, -3.2, 4.65, 0.058, 0.089, 0x433e38);
-    const rails = draw('Switch blades', blades.mesh(), polished, parent, 0, 0, pointsZ + 4, false);
-    const stand = new Batch();
-    stand.box(3.21, -0.11, pointsZ + 0.8, 1.44, 0.46, 0.55, 0x393834);
-    stand.box(3.21, 0.21, pointsZ + 0.8, 0.29, 0.38, 0.34, 0x28272a);
-    stand.add(parent);
-    const handle = new Batch();
-    handle.box(0, 0.56, 0, 0.081, 1.26, 0.09, 0x29272b);
-    handle.box(0, 0.83, 0, 0.38, 0.38, 0.22, 0xbe3422);
-    handle.box(0, 0.83, 0, 0.39, 0.11, 0.23, 0xfff3d9);
-    const lever = draw('Points lever', handle.mesh(), matte, parent, 3.21, 0.32, pointsZ + 0.8);
-    return (t) => {
-        const thrown = range(t, clearTime + 0.04, forwardTime - 0.04) - range(t, 319.2, 319.5);
-        rails.setLocalEulerAngles(0, 2.5 * (thrown - 0.5), 0);
-        lever.setLocalEulerAngles(0, 0, -52 + 104 * thrown);
-    };
-}
 const treeTypes = [];
 function makeTree(type) {
     const m = new Batch();
@@ -231,7 +123,6 @@ export function buildRailway() {
 }
 
 async function countryside(ties, steel, hedge, ballast) {
-    const main = tracks(0, true);
     const pole = telegraph(), railing = fence(0), white = fence(1);
     const field = new Batch();
     const plantGrass = await verges();
@@ -264,12 +155,14 @@ async function countryside(ties, steel, hedge, ballast) {
             for (const x of roads) {
                 const offset = dz + (x < 0 ? -3.2 * Math.sign(z) : 0);
                 ballast(tile, detail, x, offset);
-                draw('Sleepers', z === turnoutZ ? main[0] : ties, timber, tile, x, 0, offset, false);
-                draw('Rails', z === turnoutZ ? main[1] : steel, polished, tile, x, 0, offset, false);
+                if (!turnout) {
+                    draw('Sleepers', ties, timber, tile, x, 0, offset, false);
+                    draw('Rails', steel, polished, tile, x, 0, offset, false);
+                }
             }
         }
         if (turnout) {
-            const [sleepers, rails] = tracks(turnout, z === turnoutZ);
+            const [sleepers, rails] = tracks(turnout);
             ballast(tile, detail, 0, 0, turnout);
             draw('Sleepers', sleepers, timber, tile, 0, 0, 0, false);
             draw('Rails', rails, polished, tile, 0, 0, 0, false);
