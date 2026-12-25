@@ -8,6 +8,10 @@ The narration drives the 85 shots in [direction.js](../src/direction.js). Each s
 
 The player picks a new phase for the breeze on each replay. The scenery, steam and passengers use that phase and the recording time. Seeking back to the bridge reproduces the same take-off. The pointer response uses elapsed frame time so it still works with the narration paused.
 
+The [cover](../public/media/cover.webp) is a capture of the opening canvas, without titles. While it is visible, the player renders sample frames for the coach windows, cylinder steam and water refraction. This prepares the GPU before those shots first appear. The last sample restores the opening composition. The recording remains at zero throughout.
+
+The [English captions](../public/media/story.vtt) follow the recording through a native text track. The player places the active cue above the controls, away from title cards, or below the picture in portrait. The offline build embeds the same WebVTT, cover and recording.
+
 | Time | What to look for |
 | --- | --- |
 | 0:40 | A continuous move from Thomas’s boiler to his dome |

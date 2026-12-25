@@ -14,11 +14,44 @@ const audio = $('audio'),
     mute = $('#sound'),
     start = $('#start');
 const view = parallax(canvas, stage);
+const controls = $('#controls');
+const cc = $('#cc');
+const track = $('track').track;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const icon = (path) => '<svg viewBox="0 0 24 24"><path fill="currentColor" d="' + path + '"/></svg>';
 const time = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 let ready = false,
     timer,
+    noticeTimer,
+    ending,
     opening = true;
+function notify(message) {
+    $('#notice').textContent = message;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => ($('#notice').textContent = ''), 4200);
+}
+function showCaption() {
+    const cue = track.activeCues?.[0];
+    $('#caption span').textContent = cue?.text ?? '';
+    // Keep a line in one place even if a title fades in partway through it.
+    const above = cue && cards.some(([start, end]) => cue.startTime < end && cue.endTime > start);
+    $('#caption').classList.toggle('above', !!above);
+}
+// Audio tracks keep time across pauses, seeks and replays. The canvas needs
+// its own caption surface so the transport and credits can make room for it.
+track.mode = 'disabled';
+track.oncuechange = showCaption;
+cc.onclick = () => {
+    const enabled = cc.ariaPressed !== 'true';
+    cc.ariaPressed = String(enabled);
+    track.mode = enabled ? 'hidden' : 'disabled';
+    showCaption();
+    reveal();
+};
+$('track').onerror = () => {
+    cc.ariaPressed = 'false';
+    notify('English captions could not load.');
+};
 function reveal() {
     stage.classList.remove('hide');
     clearTimeout(timer);
@@ -32,10 +65,17 @@ function icons() {
             (audio.muted ? 'M16 8l6 7-1.6 1-6-7zM22 9l-6 7-1.6-1 6-7z' : 'M15 8q5 4 0 8V8m2-4q11 8 0 16l-1-2q8-6 0-12z')
     );
     mute.ariaLabel = audio.muted ? 'Unmute' : 'Mute';
-    reveal();
+    if (!audio.ended) reveal();
+}
+function stopEnding() {
+    ending?.cancel();
+    ending = null;
+    stage.classList.remove('ending');
 }
 async function toggle() {
-    if (!ready) return;
+    if (!ready || stage.classList.contains('failed')) return;
+    stopEnding();
+    const fromCover = opening;
     opening = false;
     stage.classList.remove('opening');
     if (audio.paused) {
@@ -43,16 +83,28 @@ async function toggle() {
         try {
             await audio.play();
         } catch (e) {
-            if (e.name !== 'AbortError') console.error(e);
+            if (e.name === 'AbortError') return;
+            if (fromCover) {
+                opening = true;
+                stage.classList.add('opening');
+            }
+            notify('Playback was blocked. Press play to try again.');
         }
     } else audio.pause();
 }
-function fullscreen() {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else document.documentElement.requestFullscreen();
+async function fullscreen() {
+    if (!document.fullscreenEnabled) return;
+    try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+    } catch {
+        notify('Fullscreen is unavailable in this browser.');
+    }
 }
+$('#full').hidden = !document.fullscreenEnabled;
 const seek = (t) => {
-    if (!ready) return;
+    if (!ready || stage.classList.contains('failed')) return;
+    stopEnding();
     view.reset();
     opening = false;
     stage.classList.remove('opening');
@@ -68,15 +120,33 @@ mute.onclick = () => (audio.muted = !audio.muted);
 slider.oninput = () => seek(+slider.value);
 audio.onplay = audio.onpause = audio.onvolumechange = icons;
 audio.onended = () => {
-    view.reset();
-    newBreeze();
-    opening = true;
-    stage.classList.add('opening');
-    start.querySelector('span').textContent = 'Play again';
+    stage.classList.add('ending');
+    const fade = reduced.matches ? 0 : 850;
+    // Keep the last composition still, switch the scene only at black.
+    ending = stage.animate({ opacity: [1, 0] }, { delay: 1100, duration: fade, fill: 'forwards', easing: 'ease-in-out' });
+    ending.onfinish = () => {
+        view.reset();
+        newBreeze();
+        opening = true;
+        stage.classList.remove('hide');
+        stage.classList.add('opening');
+        start.querySelector('span').textContent = 'Play again';
+        $('#hint').textContent = '';
+        stopEnding();
+        ending = stage.animate({ opacity: [0, 1] }, { duration: fade, easing: 'ease-out' });
+    };
 };
-stage.onpointermove = reveal;
+// Exploring the picture should not keep bringing up the transport.
+stage.onpointermove = (event) => {
+    if (opening || event.pointerType !== 'mouse' || event.buttons) return;
+    const box = canvas.getBoundingClientRect();
+    if (event.clientY >= box.bottom - Math.min(72, box.height * 0.18) || $('#parallax').ariaPressed === 'false') reveal();
+};
+controls.addEventListener('focusin', reveal);
+controls.addEventListener('pointerdown', reveal);
 document.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || !ready || stage.classList.contains('failed')) return;
+    if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return;
     switch (e.code) {
         case 'Space':
         case 'KeyK':
@@ -90,6 +160,9 @@ document.addEventListener('keydown', (e) => {
             break;
         case 'KeyM':
             mute.click();
+            break;
+        case 'KeyC':
+            if (!e.repeat) cc.click();
             break;
         case 'KeyP':
             if (!e.repeat) $('#parallax').click();
@@ -117,27 +190,34 @@ window.addEventListener('blur', () => {
     setBakedAO(true);
     setSceneryReflections(true);
 });
+const cards = [
+    [1.01, 8.52, 'The Railway Series', 'Thomas the Tank Engine'],
+    [9, 14.18, 'A story by', 'The Rev. W. Awdry'],
+    [18.3, 25.64, '', 'Thomas & Gordon'],
+    [25.7, 30.77, 'Told by', 'Johnny Morris'],
+    [354.31, Infinity, '', 'The End']
+];
+let currentCard;
 function credits(t) {
-    const cards = [
-        [1.01, 8.52, 'The Railway Series', 'Thomas the Tank Engine'],
-        [9, 14.18, 'A story by', 'The Rev. W. Awdry'],
-        [18.3, 25.64, '', 'Thomas & Gordon'],
-        [25.7, 30.77, 'Told by', 'Johnny Morris'],
-        [354.31, 357.26, '', 'The End']
-    ];
     const card = cards.find(([a, b]) => t >= a && t < b);
+    if (card !== currentCard) {
+        currentCard = card;
+        if (card) {
+            $('#kicker').textContent = card[2];
+            $('#credit').textContent = card[3];
+        }
+    }
     if (!card) {
         $('#titles').style.opacity = 0;
         return;
     }
-    const [a, b, k, title] = card;
-    $('#kicker').textContent = k;
-    $('#credit').textContent = title;
-    $('#titles').style.opacity = range(t, a, a + 0.54) * range(t, b, b - 0.62);
+    const [a, b] = card;
+    $('#titles').style.opacity = range(t, a, a + 0.54) * (Number.isFinite(b) ? range(t, b, b - 0.62) : 1);
 }
-async function init() {
+export async function init(progress) {
+    progress(8);
     await Promise.all([
-        loadModels(),
+        loadModels((ratio) => progress(8 + ratio * 58, ratio === 1 ? 'Building the railway…' : null)),
         audio.error
             ? Promise.reject(audio.error)
             : audio.readyState
@@ -147,34 +227,51 @@ async function init() {
                     audio.onerror = () => fail(audio.error);
                 })
     ]);
+    progress(74, 'Preparing the scenes…');
     const actors = cast(),
         scenery = buildRailway();
     const reflect = coachReflections();
     let last = -1;
     slider.max = audio.duration;
     app.autoRender = false;
-    app.on('update', (dt) => {
-        const t = opening ? 0 : audio.currentTime;
-        if (!view.update(dt) && t === last && !app.renderNextFrame) return;
-        last = t;
+    function render(t) {
         const p = positions(t);
         const z = direct(t, p, view);
         actors(t, p);
         scenery(t, z);
         reflect(t, p);
+        app.renderNextFrame = true;
+    }
+    // Exercise both sides of the coach mirror and the water refraction
+    // pass behind the poster. Never seek the recording to warm the renderer.
+    const samples = [1.3, 44.8, 55.2, 202, 341.7, 0];
+    for (const [i, t] of samples.entries()) {
+        render(t);
+        const drawn = new Promise((resolve) => app.once('postrender', resolve));
+        if (i === 0) app.start();
+        await drawn;
+        progress(75 + ((i + 1) * 25) / samples.length);
+    }
+    await new Promise(requestAnimationFrame);
+    app.on('update', (dt) => {
+        const t = opening ? 0 : audio.currentTime;
+        if (!view.update(dt) && t === last && !app.renderNextFrame) return;
+        last = t;
+        render(t);
         credits(t);
         if (!slider.matches(':active')) slider.value = t;
         slider.style.setProperty('--p', (100 * t) / audio.duration + '%');
-        $('output').textContent = time(t) + ' / ' + time(audio.duration);
-        app.renderNextFrame = true;
+        const label = time(t) + ' / ' + time(audio.duration);
+        if ($('output').textContent !== label) {
+            $('output').textContent = label;
+            slider.setAttribute('aria-valuetext', label);
+        }
     });
+    if (!reduced.matches) {
+        $('#hint').textContent = matchMedia('(pointer: coarse)').matches
+            ? 'Drag the picture to look around'
+            : 'Move the pointer to look around';
+    }
     icons();
-    app.start();
     ready = true;
-    start.disabled = false;
-    start.querySelector('span').textContent = 'Play story';
 }
-init().catch((err) => {
-    start.querySelector('span').textContent = 'Unable to load story';
-    console.error(err);
-});

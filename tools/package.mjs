@@ -2,11 +2,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { build } from 'vite';
 
 // Build a web deployment and a single offline page from the same source.
-await build({ base: './', build: { chunkSizeWarningLimit: 2600 } });
+await build({
+    base: './',
+    build: { chunkSizeWarningLimit: 2600, modulePreload: false, rolldownOptions: { output: { codeSplitting: false } } }
+});
 let html = readFileSync('dist/index.html', 'utf8');
 const readAsset = (url) => readFileSync('dist/' + url, 'utf8');
 const model = readFileSync('dist/media/railway.glb.gz').toString('base64');
-const aac = readFileSync('dist/media/story.m4a').toString('base64');
 const scenery = readFileSync('dist/media/scenery-probes.webp').toString('base64');
 const license = readFileSync('node_modules/playcanvas/LICENSE', 'utf8');
 writeFileSync('dist/PLAYCANVAS-LICENSE.txt', license);
@@ -20,10 +22,16 @@ html = html.replace(
         readAsset(src).replace(/<\/script/gi, '<\\/script') +
         '\n</script>'
 );
-html = html.replace(
-    /<audio[^>]+><\/audio>/,
-    () => '<audio preload="auto" src="data:audio/mp4;base64,' + aac + '"></audio>'
-);
+const media = [
+    ['cover.webp', 'image/webp'],
+    ['story.m4a', 'audio/mp4'],
+    ['story.vtt', 'text/vtt']
+];
+for (const [file, type] of media) {
+    const url = './media/' + file;
+    if (!html.includes(url)) throw new Error('Missing media reference ' + url);
+    html = html.replace(url, () => 'data:' + type + ';base64,' + readFileSync('dist/' + url).toString('base64'));
+}
 html = html.replace(
     '</body>',
     () =>

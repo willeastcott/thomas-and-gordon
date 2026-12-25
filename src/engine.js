@@ -148,12 +148,26 @@ frame.addEffect(sky);
 frame.update();
 
 const meshes = new Map();
-async function loadLibrary() {
+async function loadLibrary(progress) {
     const response = await fetch(window.railwayURL || './media/railway.glb.gz');
     if (!response.ok) throw new Error('Railway download failed (' + response.status + ')');
     // Some hosts serve .gz with Content-Encoding and the browser has
     // already expanded it. Both paths yield the same packed glTF scene.
-    const file = await response.blob();
+    const size = Number(response.headers.get('content-length'));
+    let download = response;
+    if (progress && size > 0 && !window.railwayURL && !response.headers.get('content-encoding')) {
+        let received = 0;
+        const meter = new TransformStream({
+            transform(chunk, controller) {
+                received += chunk.byteLength;
+                progress(Math.min(1, received / size));
+                controller.enqueue(chunk);
+            }
+        });
+        download = new Response(response.body.pipeThrough(meter));
+    }
+    const file = await download.blob();
+    progress?.(1);
     const model = (await file.slice(0, 4).text()) === 'glTF'
         ? file
         : await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
@@ -168,8 +182,8 @@ async function loadLibrary() {
         URL.revokeObjectURL(url);
     }
 }
-export async function loadModels() {
-    const [resource, probes] = await Promise.all([loadLibrary(), loadProbes(app.graphicsDevice)]);
+export async function loadModels(progress) {
+    const [resource, probes] = await Promise.all([loadLibrary(progress), loadProbes(app.graphicsDevice)]);
     const template = resource.instantiateRenderEntity();
     const shadeTyre = wheelShade(app.graphicsDevice);
     for (const render of template.findComponents('render')) {

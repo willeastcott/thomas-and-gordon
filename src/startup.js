@@ -1,0 +1,42 @@
+const stage = document.querySelector('#stage');
+const meter = document.querySelector('#progress');
+const label = document.querySelector('#loading label');
+const retry = document.querySelector('#retry');
+const audio = document.querySelector('audio');
+
+function progress(value, message) {
+    meter.value = Math.round(value);
+    if (message) label.textContent = message;
+}
+
+function failed(message) {
+    stage.classList.add('opening', 'failed');
+    stage.classList.remove('loading', 'ending');
+    document.querySelector('#problem').textContent = message;
+    retry.hidden = false;
+    retry.onclick = () => location.reload();
+}
+
+// Engine creation happens at module evaluation time, before model loading.
+async function start() {
+    try {
+        progress(4);
+        const { init } = await import('./main.js');
+        await init(progress);
+        if (audio.error) throw audio.error;
+        stage.classList.remove('loading');
+        document.querySelector('#start').disabled = false;
+        audio.onerror = () => failed('The recording stopped loading. Check your connection and try again.');
+    } catch (error) {
+        console.error(error);
+        if (/WebGL|graphics device/i.test(error?.message)) {
+            failed('This story needs WebGL 2. Enable graphics acceleration or try another browser.');
+        } else if (audio.error) {
+            failed('The recording could not load. Check your connection and AAC playback support.');
+        } else {
+            failed('The railway could not load. Check your connection and try again.');
+        }
+    }
+}
+
+start();

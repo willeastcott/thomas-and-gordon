@@ -10,7 +10,7 @@ A five-minute, 57-second miniature railway story in 85 shots. PlayCanvas renders
 
 ## Watch and explore
 
-Use a WebGL 2 browser with AAC playback support. Select **Play story** to start the narration.
+Use a WebGL 2 browser with AAC playback support. The gold bar tracks loading and scene preparation. Select **Play story** to start the narration. Move the pointer near the lower edge or press Tab to reveal the controls. On a touchscreen, tap to pause and show the controls.
 
 | Control | Action |
 | --- | --- |
@@ -19,6 +19,7 @@ Use a WebGL 2 browser with AAC playback support. Select **Play story** to start 
 | P or the layers button | Toggle parallax |
 | Phone button on supported devices | Enable tilt relative to the current orientation |
 | Timeline or left and right arrows | Seek or skip five seconds |
+| C or the CC button | Toggle English captions, including sound cues |
 | M / F | Toggle sound / fullscreen |
 | Hold A / R | Compare the scene without baked shadows / scenery reflections |
 
@@ -42,7 +43,7 @@ npm run dev
 | Location | Contents |
 | --- | --- |
 | [src](src/) | PlayCanvas scene, camera, animation, lighting and controls |
-| [public/media](public/media/) | Compressed glTF model, reflection atlas and narration |
+| [public/media](public/media/) | Cover, compressed glTF model, reflection atlas, narration and WebVTT captions |
 | [models](models/) | Editable Blender scene and checksums for the 127 packed ambient occlusion maps |
 | [tools](tools/) | Blender model generation, lighting bakes, packaging, captures and tests |
 | [docs](docs/) | Storyboard and production notes |

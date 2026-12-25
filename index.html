@@ -9,32 +9,47 @@
   <link rel="icon" href="data:,">
 </head>
 <body>
-  <main id="stage" class="opening">
+  <main id="stage" class="opening loading">
     <canvas id="film" aria-label="Thomas and Gordon in a three-dimensional model railway"></canvas>
+    <img id="poster" src="./media/cover.webp" fetchpriority="high" alt="">
     <div id="grade"></div>
     <div id="titles"><p id="kicker"></p><h2 id="credit"></h2></div>
     <section id="cover">
-      <div>
-        <p class="series">The Railway Series</p>
-        <h1>Thomas <br><em>&amp;</em> Gordon</h1>
-        <p class="byline">By the Rev. W. Awdry<br>Told by Johnny Morris</p>
-        <button id="start" disabled><svg viewBox="0 0 24 24"><path d="M5 3 21 12 5 21Z" fill="currentColor"/></svg><span>Loading…</span></button>
+      <div class="book">
+        <header>
+          <p class="series">The Railway Series</p>
+          <h1>Thomas <br><em>&amp;</em> Gordon</h1>
+        </header>
+        <p class="byline">By the Rev. W. Awdry<span>Told by Johnny Morris</span></p>
+        <div id="loading">
+          <label for="progress" role="status">Loading the railway…</label>
+          <progress id="progress" value="0" max="100"></progress>
+        </div>
+        <p id="problem" role="alert"></p>
+        <button id="retry" hidden>Try again</button>
+        <button id="start" disabled><svg viewBox="0 0 24 24"><path d="M5 3 21 12 5 21Z" fill="currentColor"/></svg><span>Play story</span></button>
+        <p id="hint"></p>
       </div>
     </section>
+    <div id="caption"><span></span></div>
+    <div id="notice" role="status"></div>
     <section id="controls" aria-label="Playback controls">
       <input id="seek" aria-label="Story position" type="range" min="0" max="357.29" value="0" step=".01">
       <div>
         <button id="play" aria-label="Play" title="Play or pause (space)"></button>
         <output>0:00 / 5:57</output>
         <span class="space"></span>
+        <button id="cc" aria-label="English captions" aria-pressed="false" title="English captions (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="1.75" y="4.25" width="20.5" height="15.5" rx="2.5"/><path d="M10.4 10.1a2.8 3.5 0 1 0 0 3.8m8-3.8a2.8 3.5 0 1 0 0 3.8"/></svg></button>
         <button id="parallax" aria-label="Camera parallax" aria-pressed="true" title="Camera parallax (P) · Move the pointer or drag the picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></button>
         <button id="tilt" hidden aria-label="Tilt to look around" aria-pressed="false" title="Tilt to look around"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="3" width="10" height="18" rx="2" transform="rotate(18 12 12)"/><path d="M3 10a10 10 0 0 1 4-6M21 14a10 10 0 0 1-4 6"/></svg></button>
         <button id="sound" aria-label="Mute" title="Mute (M)"></button>
         <button id="full" aria-label="Fullscreen" title="Fullscreen (F)"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button>
       </div>
     </section>
-    <audio preload="auto" src="./media/story.m4a"></audio>
+    <audio preload="auto" src="./media/story.m4a">
+      <track kind="captions" label="English" srclang="en" src="./media/story.vtt">
+    </audio>
   </main>
-  <script type="module" src="/src/main.js"></script>
+  <script type="module" src="/src/startup.js"></script>
 </body>
 </html>

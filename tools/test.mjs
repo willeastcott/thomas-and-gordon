@@ -20,6 +20,10 @@ try {
     await page.goto(story.href);
     const start = page.locator('#start');
     const current = () => page.locator('audio').evaluate((el) => el.currentTime);
+    await page.waitForSelector('#start:enabled');
+    assert.equal(await current(), 0, 'Warming the renderer must leave the narration at the start');
+    assert.equal(await page.locator('#progress').evaluate((el) => el.value), 100);
+    assert(await page.locator('#poster').evaluate((el) => el.naturalWidth > 0));
     await start.click();
     await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.42);
     await page.keyboard.press('Space');
@@ -42,6 +46,30 @@ try {
         }, seconds);
         assert(Math.abs((await current()) - seconds) < 0.04);
     };
+    await page.locator('#sound').focus();
+    await page.keyboard.press('Space');
+    assert(await page.locator('audio').evaluate((el) => el.paused && !el.muted));
+    await page.keyboard.press('c');
+    await page.waitForFunction(() => document.querySelector('track').readyState === 2);
+    const cues = await page.locator('track').evaluate((el) =>
+        Array.from(el.track.cues, (cue) => [cue.startTime, cue.endTime, cue.text])
+    );
+    assert(cues.length > 100);
+    for (const [i, [a, b, text]] of cues.entries()) {
+        assert(a >= (cues[i - 1]?.[1] ?? 0) && b > a && text.trim(), 'Invalid caption at ' + a);
+    }
+    await setTime(193.4);
+    await page.waitForFunction(() => document.querySelector('#caption').textContent.includes('got in quickly'));
+    await setTime(120.2);
+    await page.waitForFunction(() => document.querySelector('#caption').textContent.includes('people were waiting'));
+    await setTime(353);
+    await page.waitForSelector('#caption.above');
+    await setTime(355.5);
+    assert(await page.locator('#caption.above').isVisible(), 'The final line should stay clear of The End');
+    await page.keyboard.press('c');
+    assert.equal(await page.locator('#caption').textContent(), '');
+    await page.locator('#sound').blur();
+    console.log('Offline poster, warm-up, focused sound button and ' + cues.length + ' timed captions passed.');
     for (const seconds of [
         17, 33.7, 93.8, 113.8, 141.2, 169, 185, 196, 198.6, 199.38, 199.9, 208.3, 210.7, 213.5, 215.3, 221, 224.12,
         229.48, 272, 310, 323, 340.3, 341.47, 343.23, 345.81, 346.23, 348.6
@@ -109,6 +137,10 @@ try {
     });
     await page.keyboard.press('Space');
     await page.waitForFunction(() => document.querySelector('audio').ended, null, { timeout: 60000 });
+    await page.waitForSelector('#stage.ending');
+    assert.equal(await page.locator('#credit').textContent(), 'The End');
+    await page.waitForSelector('#stage.opening');
+    assert.equal(await start.textContent(), 'Play again');
     await page.locator('audio').evaluate((el) => {
         el.playbackRate = 1;
     });
