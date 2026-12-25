@@ -172,6 +172,16 @@ try {
         const faces = faceChanges.every(([tag, t, mood]) => {
             pose(t);
             const plates = tag === 'T' ? [...expressions, 'exhausted', 'yawn'] : expressions;
+            if (mood === 'yawn') {
+                // Project the pupil onto the eye sphere in face radii, as in faces.py.
+                for (const eye of ['TeyeL', 'TeyeR']) {
+                    const { x, y } = parts(eye)[0].node.getLocalEulerAngles();
+                    const pupil = 0.217 - 0.256 * Math.sin(x * Math.PI / 180);
+                    if (Math.abs(pupil - (0.397 + 0.248) / 2) > 0.001 || Math.abs(y) > 0.01) {
+                        throw Error(eye + ' must stay centred between the lids during the yawn at ' + t);
+                    }
+                }
+            }
             return plates.every((e) => parts(tag + e)[0].node.enabled === (e === mood)) &&
                 ['eyeL', 'eyeR'].every((e) => parts(tag + e)[0].node.enabled === (mood !== 'doze'));
         });

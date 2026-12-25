@@ -211,6 +211,12 @@ function locomotive(tag) {
         for (const [key, e] of Object.entries(masks)) e.enabled = key === mood;
         eyes.forEach((e, i) => {
             e.enabled = mood !== 'doze';
+            if (mood === 'yawn') {
+                // The opening sits above the eye pivot. Hold both pupils at
+                // the midpoint between the raised lower lid and upper arch.
+                e.setLocalEulerAngles(-24.3, 0, 0);
+                return;
+            }
             const glance = (range(t % 7, 3.54, 3.78) - range(t % 7, 5.08, 5.33)) * 5.2;
             const aim = big ? 10.3 + lift + (mood === 'gasp' ? 6 : 0) : lift;
             e.setLocalEulerAngles(-aim + sin(t * 0.72) * 1.84, look + glance + (i ? -0.92 : 0.92), 0);
@@ -317,10 +323,6 @@ function expressions(t) {
         T = t < 123.89 ? 'doze' : t < 131.83 ? 'yawn' : t < 140.9 ? 'sour' : t < 145 ? 'gasp' : t < 169 ? 'tired' : 'sour';
         tx = t > 162 ? 19 : -3;
         ty = t < 135 ? 1 : 6;
-        if (T === 'yawn') {
-            tx = -1;
-            ty = 3 + 5 * range(t, 127.14, 128.73) - 5 * range(t, 130.07, 131.22);
-        }
         G = 'sour';
         gx = -19;
     }
