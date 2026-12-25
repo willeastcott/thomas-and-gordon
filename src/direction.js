@@ -4,13 +4,12 @@ import { camera, frame, sky, mix, min, max, range, sin, smooth } from './engine.
 // Audio seconds, dolly anchor, then camera x,y,z and point of interest x,y,z,
 // vertical field of view. Shot endpoints share the anchor of the first frame.
 export const shots = [
-    [0, 'pair', [9, 4.12, 21.5, -5.39, 2.51, 1.3, 29.3], [7.8, 3.54, 16, 0, 2.5, 2, 30]],
-    [8.6, 'T', [9, 1.14, 9, 0.1, 2.19, 1, 29], [7, 2.1, 10, 0, 2.4, 1.8, 29]],
-    [14.2, 'G', [-3.29, 2.7, 14, 0, 2.79, 4, 30], [-3.01, 3, 13, 0, 3.2, 4, 28]],
-    [18.57, 'pair', [1.2, 2.1, 18, 0, 2.72, 2, 26], [-1.2, 2.73, 16, 0, 2.69, 2, 27]],
-    [25.68, 'pair', [12, 8, 17, 0, 1.7, -1, 36], [9.2, 6, 16, 0, 1.97, -1, 35]],
+    // The title sequence begins at frame 182 of the 25 fps reference.
+    [0, 'intro', [-145, 4.4, 0, -80, 3.8, 0, 32.6]],
+    [13.84, 'intro', [-4.5, 13.4, 20, -1.65, 3.63, 0, 38]],
+    [19.6, 'intro', [29, 4.7, 30, 0, 1.33, 1.7, 41], [29, 4.7, 30, 0, 1.16, 3.64, 30.6]],
     // Meet Thomas. Detail inserts land on wheels, funnel, boiler and dome.
-    [31.18, 'T', [10, 3.71, 11, 0, 2.3, 0.42, 26], [8, 2.62, 10, 0, 2.31, 0.86, 29]],
+    [31.64, 'T', [10, 3.71, 11, 0, 2.3, 0.42, 26], [8, 2.62, 10, 0, 2.31, 0.86, 29]],
     [35.87, 'T', [-5.81, 0.63, 1.21, 0, 0.77, 0.45, 24], [-5.75, 0.89, -0.43, 0, 0.8, -0.37, 24]],
     [37.94, 'T', [3.64, 4.89, 4.2, 0, 4.11, 2.07, 24], [3.67, 4.76, 3.81, 0, 4.14, 1.99, 23]],
     [39.86, 'T', [4.46, 5.45, 3.03, 0, 3.39, 0.68, 27], [3.65, 5.35, 1.63, 0, 4.061, 0.49, 17]],
@@ -104,11 +103,16 @@ export const shots = [
     [346.47, 'T', [0.62, 2.89, 7.7, 0, 2.95, 2.76, 26], [1.52, 3.22, 7.81, 0, 2.92, 2.68, 27]],
     [350.71, 'T', [5.46, 2.54, 9.41, 0, 2.38, 1, 33], [9.94, 4.58, 13, -1, 2.33, 0, 29]]
 ];
+// All three title shots use the same track outside the main railway.
+export const opening = { track: -600, bridge: shots[1][0], station: shots[2][0], end: shots[3][0] };
+const cover = [-1, 'pair', [9, 4.12, 21.5, -5.39, 2.51, 1.3, 29.3]];
+const morning = sky.azimuth;
+
 // A small orbit around the subject gives foreground and background different
 // travel, without changing focus or zoom. Allow less room by the canopy posts,
 // clock, buffer faces and the water crane.
 const clearance = new Map([
-    [14.2, 0.54],
+    [opening.bridge, 0.35],
     [54.64, 0.71],
     [117.47, 0.44],
     [119.49, 0.32],
@@ -125,12 +129,18 @@ const clearance = new Map([
 ]);
 export function direct(t, p, view) {
     const i = shots.findLastIndex(([time]) => t >= time);
-    const [start, anchor, a, b = a] = shots[i];
+    const [start, anchor, a, b = a] = shots[i] ?? cover;
     const end = shots[i + 1]?.[0] ?? 357.29;
     const u = (t - start) / (end - start);
     const { x, z, gx, gz, cx, cz } = p;
-    const [ox, oz] = { pair: [(x + gx) / 2, (z + gz) / 2], T: [x, z], G: [gx, gz], C: [cx, cz], world: [0, 0] }[anchor];
-    const move = start === 39.86 ? range(t, 40.69, 43.89) : mix(u, smooth(u), 0.42);
+    const [ox, oz] = {
+        pair: [(x + gx) / 2, (z + gz) / 2],
+        T: [x, z], G: [gx, gz], C: [cx, cz],
+        world: [0, 0], intro: [0, opening.track]
+    }[anchor];
+    let move = mix(u, smooth(u), 0.42);
+    if (start === opening.station) move = range(t, 21.2, 27.1);
+    if (start === 39.86) move = range(t, 40.69, 43.89);
     const [dx, h, dz, tx, y, tz, fov] = a.map((v, k) => mix(v, b[k], move));
     const jolt = sin(21 * (t - 140.98)) * 0.033 * range(t, 140.91, 141.12) * (1 - range(t, 141, 141.69));
     const distance = Math.hypot(dx - tx, h - y, dz - tz);
@@ -154,8 +164,10 @@ export function direct(t, p, view) {
     // The boarding camera looks just past the nearest canopy column.
     camera.camera.nearClip = start === 190.22 ? 1.64 : max(0.85, min(2.4, distance * 0.14));
     frame.dof.focusDistance = distance * 0.94;
-    frame.dof.focusRange = max(2.5, distance * 0.48);
-    sky.seconds = t;
+    frame.dof.focusRange = anchor === 'intro' ? (start === 0 ? 205 : 68) : max(2.5, distance * 0.48);
+    // Set the key light before CameraFrame updates the sky and shadow map.
+    sky.azimuth = t >= opening.bridge && t < opening.end ? 53 : morning;
+    sky.seconds = Math.max(0, t);
     frame.rendering.sceneColorMap = pourVisible(t);
     frame.update();
     return camera.getPosition().z;

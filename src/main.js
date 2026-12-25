@@ -34,7 +34,7 @@ function showCaption() {
     const cue = track.activeCues?.[0];
     $('#caption span').textContent = cue?.text ?? '';
     // Keep a line in one place even if a title fades in partway through it.
-    const above = cue && cards.some(([start, end]) => cue.startTime < end && cue.endTime > start);
+    const above = cue && cue.endTime > endTitle;
     $('#caption').classList.toggle('above', !!above);
 }
 // Audio tracks keep time across pauses, seeks and replays. The canvas needs
@@ -190,29 +190,24 @@ window.addEventListener('blur', () => {
     setBakedAO(true);
     setSceneryReflections(true);
 });
-const cards = [
-    [1.01, 8.52, 'The Railway Series', 'Thomas the Tank Engine'],
-    [9, 14.18, 'A story by', 'The Rev. W. Awdry'],
-    [18.3, 25.64, '', 'Thomas & Gordon'],
-    [25.7, 30.77, 'Told by', 'Johnny Morris'],
-    [354.31, Infinity, '', 'The End']
-];
-let currentCard;
+const endTitle = 354.31;
+const openingCards = [[0, 5.56], [6.36, 9.48], [10.24, 13.28], [25.16, 29.56]];
+const overlay = $('#opening-credits');
+const lettering = overlay.querySelectorAll('g');
+for (const line of overlay.querySelectorAll('text')) line.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+let currentOpening = -1;
 function credits(t) {
-    const card = cards.find(([a, b]) => t >= a && t < b);
-    if (card !== currentCard) {
-        currentCard = card;
-        if (card) {
-            $('#kicker').textContent = card[2];
-            $('#credit').textContent = card[3];
-        }
+    const i = openingCards.findIndex(([a, b]) => t >= a && t < b);
+    if (currentOpening !== i) {
+        overlay.classList.toggle('show', i >= 0);
+        lettering.forEach((card, j) => { card.style.display = i === j ? '' : 'none'; });
+        currentOpening = i;
     }
-    if (!card) {
-        $('#titles').style.opacity = 0;
-        return;
+    if (i >= 0) {
+        const [a, b] = openingCards[i];
+        lettering[i].style.opacity = (a === 0 ? 1 : range(t, a, a + 0.4)) * range(t, b, b - 0.4);
     }
-    const [a, b] = card;
-    $('#titles').style.opacity = range(t, a, a + 0.54) * (Number.isFinite(b) ? range(t, b, b - 0.62) : 1);
+    $('#titles').style.opacity = range(t, endTitle, endTitle + 0.54);
 }
 export async function init(progress) {
     progress(8);
@@ -231,7 +226,7 @@ export async function init(progress) {
     const actors = cast(),
         scenery = buildRailway();
     const reflect = coachReflections();
-    let last = -1;
+    let last = -2;
     slider.max = audio.duration;
     app.autoRender = false;
     function render(t) {
@@ -242,9 +237,9 @@ export async function init(progress) {
         reflect(t, p);
         app.renderNextFrame = true;
     }
-    // Exercise both sides of the coach mirror and the water refraction
-    // pass behind the poster. Never seek the recording to warm the renderer.
-    const samples = [1.3, 44.8, 55.2, 202, 341.7, 0];
+    // Warm both mirrors, the title sets, steam and refraction behind the
+    // poster. The separate cover pose at -1 leaves the recording at zero.
+    const samples = [1.3, 16.4, 27.8, 44.8, 55.2, 202, 341.7, -1];
     for (const [i, t] of samples.entries()) {
         render(t);
         const drawn = new Promise((resolve) => app.once('postrender', resolve));
@@ -255,10 +250,11 @@ export async function init(progress) {
     await new Promise(requestAnimationFrame);
     app.on('update', (dt) => {
         const t = opening ? 0 : audio.currentTime;
-        if (!view.update(dt) && t === last && !app.renderNextFrame) return;
-        last = t;
-        render(t);
-        credits(t);
+        const pose = opening ? -1 : t;
+        if (!view.update(dt) && pose === last && !app.renderNextFrame) return;
+        last = pose;
+        render(pose);
+        credits(pose);
         if (!slider.matches(':active')) slider.value = t;
         slider.style.setProperty('--p', (100 * t) / audio.duration + '%');
         const label = time(t) + ' / ' + time(audio.duration);

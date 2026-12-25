@@ -70,6 +70,17 @@ try {
     assert.equal(await page.locator('#caption').textContent(), '');
     await page.locator('#sound').blur();
     console.log('Offline poster, warm-up, focused sound button and ' + cues.length + ' timed captions passed.');
+    assert(cues[0][2].includes('theme music') && cues[1][2].startsWith('Thomas was a tank engine'));
+    for (const [seconds, title] of [
+        [2, 'THOMAS'], [7, 'REV. W. AWDRY'], [11, 'BRITT ALLCROFT'], [16, ''],
+        [27, 'DAVID MITTON'], [31.9, ''], [2, 'THOMAS']
+    ]) {
+        await setTime(seconds);
+        const active = page.locator('#opening-credits.show g:visible');
+        if (title) assert((await active.textContent()).includes(title));
+        else assert.equal(await active.count(), 0);
+    }
+    console.log('Opening titles, the cut to the story and reverse seeking passed.');
     for (const seconds of [
         17, 33.7, 93.8, 113.8, 141.2, 169, 185, 196, 198.6, 199.38, 199.9, 208.3, 210.7, 213.5, 215.3, 221, 224.12,
         229.48, 272, 310, 323, 340.3, 341.47, 343.23, 345.81, 346.23, 348.6

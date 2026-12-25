@@ -4,7 +4,7 @@
 
 Thomas is supposed to go back to the yard after helping the express out of Knapford. Gordon has other ideas.
 
-A five-minute, 57-second miniature railway story in 85 shots. PlayCanvas renders the trains, stations and countryside in real time. Move your pointer across the picture to look around a shot, even while the story is paused.
+A five-minute, 57-second miniature railway story in 83 shots. The opening follows Thomas past the windmill, under the bridge and into Ffarquhar. PlayCanvas renders the trains, stations and countryside in real time. Move your pointer across the picture to look around a shot, even while the story is paused.
 
 [![Thomas and Gordon in fifteen frames from the live player](docs/storyboard.jpg)](https://willeastcott.github.io/thomas-and-gordon/)
 
@@ -54,6 +54,6 @@ After building, run `npm test` with Google Chrome installed. The tests cover the
 
 ## Credits
 
-An unofficial adaptation of *Thomas and Gordon* from *The Railway Series* by the Rev. W. Awdry, narrated by Johnny Morris. The miniature designs draw on the 1984 television series. The story, characters and recording belong to their respective rights holders.
+An unofficial adaptation of *Thomas and Gordon* from *The Railway Series* by the Rev. W. Awdry, narrated by Johnny Morris. The opening recreates the television titles and uses their original soundtrack. The adaptation and direction credits in the titles refer to the television series. The story, characters and recordings belong to their respective rights holders.
 
 Made with [PlayCanvas](https://playcanvas.com/) and [Blender](https://www.blender.org/).

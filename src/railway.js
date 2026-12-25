@@ -1,5 +1,6 @@
 import { permanentWay } from './ballast.js';
 import { instanceScenery } from './instancing.js';
+import { titleSets } from './opening.js';
 import { pasture, verges } from './grass.js';
 import { sway, weather } from './weather.js';
 import { gulls } from './gulls.js';
@@ -225,12 +226,14 @@ function countryside() {
         hills.add(tile, grass, false);
         bushes.add(tile, leaf, false);
     }
-    return (depth) => {
+    const visible = (depth) => {
         for (const { tile, detail, z } of tiles) {
             tile.enabled = abs(z - depth) < 203;
             detail.enabled = abs(z - depth) < 52;
         }
     };
+    const opening = () => titleSets({ ties, steel, polished, timber, grass, leaf, treeTypes, ballast });
+    return { visible, opening };
 }
 
 // The three onlookers stay in place before and after the reaction shot.
@@ -279,7 +282,7 @@ function platformReaction(country) {
 
 export function buildRailway() {
     const breeze = weather();
-    const visible = countryside();
+    const { visible, opening } = countryside();
     for (const z of [661, 1033]) part('Bridge', app.root, 2.8, -0.25, z);
     const sails = [186, 725].map((z) => {
         const mill = node('Mill', app.root, -20, 0, z);
@@ -383,8 +386,10 @@ export function buildRailway() {
     contact(driver, 0, 0.8, 0.55, 0.005);
     const fly = gulls();
     const barrow = luggageBarrow(town, contact);
+    const titles = opening();
     instanceScenery();
     return (t, z) => {
+        titles(t);
         const time = breeze(t);
         fly(t);
         visible(z);

@@ -66,8 +66,7 @@ main:not(.loading) #loading,
 .book {
     position: relative;
 }
-.series,
-#kicker {
+.series {
     display: flex;
     align-items: center;
     gap: 1.15cqw;
@@ -199,7 +198,32 @@ progress::-webkit-progress-value {
 progress::-moz-progress-bar {
     background: #ffd880;
 }
+#opening-credits {
+    display: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    pointer-events: none;
+    font-weight: 900;
+    font-family: Georgia, 'Times New Roman', serif;
+    text-anchor: middle;
+    fill: #ffec29;
+    stroke: #ffec29;
+    stroke-width: 1.15;
+    stroke-linejoin: round;
+    letter-spacing: 1px;
+    filter: drop-shadow(0.18cqw 0.18cqw 0.055cqw #110900) drop-shadow(0.28cqw 0.38cqw 0.12cqw #120800eb);
+}
+#opening-credits .series-title {
+    fill: #ef1407;
+    stroke: #ef1407;
+    stroke-width: 1.9;
+}
+main:not(.opening) #opening-credits.show {
+    display: block;
+}
 #titles {
+    opacity: 0;
     display: flex;
     flex-direction: column;
     justify-content: end;
@@ -214,10 +238,6 @@ progress::-moz-progress-bar {
     font-size: 4.7cqw;
     font-style: italic;
     line-height: 1;
-}
-#kicker {
-    font-size: max(10px, 1.05cqw);
-    text-shadow: 0 1px 5px #000;
 }
 #controls {
     position: absolute;

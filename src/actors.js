@@ -1,6 +1,7 @@
 import * as pc from 'playcanvas';
 import { lidAngle } from './water.js';
 import { cylinderSteam } from './drains.js';
+import { opening } from './direction.js';
 import { boarding } from './boarding.js';
 import { gust } from './weather.js';
 import { approach, bump, coupling, thomasStroke, tenderStroke } from './buffers.js';
@@ -75,7 +76,7 @@ function exhaust(tag, body) {
     const lip = new pc.Vec3(0, big ? 4.911 : 4.769, big ? 4.85 : 2.125);
     const centre = new pc.Vec3();
     const mouth = new Float32Array([0, 0, 0, big ? 0.251 : 0.195]);
-    const puffs = Array.from({ length: 42 }, (_, i) => {
+    const puffs = Array.from({ length: big ? 42 : 66 }, (_, i) => {
         const mat = planeMaterial(vapour, 'fffaf0', 0.38);
         if (i < 34) {
             mat.shaderChunksVersion = '2.25';
@@ -91,6 +92,8 @@ function exhaust(tag, body) {
         mouth[1] = centre.y;
         mouth[2] = centre.z;
         const fast = abs(speed);
+        const titles = t >= 0 && t < opening.end;
+        const stop = titles && t > 28.7;
         const whistle = !big && ((t > 91.65 && t < 95) || (t > 129 && t < 131));
         const strong = whistle || (t > 221.8 && t < 229) || (!big && t > 303 && t < 316);
         const pressure = strong ? 1.4 : mood === 'doze' ? 0.1 : fast > 0.4 ? 1.13 : 0.64;
@@ -98,15 +101,16 @@ function exhaust(tag, body) {
         const [windX, windZ] = gust(t, z);
         puffs.forEach(({ mat, e }, i) => {
             const jet = i >= 34;
-            e.enabled = active && (!jet || strong || fast > 1.3);
+            e.enabled = active && (!jet || stop || (i < 42 && (strong || fast > 1.3)));
             if (!e.enabled) return;
-            const id = floorCycle(t / life + (jet ? (i - 34) / 8 : i / 34));
-            const a = t / life + (jet ? (i - 34) / 8 : i / 34) - id;
+            const phase = t / life + (jet ? (i - 34) / (stop ? 32 : 8) : i / 34);
+            const id = floorCycle(phase);
+            const a = phase - id;
             const h = a * life,
                 seed = i * 31 + id * 57;
-            const v = jet ? 1.26 : strong ? 3.99 : 2.32;
+            const v = jet ? (stop ? 0.39 : 1.26) : strong ? 3.99 : 2.32;
             const size = jet
-                ? 0.37 + 1.95 * Math.sqrt(a) + 0.15 * sin(seed)
+                ? 0.37 + (stop ? 4.62 : 1.95) * Math.sqrt(a) + 0.15 * sin(seed)
                 : 2.16 * mouth[3] + Math.sqrt(a) * 4.09 * range(h, 0, 0.54) + a * 0.25 * sin(seed);
             const nozzle = big ? 1.71 : 1.38;
             const drift = jet ? h : h * range(h, 0.13, 0.61);
@@ -115,13 +119,15 @@ function exhaust(tag, body) {
                     ((sin(h * 2 + seed) * drift) / life) * 0.79,
                 (jet ? 0.83 : centre.y) + h * v + sin(h * 3 + seed) * a * 0.52,
                 (jet ? z + (big ? 4.24 : 2) : centre.z) -
-                    drift * (speed * 0.828 - windZ) +
+                    drift * (speed * 0.828 - windZ + (stop && jet ? 6.7 : 0)) +
                     (drift / life) * 0.43 * cos(seed)
             );
-            e.setLocalScale(size, 1, size);
+            e.setLocalScale(stop && jet ? size * 1.7 : size, 1, size);
             e.setRotation(camera.getRotation());
             e.rotateLocal(90, 0, seed * 29 + h * 27);
-            mat.opacity = (jet ? 0.225 : 0.48) * pressure * (1 - a) ** 1.5 * (0.89 + 0.108 * sin(seed));
+            let opacity = titles ? 0.068 : jet ? 0.225 : 0.48;
+            if (jet && stop) opacity = 0.81 * range(t, 28.7 + h, 29.1 + h) * (1 - range(t, 30, 31.7) * 0.72);
+            mat.opacity = opacity * pressure * (1 - a) ** 1.5 * (0.89 + 0.108 * sin(seed));
             mat.update();
         });
     };
@@ -231,9 +237,17 @@ export function positions(t) {
         gz = 81,
         cx = 5.6,
         cz = -30;
-    if (t < 31.18) {
-        z = 82 + 2.45 * range(t, 0, 16);
+    if (t < 0) {
+        z = 82;
         gz = 80.6;
+    } else if (t < opening.end) {
+        // The three opening sets share track coordinates, away from Knapford.
+        // Brake smoothly into the platform and stop with the two coaches alongside.
+        z = opening.track;
+        if (t < opening.bridge) z += -57 + 9.1 * t;
+        else if (t < opening.station) z += -60 + 18.5 * (t - opening.bridge);
+        else z += 11.6 - 13.4 * distance(28.55 - t, 0, 5);
+        return { x: 0, z, gx, gz, cx: 0, cz: z - 3.85 - 6.705 * 0.8 };
     } else if (t < 44.41) {
         z = 54 + 9 * range(t, 31, 45);
         gz = 24;
@@ -347,21 +361,56 @@ export function cast() {
         return c;
     });
     const board = boarding(coaches, contact, positions(190));
+    // The title train has two shorter varnished coaches and pale roofs.
+    const finishes = new Map();
+    const panels = coaches.slice(0, 2).flatMap((coach) =>
+        coach.findComponents('render').filter(({ entity }) => ['Coach', 'CoachDoor'].includes(entity.name))
+            .map(({ meshInstances: [mesh] }) => {
+                const original = mesh.material;
+                if (!finishes.has(original)) {
+                    const teak = original.clone();
+                    teak.shaderChunksVersion = '2.25';
+                    teak.getShaderChunks().set('diffusePS', `
+                        #define getAlbedo originalPaint
+                        ${pc.ShaderChunks.get(app.graphicsDevice).get('diffusePS')}
+                        #undef getAlbedo
+                        void getAlbedo() {
+                            originalPaint();
+                            if (vPositionW.y > 4.40 && dAlbedo.b > dAlbedo.r) {
+                                dAlbedo *= vec3(7.5, 6.4, 4.8);
+                            } else if (vPositionW.y > 1.25 && dAlbedo.r > dAlbedo.g * 3.0) {
+                                dAlbedo = dAlbedo.r * vec3(2.2, 0.85, 0.22);
+                            }
+                        }
+                    `);
+                    teak.update();
+                    finishes.set(original, teak);
+                }
+                return { mesh, original, teak: finishes.get(original) };
+            })
+    );
+    let shortTrain = false;
     return (t, p) => {
         const q = positions(t - 0.01);
+        const intro = t >= 0 && t < opening.end;
+        if (intro !== shortTrain) {
+            for (const { mesh, original, teak } of panels) mesh.material = intro ? teak : original;
+            for (const coach of coaches) coach.setLocalScale(1, 1, intro ? 0.8 : 1);
+            shortTrain = intro;
+        }
         const { x, z, gx, gz, cx, cz } = p;
         const { T, G, tx, gx: look, ty, gy } = expressions(t);
         const v = (key) => max(-30, min(30, (p[key] - q[key]) * 100));
         thomas(t, x, z, v('z'), T, tx, ty, true);
-        gordon(t, gx, gz, v('gz'), G, look, gy, t < 113.6 || t >= 162.82);
+        gordon(t, gx, gz, v('gz'), G, look, gy, !intro && (t < 113.6 || t >= 162.82));
         coaches.forEach((e, i) => {
             if (i === 0) coachBuffers[i].rear.setLocalPosition(0, 0, thomasStroke(t) * 0.5);
             if (i === 2) coachBuffers[i].front.setLocalPosition(0, 0, -tenderStroke(t) * 0.5);
-            e.enabled = (t >= 44.41 && t < 64.25) || t >= 113.6;
+            e.enabled = (intro && i < 2) || (t >= 44.41 && t < 64.25) || t >= 113.6;
             e.setLocalPosition(
                 cx,
                 0.007 * sin(t * 17 + i) * range(t, 140.9, 141.2) * (1 - range(t, 141.8, 143.6)),
-                cz + i * 13.41 * (t < 64.25 ? -1 : 1)
+                cz + i * 13.41 * (intro ? -0.8 : t < 64.25 ? -1 : 1)
             );
         });
         board(t);

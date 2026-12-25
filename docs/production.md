@@ -4,13 +4,15 @@
 
 ## Staging the railway
 
-The narration drives the 85 shots in [direction.js](../src/direction.js). Each shot has a time, an anchor, a camera position, a target and a vertical field of view. A moving anchor follows an engine or coach. The player interpolates the camera relative to it, then applies the viewer’s orbit around the subject. Travel is limited near the platform columns, wagons and water crane.
+The soundtrack drives the 83 shots in [direction.js](../src/direction.js). Each shot has a time, an anchor, a camera position, a target and a vertical field of view. A moving anchor follows an engine or coach. The player interpolates the camera relative to it, then applies the viewer’s orbit around the subject. Travel is limited near the platform columns, wagons and water crane.
+
+The [opening sets](../src/opening.js) use the first windmill frame of the supplied 25 fps reference as time zero. The bridge and station cuts land at 13.84 and 19.60 seconds. The 4:3 compositions extend sideways to fill the player. A second camera reflects the turning sails and bank in the pond. Thomas pulls two shorter teak coaches until the cut to the story at 31.64 seconds. The cover has its own camera pose before playback.
 
 The player picks a new phase for the breeze on each replay. The scenery, steam and passengers use that phase and the recording time. Seeking back to the bridge reproduces the same take-off. The pointer response uses elapsed frame time so it still works with the narration paused.
 
 The canvas keeps its 16:9 layout in CSS pixels. PlayCanvas applies the device pixel ratio once, capped at 2. A 393 × 221 CSS pixel picture on a 3× phone renders at 786 × 442. Larger displays can render above 1080p.
 
-The [cover](../public/media/cover.webp) is a capture of the opening canvas, without titles. While it is visible, the player renders sample frames for the coach windows, cylinder steam and water refraction. This prepares the GPU before those shots first appear. The last sample restores the opening composition. The recording remains at zero throughout.
+The [cover](../public/media/cover.webp) shows both engines at Knapford. While it is visible, the player renders sample frames for the pond, coach windows, cylinder steam and water refraction. This prepares the GPU before those shots first appear. The last sample restores the cover composition. The recording remains at zero throughout.
 
 The [English captions](../public/media/story.vtt) follow the recording through a native text track. The player places the active cue above the controls, away from title cards, or below the picture in portrait. The offline build embeds the same WebVTT, cover and recording.
 
@@ -41,6 +43,18 @@ The [DynamicSkyEffect](https://api.playcanvas.com/engine/classes/DynamicSkyEffec
 Blender evaluates the moving parts individually. The exporter trims overlaps between coplanar faces, xatlas unwraps the surfaces and Warp traces 128 rays per covered texel. The same 127 grayscale maps are packed into the Blender file and glTF. The paint uses vertex RGB and the ambient occlusion uses the first UV set. Each engine has a 2048 × 2048 body map.
 
 The wheel maps rotate with their own hubs and spokes. A separate 128 × 24 texture stores visibility beneath the fixed frames and near the rails. Each tyre samples a row by angle around its axle. Red, green and blue represent the outer face, tread and inner flange. The lookup approximates sleepers as a continuous surface and excludes the moving rods.
+
+## Rebuilding the soundtrack
+
+[restore-audio.py](../tools/restore-audio.py) decodes both supplied videos with FFmpeg. It skips the production logo, fades in before the music and joins the restored narration during a pause. The music keeps its original pitch and speed. The script filters rumble, removes narrow hum bands at 129 and 258 Hz and samples the lead-in to estimate broadband hiss. One smoothed gain mask across both channels preserves the stereo balance.
+
+To reproduce the track, use the Python environment described below with FFmpeg on the system path. The source videos stay outside the repository. The command replaces the packaged audio, leaving both inputs untouched.
+
+```powershell
+$story = "$HOME/Downloads/YTSave.to_YouTube_Media_NfFnrA-YOpk_Thomas-Gordon-Johnny-Morris_001_720p.mp4"
+.work/tex/Scripts/python.exe tools/restore-audio.py "$HOME/Downloads/videoplayback.mp4" $story public/media/story.m4a
+npm run build
+```
 
 ## Working in Blender
 

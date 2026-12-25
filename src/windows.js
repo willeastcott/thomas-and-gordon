@@ -1,4 +1,5 @@
 import * as pc from 'playcanvas';
+import { opening } from './direction.js';
 import { app, camera, col, node } from './engine.js';
 
 // The three vehicles run on a straight line. The windows along the visible
@@ -132,7 +133,7 @@ export function coachReflections() {
         const x = p.cx + 1.489 * normalSign;
         distance = Math.abs(eye.x - p.cx) - 1.489;
         mirror.enabled =
-            ((t >= 44.41 && t < 64.25) || t >= 113.6) &&
+            ((t >= opening.station && t < opening.end) || (t >= 44.41 && t < 64.25) || t >= 113.6) &&
             distance > 0.02 &&
             Math.abs(eye.z - p.cz) < 94 &&
             normalSign * forward.x < 0.8;
