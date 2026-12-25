@@ -239,17 +239,11 @@ def thomas_face(radius, front, height):
                     a=.312+.278*t
                     z=.555-.131*t-.019*sin(pi*t)
                     thick=.003+.034*sin(pi*t)**.76
-                elif sleeping:
-                    # The sleeping Thomas casting has peaked triangular brows.
-                    a=.179+.379*t
-                    lower=.515+.039*sin(pi*t)+.014*t
-                    top=.525+.014*t+.142*min(t/.458,(1-t)/.542)
-                    z=.5*(top+lower)
-                    thick=top-lower
                 else:
                     a=.208+.373*t
-                    slope={'sour':.177,'tired':-.176,'gasp':-.088,'smug':.11*s,'grin':-.046}[mood]
+                    slope={'sour':.177,'tired':-.176,'gasp':-.088,'smug':.11*s,'grin':-.046,'doze':-.03}[mood]
                     z=.661+slope*(t-.5)+.04*sin(pi*t)
+                    if sleeping: z-=.079
                     if mood=='sour': z-=.075
                     if mood=='gasp': z+=.051
                     thick=.006+.069*(1-abs(2*t-1))**.8
