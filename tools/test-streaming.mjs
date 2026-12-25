@@ -80,7 +80,7 @@ try {
     await playing(31.85);
     assert.equal(await page.locator('#film').evaluate((el) => el.getContext('webgl2').getError()), 0);
     assert.equal(attempts, 2);
-    for (const file of ['intro.glb.gz', 'scenery-probes.webp']) {
+    for (const file of ['intro.glb.gz', 'scenery-probes.webp', 'basis.wasm.js', 'basis.wasm.wasm']) {
         assert.equal(requests.filter((path) => path.endsWith('/' + file)).length, 1, file);
     }
     assert.deepEqual(errors, []);

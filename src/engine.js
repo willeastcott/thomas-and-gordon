@@ -187,25 +187,14 @@ const meshes = new Map();
 const shadeTyre = wheelShade(app.graphicsDevice);
 let aoEnabled = true, reflectionsEnabled = true;
 pc.meshoptInitialize({ decoder: MeshoptDecoder });
-
-// Each embedded PNG contains one linear visibility value. Upload its red
-// channel directly from the decoded image, before glTF binds the material.
-function uploadOcclusion(image, asset) {
-    if (!image.name?.endsWith(' AO')) return;
-    const source = asset.resource;
-    const map = new pc.Texture(app.graphicsDevice, {
-        name: source.name,
-        width: source.width,
-        height: source.height,
-        format: pc.PIXELFORMAT_R8,
-        profilerHint: source.profilerHint,
-        flipY: source.flipY,
-        mipmaps: true
-    });
-    map.setSource(source.getSource());
-    asset.resource = map;
-    source.destroy();
-}
+// Start the transcoder alongside the opening download. PlayCanvas chooses
+// a supported GPU format and keeps the linear mip chain from each KTX2.
+pc.basisInitialize({
+    glueUrl: './basis/basis.wasm.js',
+    wasmUrl: './basis/basis.wasm.wasm',
+    numWorkers: 2,
+    eagerWorkers: false
+});
 
 // Returning null lets PlayCanvas decode each embedded image as usual.
 // Spread the story texture uploads over the opening instead of submitting
@@ -249,7 +238,7 @@ async function loadLibrary(name, source, progress) {
     // through a blob URL would copy the whole model again.
     return new Promise((resolve, reject) => {
         const asset = new pc.Asset(name, 'container', { url: name + '.glb', contents }, {}, {
-            image: { processAsync: name === 'Railway' ? storyImages() : undefined, postprocess: uploadOcclusion }
+            image: { processAsync: name === 'Railway' ? storyImages() : undefined }
         });
         asset.once('load', () => {
             asset.file.contents = null;
@@ -300,7 +289,7 @@ export async function loadIntro(progress) {
 // Keep a successful download if the other request needs retrying.
 let railway, atlas;
 export async function loadStory(progress) {
-    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb.gz?v=coach-faces', progress)
+    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb.gz?v=etc1s-192', progress)
         .catch((error) => { railway = null; throw error; });
     atlas ??= loadProbes(app.graphicsDevice).catch((error) => { atlas = null; throw error; });
     const [resource, probes] = await Promise.all([railway, atlas]);

@@ -1,6 +1,8 @@
 * text=auto eol=lf
 *.blend binary
 *.gz binary
+*.wasm binary
+public/basis/basis.wasm.js binary
 *.m4a binary
 *.webp binary
 *.jpg binary

@@ -16,7 +16,7 @@ const playcanvas = readFileSync('node_modules/playcanvas/LICENSE', 'utf8');
 const meshopt = readFileSync('node_modules/meshoptimizer/LICENSE.md', 'utf8');
 writeFileSync('dist/PLAYCANVAS-LICENSE.txt', playcanvas);
 writeFileSync('dist/MESHOPTIMIZER-LICENSE.txt', meshopt);
-const license = playcanvas + '\n' + meshopt;
+const license = playcanvas + '\n' + meshopt + '\nBasis Universal transcoder\n' + readAsset('basis/LICENSE.txt');
 html = html.replace(/<link rel="stylesheet"[^>]+href="([^"]+)">/, (_, css) => '<style>' + readAsset(css) + '</style>');
 html = html.replace(
     /<script type="module"[^>]+src="([^"]+)"><\/script>/,
@@ -27,15 +27,17 @@ html = html.replace(
         readAsset(src).replace(/<\/script/gi, '<\\/script') +
         '\n</script>'
 );
-const media = [
-    ['cover.webp', 'image/webp'],
-    ['story.m4a', 'audio/mp4'],
-    ['story.vtt', 'text/vtt']
+const embedded = [
+    ['media/cover.webp', 'image/webp'],
+    ['media/story.m4a', 'audio/mp4'],
+    ['media/story.vtt', 'text/vtt'],
+    ['basis/basis.wasm.js', 'text/javascript'],
+    ['basis/basis.wasm.wasm', 'application/wasm']
 ];
-for (const [file, type] of media) {
-    const url = './media/' + file;
-    if (!html.includes(url)) throw new Error('Missing media reference ' + url);
-    html = html.replace(url, () => 'data:' + type + ';base64,' + readFileSync('dist/' + url).toString('base64'));
+for (const [file, type] of embedded) {
+    const url = './' + file;
+    if (!html.includes(url)) throw new Error('Missing asset reference ' + url);
+    html = html.replace(url, () => 'data:' + type + ';base64,' + readFileSync('dist/' + file).toString('base64'));
 }
 html = html.replace(
     '</body>',

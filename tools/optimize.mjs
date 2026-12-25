@@ -1,7 +1,12 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { NodeIO } from '@gltf-transform/core';
-import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
+import { EXTMeshoptCompression, KHRMeshQuantization, KHRTextureBasisu } from '@gltf-transform/extensions';
+import basis from '@gpu-tex-enc/basis/package.json' with { type: 'json' };
 import { prune, quantize, reorder } from '@gltf-transform/functions';
 import { MeshoptEncoder } from 'meshoptimizer/encoder';
 
@@ -18,9 +23,38 @@ for (let i = 0; i < 6; i++) {
     intro.add('Tw' + i);
     intro.add('TyreTw' + i);
 }
+// Use the package's portable binary for this host. Batch the PNGs in a
+// private directory so a parallel build cannot pick up stale KTX2 files.
+const bin = basis.bin[`basisu-${process.platform}-${process.arch}`];
+if (!bin) throw new Error(`No Basis encoder for ${process.platform}-${process.arch}`);
+const encoder = fileURLToPath(new URL(bin, import.meta.resolve('@gpu-tex-enc/basis/package.json')));
+function encodeOcclusion(model) {
+    const textures = model.getRoot().listTextures();
+    const dir = mkdtempSync(join(tmpdir(), 'railway-ao-'));
+    try {
+        const files = textures.map((texture, i) => {
+            if (texture.getMimeType() !== 'image/png' || !texture.getName().endsWith(' AO')) {
+                throw new Error('Expected grayscale AO input for ' + texture.getName());
+            }
+            const file = i + '.png';
+            writeFileSync(join(dir, file), texture.getImage());
+            return file;
+        });
+        // ETC1S is the default Basis mode. Visibility and all its mipmaps are linear.
+        execFileSync(encoder, ['-ktx2', '-q', '192', '-linear', '-mipmap', '-mip_linear', '-parallel', ...files],
+            { cwd: dir, windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'] });
+        textures.forEach((texture, i) => {
+            texture.setImage(readFileSync(join(dir, i + '.ktx2'))).setMimeType('image/ktx2');
+        });
+        model.createExtension(KHRTextureBasisu).setRequired(true);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+}
+
 await MeshoptEncoder.ready;
 const io = new NodeIO()
-    .registerExtensions([EXTMeshoptCompression, KHRMeshQuantization])
+    .registerExtensions([EXTMeshoptCompression, KHRMeshQuantization, KHRTextureBasisu])
     .registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 async function pack(name) {
     const model = await io.readBinary(source);
@@ -37,10 +71,11 @@ async function pack(name) {
     );
     model.createExtension(KHRMeshQuantization).setRequired(true);
     model.createExtension(EXTMeshoptCompression).setRequired(true);
+    encodeOcclusion(model);
     const packed = gzipSync(await io.writeBinary(model), { level: 9 });
     writeFileSync(new URL('../public/media/' + name + '.glb.gz', import.meta.url), packed);
     console.log(name, model.getRoot().listNodes().length, 'parts,', packed.length, 'bytes');
     return packed.length;
 }
 const total = await pack('intro') + await pack('railway');
-console.log('MeshOpt + gzip:', input.length, '→', total, 'bytes');
+console.log('MeshOpt + Basis ETC1S (192) + gzip:', input.length, '→', total, 'bytes');

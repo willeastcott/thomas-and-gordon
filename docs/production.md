@@ -14,9 +14,9 @@ The player picks a new phase for the breeze on each replay. The scenery, steam a
 
 The canvas keeps its 16:9 layout in CSS pixels. PlayCanvas applies the device pixel ratio once, capped at 2. A 393 × 221 CSS pixel picture on a 3× phone renders at 786 × 442. Larger displays can render above 1080p.
 
-The browser preloads `intro.glb.gz` alongside the [cover](../public/media/cover.webp) and requests the audio metadata. The player prepares the pond, bridge and station shots behind the cover with the recording at zero. These three shots need 32 parts (7.0 MB), including Thomas, his smiling face and both branch coaches.
+The browser preloads `intro.glb.gz` alongside the [cover](../public/media/cover.webp) and requests the audio metadata. The player prepares the pond, bridge and station shots behind the cover with the recording at zero. These three shots need 32 parts (4.51 MB), including Thomas, his smiling face and both branch coaches.
 
-Once the opening is playable, the player loads the remaining 106 parts (16.0 MB) and the scenery reflection atlas (1.6 MB) while reusing the opening models. The cover becomes a live view when both engines are ready. If the opening finishes first or the viewer seeks ahead, the player pauses the recording until it can render the requested shot. Pausing during the wait cancels automatic playback. The offline file embeds both libraries and follows the same sequence locally.
+Once the opening is playable, the player loads the remaining 106 parts (10.99 MB) and the scenery reflection atlas (1.6 MB) while reusing the opening models. The cover becomes a live view when both engines are ready. If the opening finishes first or the viewer seeks ahead, the player pauses the recording until it can render the requested shot. Pausing during the wait cancels automatic playback. The offline file embeds both libraries and follows the same sequence locally.
 
 The [English captions](../public/media/story.vtt) follow the recording through a native text track. The player places the active cue above the controls, away from title cards, or below the picture in portrait. The offline build embeds the same WebVTT, cover and recording.
 
@@ -66,9 +66,9 @@ The [DynamicSkyEffect](https://api.playcanvas.com/engine/classes/DynamicSkyEffec
 
 [Hardware instancing](../src/instancing.js) groups repeated track sections, fences, trees and station buildings by mesh and material. Each camera and sun cascade has its own list of visible copies. The renderer tests each copy against the original tile limits and the view frustum, then uploads matrices only when the selection changes. Only add fixed, opaque objects to the list because their transforms are captured once when the railway is built.
 
-Blender evaluates the moving parts individually. The exporter trims overlaps between coplanar faces, xatlas unwraps the surfaces and Warp traces 128 rays per covered texel. The same 138 grayscale maps are packed into the Blender file and glTF. The paint uses vertex RGB and the ambient occlusion uses the first UV set. Each engine has a 2048 × 2048 body map.
+Blender evaluates the moving parts individually. The exporter trims overlaps between coplanar faces, xatlas unwraps the surfaces and Warp traces 128 rays per covered texel. The Blender file and full-precision glTF export keep all 138 lossless grayscale PNGs. The paint uses vertex RGB and the ambient occlusion uses the first UV set. Each engine has a 2048 × 2048 body map.
 
-The cover and probe atlas use WebP. The ambient occlusion maps stay lossless as grayscale PNGs. The loader uploads one linear channel per texel (R8), bringing their GPU memory including mipmaps down from 238.8 MB to 59.7 MB. The player generates other surfaces such as ballast and grass procedurally.
+The cover and probe atlas use WebP. The web and offline players use KTX2 ambient occlusion maps encoded with Basis Universal ETC1S at quality 192. Two workers transcode the linear mipmaps to a texture format supported by the device. Shaders read visibility from the red channel. With BC1, the 138 maps occupy 29.85 MB on the GPU including mipmaps, compared with 59.70 MB for the original R8 uploads. Other devices can select different formats. The player generates other surfaces such as ballast and grass procedurally.
 
 The wheel maps rotate with their own hubs and spokes. A separate 128 × 24 texture stores visibility beneath the fixed frames and near the rails. Each tyre samples a row by angle around its axle. Red, green and blue represent the outer face, tread and inner flange. The lookup approximates sleepers as a continuous surface and excludes the moving rods.
 
@@ -122,7 +122,9 @@ $blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
 npm run build
 ```
 
-The baker caches intermediate geometry and standalone textures under `.work/`. It writes `.work/railway.glb` and stores the full-precision export in `models/railway.glb.gz`. The [optimiser](../tools/optimize.mjs) splits that export into two model libraries, preserves vertex positions and pivots, packs normals and UVs into 16 bits per component and applies MeshOpt and gzip. Run `npm run optimize` to regenerate the two files in `public/media/`. Development, packaging and probe baking run this automatically. Add any new opening meshes to the intro set in the optimiser.
+The baker caches intermediate geometry and standalone textures under `.work/`. It writes `.work/railway.glb` and stores the full-precision export in `models/railway.glb.gz`. The [optimiser](../tools/optimize.mjs) splits that export into two model libraries, preserves vertex positions and pivots, packs normals and UVs into 16 bits per component and applies MeshOpt geometry compression. It uses the platform encoder from `@gpu-tex-enc/basis` to build the KTX2 textures from the original maps before writing the two GLBs. Each `.glb.gz` file is a gzip-compressed GLB. The loader checks for the gzip header because the browser may already have decompressed the response. Run `npm run optimize` to regenerate the two files in `public/media/`. Development, packaging and probe baking run this automatically. Add any new opening meshes to the intro set in the optimiser.
+
+The [Basis Universal transcoder](../public/basis/) comes from the [PlayCanvas engine examples](https://github.com/playcanvas/engine/tree/c7914a28b8dd541c97e4b67242c5daeff0b7a3cf/examples/assets/wasm/basis). The web player loads the JavaScript and WebAssembly together while fetching the opening. The [offline packager](../tools/package.mjs) embeds both files and their license in the HTML.
 
 After rearranging the scenery or changing its lighting, run `npm run bake:probes` in Chrome before rebuilding the player. The probe cameras exclude trains, people, birds and steam. Camera and timing changes need only a player build.
 
@@ -132,7 +134,7 @@ Run `npm ci` and `npm run build` first. The browser tests use the locally instal
 
 | Command | Coverage |
 | --- | --- |
-| `npm test` | Model and linkage checks, embedded audio, playback, seeking and replay |
+| `npm test` | Model geometry, linear ETC1S mipmaps, linkage checks, embedded audio, playback, seeking and replay |
 | `npm run test:streaming` | Opening with a delayed story download, seeking, automatic pause and recovery from a failed request |
 | `npm run audit:shaders` | Unique GLSL, linked programs, pass counts, material usage and binds across the whole story |
 | `npm run test:life` | Framing across all shots, pointer, touch, simulated tilt, reduced motion and reverse seeks |

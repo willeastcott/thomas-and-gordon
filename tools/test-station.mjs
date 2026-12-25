@@ -1,5 +1,5 @@
 import { chromium } from 'playwright-core';
-import { PIXELFORMAT_R8 } from 'playcanvas';
+import { isCompressedPixelFormat, PIXELFORMAT_RGB565 } from 'playcanvas';
 import { createServer } from 'vite';
 import assert from 'node:assert/strict';
 
@@ -64,6 +64,10 @@ try {
         }
         const renders = app.root.findComponents('render');
         const visibility = new Set(renders.flatMap((c) => c.meshInstances.map((m) => m.material.aoMap).filter(Boolean)));
+        for (const map of visibility) {
+            if (map.srgb || map.numLevels !== 1 + Math.floor(Math.log2(Math.max(map.width, map.height))))
+                throw Error('Expected linear AO with a complete mip chain on ' + map.name);
+        }
         const formats = [...new Set([...visibility].map((map) => map.format))];
         const parts = (name) => renders.filter((c) => c.entity.name === name).map((c) => c.meshInstances[0]);
         const pose = (t) => {
@@ -521,7 +525,9 @@ try {
     assert(result.wheelError < 0.03, 'A driving tyre is off centre on the turnout by ' + result.wheelError);
     console.log('Checked both branch coach faces, end lights, buffer contact, wheel rotation and the stop at Ffarquhar.');
     assert(result.faces, 'Only the current faceplate should show, with both eyes hidden during sleep');
-    assert.deepEqual(result.formats, [PIXELFORMAT_R8], 'AO must use single-channel GPU textures');
+    assert.equal(result.formats.length, 1);
+    const [format] = result.formats;
+    assert(isCompressedPixelFormat(format) || format === PIXELFORMAT_RGB565, 'Expected a Basis transcode target');
     console.log('Verified the yard departure, arrival, exhausted face and reverse seeks across face changes.');
     assert.deepEqual(result.clockAngles, [
         [2.5, 30],

@@ -43,6 +43,7 @@ npm run dev
 | Location | Contents |
 | --- | --- |
 | [src](src/) | PlayCanvas scene, camera, animation, lighting and controls |
+| [public/basis](public/basis/) | Basis Universal WebAssembly transcoder and license for the compressed AO maps |
 | [public/media](public/media/) | Cover, reflection atlas, narration and WebVTT captions, plus generated opening and story models |
 | [models](models/) | Editable Blender scene, full-precision glTF export and checksums for the 138 packed ambient occlusion maps |
 | [tools](tools/) | Blender model generation, lighting bakes, packaging, captures and tests |

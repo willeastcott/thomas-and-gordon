@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { NodeIO } from '@gltf-transform/core';
-import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
+import { EXTMeshoptCompression, KHRMeshQuantization, KHRTextureBasisu } from '@gltf-transform/extensions';
+import { read, KHR_DF_MODEL_ETC1S, KHR_DF_TRANSFER_LINEAR, KHR_SUPERCOMPRESSION_BASISLZ } from 'ktx-parse';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
 const io = new NodeIO()
-    .registerExtensions([EXTMeshoptCompression, KHRMeshQuantization])
+    .registerExtensions([EXTMeshoptCompression, KHRMeshQuantization, KHRTextureBasisu])
     .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 const source = readFileSync(new URL('../models/railway.glb.gz', import.meta.url));
 const original = (await io.readBinary(gunzipSync(source))).getRoot();
@@ -17,6 +18,7 @@ for (const name of ['intro', 'railway']) {
     const packed = readFileSync(new URL('../dist/media/' + name + '.glb.gz', import.meta.url));
     total += packed.length;
     const decoded = (await io.readBinary(gunzipSync(packed))).getRoot();
+    assert(decoded.listExtensionsRequired().some((e) => e.extensionName === 'KHR_texture_basisu'));
     assert.equal(decoded.listNodes().length, decoded.listTextures().length);
     for (const node of decoded.listNodes()) {
         assert(!nodes.has(node.getName()), 'Duplicate asset ' + node.getName());
@@ -33,7 +35,19 @@ for (const node of original.listNodes()) {
     assert(copy.getMatrix().every((value, i) => value === matrix[i]), name + ' pivot');
     const [a] = node.getMesh().listPrimitives();
     const [b] = copy.getMesh().listPrimitives();
-    assert.deepEqual(a.getMaterial().getOcclusionTexture().getImage(), b.getMaterial().getOcclusionTexture().getImage(), name);
+    // The distributed maps are lossy. Check the binding and the actual KTX2
+    // payload against the original image instead of comparing encoded bytes.
+    const originalAO = a.getMaterial().getOcclusionTexture();
+    const ao = b.getMaterial().getOcclusionTexture();
+    assert.equal(ao.getName(), originalAO.getName(), name);
+    assert.equal(ao.getMimeType(), 'image/ktx2', name);
+    const map = read(ao.getImage());
+    assert.deepEqual([map.pixelWidth, map.pixelHeight], originalAO.getSize(), name);
+    assert.equal(map.supercompressionScheme, KHR_SUPERCOMPRESSION_BASISLZ, name);
+    assert.equal(map.dataFormatDescriptor[0].colorModel, KHR_DF_MODEL_ETC1S, name);
+    assert.equal(map.dataFormatDescriptor[0].transferFunction, KHR_DF_TRANSFER_LINEAR, name);
+    assert.equal(map.levels.length, 1 + Math.floor(Math.log2(Math.max(map.pixelWidth, map.pixelHeight))), name);
+    assert(map.levels.every((level) => level.levelData.length > 0), name);
     const indices = new Uint32Array(a.getIndices().getArray());
     const [remap] = MeshoptEncoder.reorderMesh(indices, true, true);
     const actual = b.getIndices().getArray();
@@ -63,4 +77,4 @@ for (const node of original.listNodes()) {
         }
     }
 }
-console.log('Verified MeshOpt triangles, pivots, vertex attributes and original AO images on', nodes.size, 'parts.');
+console.log('Verified MeshOpt geometry, pivots and linear ETC1S AO mipmaps on', nodes.size, 'parts.');
