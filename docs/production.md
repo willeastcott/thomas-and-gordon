@@ -42,6 +42,8 @@ The chimney puffs and low steam use camera-facing planes. Gordon’s starting je
 
 Thomas has eight interchangeable faceplates and Gordon has six. Each engine has two independently moving eyes. Thomas’s raised lower lids give him a sleepy look as he yawns. His upper lids droop when he runs out of breath. The sleeping faces cover the eyes completely. For close-ups the camera uses full-resolution depth of field with five blur rings. The focus distance and range follow the subject.
 
+The black pupil and white of each eye follow the same sphere. Their surface normals match at the boundary, so highlights move smoothly across it as the camera moves. Both engines reflect the sky and use the same trackside panoramas as the enamel. The opening shots use the sky alone.
+
 Gordon has two leading axles, three coupled driving axles and one trailing axle. Each wheelset rolls at a rate set by its tyre radius. The 120° offset between outside crankpins follows the three-cylinder [Gresley A1](https://en.wikipedia.org/wiki/LNER_Gresley_Classes_A1_and_A3). The two outside [Walschaerts valve gears](https://railwaywondersoftheworld.com/valvegears2.html) connect the centre driver to a sliding crosshead. The solver constrains the valve spindle to its axis and keeps the rods at fixed lengths through changes of direction and cutoff. The internal cylinder and its conjugated gear are omitted.
 
 The [DynamicSkyEffect](https://api.playcanvas.com/engine/classes/DynamicSkyEffect.html) provides volumetric clouds and outdoor lighting. The enamel samples neighbouring panoramas from 499 positions along the tracks. Open areas in the atlas reveal the sky. A shared mirror camera renders the scenery for the side windows of all three coaches, clipped at the glass plane.

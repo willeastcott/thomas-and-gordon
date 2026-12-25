@@ -1,6 +1,6 @@
 import * as pc from 'playcanvas';
 import { engineFinish } from './livery.js';
-import { loadProbes } from './reflections.js';
+import { eyeReflections, loadProbes } from './reflections.js';
 import { wheelShade } from './wheel-shade.js';
 
 export const { PI, sin, cos, sqrt, abs, min, max, floor } = Math;
@@ -156,7 +156,7 @@ frame.update();
 
 const meshes = new Map();
 async function loadLibrary(progress) {
-    const response = await fetch(window.railwayURL || './media/railway.glb.gz?v=faces2');
+    const response = await fetch(window.railwayURL || './media/railway.glb.gz?v=eyes');
     if (!response.ok) throw new Error('Railway download failed (' + response.status + ')');
     // Some hosts serve .gz with Content-Encoding and the browser has
     // already expanded it. Both paths yield the same packed glTF scene.
@@ -200,8 +200,9 @@ export async function loadModels(progress) {
         if (!map) throw new Error('Missing AO texture on ' + t.name);
         map.anisotropy = 4;
         const liveried = mesh.vertexBuffer.format.elements.some((e) => e.name === pc.SEMANTIC_TEXCOORD1);
-        const finish = (liveried ? enamel : surface(t.name)).clone();
-        if (liveried) {
+        const base = liveried ? enamel : surface(t.name);
+        const finish = base.clone();
+        if (liveried || base === eyes) {
             finish.setParameter('sceneryAtlas', probes);
             finish.setParameter('sceneryStrength', 1);
         }
@@ -266,20 +267,22 @@ motionSteel.gloss = 0.855;
 motionSteel.update();
 const polishedBrass = paint({ gloss: 0.84, metalness: 0.9 });
 const china = paint({ gloss: 0.391 });
-const eyes = paint({ gloss: 0.74 });
-// Gordon's moulded face has a satin finish. His eyes have a tiny painted
-// catchlight, so keep the broad daylight highlight from competing with it.
+// The black pupil and porcelain white share one polished surface.
+const eyes = paint({
+    gloss: 0.79,
+    reflectivity: 1.55,
+    useMetalnessSpecularColor: true,
+    specular: pc.Color.WHITE.clone(),
+    specularityFactor: 0.53
+});
+eyes.shaderChunksVersion = '2.25';
+eyeReflections(app.graphicsDevice, eyes.getShaderChunks());
+eyes.update();
 const gordonFace = paint({
     gloss: 0.35,
     useMetalnessSpecularColor: true,
     specular: pc.Color.WHITE.clone(),
     specularityFactor: 0.44
-});
-const gordonEyes = paint({
-    gloss: 0.62,
-    useMetalnessSpecularColor: true,
-    specular: pc.Color.WHITE.clone(),
-    specularityFactor: 0.08
 });
 const lacquer = paint({ gloss: 0.57, metalness: 0.075 });
 // A single sheet per aperture. Preserve the environment highlights as
@@ -328,7 +331,6 @@ function surface(name) {
     if (name.endsWith('Glass')) return glazing;
     if (name.startsWith('Gear')) return motionSteel;
     if (name.startsWith('Coach') || name === 'TeakCoach') return lacquer;
-    if (name === 'GeyeL' || name === 'GeyeR') return gordonEyes;
     if (/^G(grin|smug|sour|tired|gasp|doze)$/.test(name)) return gordonFace;
     if (name.includes('eye')) return eyes;
     return /^[GT][a-z]+$/.test(name) && !['Guard', 'Tank'].includes(name) ? china : matte;

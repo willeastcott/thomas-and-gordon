@@ -1,4 +1,32 @@
 """Interchangeable sculpted faceplates and pivoting eyes."""
+def polished_eye(center,radius,pupil_radius,porcelain):
+    # Meet on one latitude of the sphere. Give both sides of the paint
+    # boundary the same radial normals so a reflection can cross it.
+    seam=math.asin(pupil_radius/radius)
+    segments=48
+    for name,material,start,end,rows in (
+        ('Pupil',pupil,0,seam,5),('Eye white',porcelain,seam,pi,21)
+    ):
+        normals=[]
+        faces=[]
+        for row in range(rows+1):
+            angle=end if row==rows else start+(end-start)*row/rows
+            pole=angle==0 or angle==pi
+            ring=len(normals)
+            for i in range(1 if pole else segments):
+                a=tau*i/segments
+                normals.append((sin(angle)*cos(a),-cos(angle),sin(angle)*sin(a)))
+            if row:
+                for i in range(segments):
+                    j=(i+1)%segments
+                    if pole: faces.append((last+i,ring,last+j))
+                    elif ring==1: faces.append((last,ring+i,ring+j))
+                    else: faces.append((last+i,ring+i,ring+j,last+j))
+            last=ring
+        vertices=[Vector(n)*radius for n in normals]
+        obj=geo(name,vertices,faces,material,center,smooth=True)
+        obj.data.normals_split_custom_set_from_vertices(normals)
+
 def thomas_face(radius, front, height):
     tag = 'T'
     def point(x,z,d):
@@ -9,10 +37,7 @@ def thomas_face(radius, front, height):
     for sign,label in ((-1,'L'),(1,'R')):
         center = point(sign*ex,ez,ed)
         group(tag+'eye'+label,center)
-        sph('Eye',center,radius*er,white,40)
-        # Convex iris, recessed in the eye and centred on the pivot.
-        oval('Iris',point(sign*ex,ez,ed+er*.885),(radius*.118,radius*.037,radius*.118),pupil)
-        sph('Glint',point(sign*ex-.041,ez+.047,ed+er*1.013),radius*.014,lightdot,12)
+        polished_eye(center,radius*er,radius*.118,white)
     shapes = dict(grin=(.455,-.50,.126,.112),sour=(.384,-.47,-.143,.031),
                   gasp=(.193,-.415,-.116,.236),doze=(.317,-.474,.062,.037),
                   tired=(.305,-.452,-.123,.091),smug=(.412,-.526,.125,.043),

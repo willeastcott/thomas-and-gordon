@@ -32,25 +32,12 @@ def gordon_faces(radius, front, height):
     def softplus(x,e):
         return .5*(x+sqrt(x*x+e*e))
     ex,ez,ed,er = .469,.245,.052,.291
-    porcelain=paint('Gordon  •  eye white','D7D6D1',.29)
+    porcelain=paint('Gordon  •  eye white','D7D6D1',.21,0,0,.265)
     smile=paint('Gordon  •  smile','D8D6D4',.4)
     for s,label in ((-1,'L'),(1,'R')):
         center=point(s*ex,ez,ed)
         group('Geye'+label,center)
-        sph('Porcelain eye',center,radius*er,porcelain,56)
-        # A spherical painted cap, so the pupil stays round in a three-quarter view.
-        vertices=[point(s*ex,ez,ed+er+.005)]
-        faces=[]
-        for j in range(1,7):
-            r=j*.092/6
-            for k in range(40):
-                a=k*tau/40
-                vertices.append(point(s*ex+r*cos(a),ez+r*sin(a),ed+sqrt(er**2-r*r)+.005))
-                i=1+(j-1)*40+k
-                b=1+(j-1)*40+(k+1)%40
-                faces.append((0,i,b) if j==1 else (i-40,i,b,b-40))
-        geo('Pupil',vertices,faces,pupil,smooth=True)
-        sph('Catchlight',point(s*ex+.028,ez+.008,ed+er+.002),radius*.017,lightdot,16)
+        polished_eye(center,radius*er,radius*.092,porcelain)
 
     # Mouth width, lip centre, corner lift, opening, brow height and pitch.
     plates = {

@@ -129,6 +129,8 @@ try {
     await compare(227, 'a', { x: 150, y: 170, width: 920, height: 370 }, 'wheel AO');
     await compare(148, 'r', { x: 600, y: 245, width: 430, height: 220 }, 'Thomas yard reflections');
     await compare(269, 'r', { x: 480, y: 130, width: 500, height: 165 }, 'Gordon countryside reflections');
+    await compare(176.1, 'r', { x: 500, y: 255, width: 38, height: 23 }, 'Gordon eye reflections');
+    await compare(348.6, 'r', { x: 704, y: 296, width: 42, height: 38 }, 'Thomas eye reflections');
     await setTime(267);
     await page.keyboard.press('Space');
     const frames = await page.evaluate(async () => {

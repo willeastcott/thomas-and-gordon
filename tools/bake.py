@@ -146,7 +146,13 @@ def bake(name):
     result=wp.empty(size*size,dtype=wp.float32)
     wp.launch(trace,dim=size*size,inputs=[plane.id,surface.id,size,reach,samples,result])
     visibility=result.numpy().reshape(size,size)
-    assert np.isfinite(visibility).all() and np.ptp(visibility)>.01, name
+    assert np.isfinite(visibility).all(), name
+    if name in ('TeyeL','TeyeR','GeyeL','GeyeR'):
+        # A smooth convex sphere has no self-occlusion. Socket shadows
+        # must stay with the faceplate when the eye turns.
+        assert visibility.min()>.99, name
+    else:
+        assert np.ptp(visibility)>.01, name
     # Filter sampling noise within the padded footprint and store linear L8.
     pixels=np.rint(255*gaussian_filter(visibility,.59)).astype('uint8')
     Image.fromarray(pixels).save(image,compress_level=6)

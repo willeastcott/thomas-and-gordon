@@ -237,6 +237,8 @@ def pack():
         doc['textures'].append(dict(source=texture,sampler=0))
         doc['materials'].append(dict(name=name,occlusionTexture=dict(index=texture,texCoord=0),
                                      pbrMetallicRoughness=dict(metallicFactor=0,roughnessFactor=.5)))
+        if name in ('TeyeL','TeyeR','GeyeL','GeyeR'):
+            doc['materials'][-1]['pbrMetallicRoughness'].update(roughnessFactor=.21)
         if name.startswith('Tyre'):
             doc['materials'][-1]['pbrMetallicRoughness'].update(metallicFactor=.96,roughnessFactor=.108)
         if name.startswith('Gear'):

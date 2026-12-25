@@ -13,13 +13,22 @@ parts={}
 def read(key,components):
     attrib=glb['accessors'][key]
     view=glb['bufferViews'][attrib['bufferView']]
-    dtype={5126:'<f4',5125:'<u4',5123:'<u2'}[attrib['componentType']]
+    dtype={5126:'<f4',5125:'<u4',5123:'<u2',5121:'u1'}[attrib['componentType']]
     return np.frombuffer(doc,dtype=dtype,offset=end+8+view['byteOffset'],
                          count=attrib['count']*components).reshape(-1,components)
 
 for node in glb['nodes']:
     primitive=glb['meshes'][node['mesh']]['primitives'][0]
-    points=read(primitive['attributes']['POSITION'],3)+node['translation']
+    local=read(primitive['attributes']['POSITION'],3)
+    if node['name'] in ('TeyeL','TeyeR','GeyeL','GeyeR'):
+        # A continuous sphere with just the pupil and white. Highlights
+        # come from the lights and environment, never a third paint colour.
+        radius=np.linalg.norm(local,axis=1)
+        normals=read(primitive['attributes']['NORMAL'],3)
+        colours=read(primitive['attributes']['COLOR_0'],4)
+        assert np.ptp(radius)<1e-5 and len(np.unique(colours,axis=0))==2,node['name']
+        assert np.allclose(local/radius[:,None],normals,atol=.001),node['name']
+    points=local+node['translation']
     indices=read(primitive['indices'],1).reshape(-1,3).astype('i')
     parts[node['name']]=(points,indices)
 

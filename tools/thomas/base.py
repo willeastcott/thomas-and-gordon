@@ -62,12 +62,11 @@ glass=paint('18  •  Smoked glass','1B3649',.13,.37,.38)
 lens=paint('19  •  Warm lamp glass','FFD384',.15,.22,.38,.42,1.25)
 ruby=paint('20  •  Tail light','EE1408',.15,.3,.4,.4,.42)
 skin=paint('21  •  Silver grey face','BEC0C1',.398,.0,.0,.41)
-white=paint('22  •  Eye whites','F9F9F4',.27,0,.07,.29)
-pupil=paint('23  •  Polished pupils','07070D',.19,.02,.08,.2)
+white=paint('22  •  Eye whites','F9F9F4',.21,0,0,.265)
+pupil=paint('23  •  Polished pupils','07070D',.21,0,0,.265)
 brow=paint('24  •  Eyebrows','211B21',.59,0,0,.13)
 mouth=paint('25  •  Smile recess','452F2F',.64,0,0,.15)
 tooth=paint('26  •  Smile enamel','FFFDF4',.38,0,0,.26,.12)
-lightdot=paint('27  •  Catchlight','FFFFFF',.15,.1,0,.3,1.15)
 
 root=None
 def put(name,data,loc=(0,0,0),rot=None,parent=None):

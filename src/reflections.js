@@ -28,12 +28,8 @@ export async function loadProbes(device) {
 
 // Each run starts on a multiple of the same four-metre grid.
 const origin = (run) => (run.first - run.start / spacing).toFixed(1);
-export function enamelReflections(device, chunks) {
-    // Both layers have the same surface normal. PlayCanvas evaluates the
-    // clear coat first, so share its two scenery samples with the paint.
-    chunks.set(
-        'reflectionEnvPS',
-        `
+function railwayEnvironment(device) {
+    return `
         #define addReflection addSkyReflection
         ${pc.ShaderChunks.get(device).get('reflectionEnvPS')}
         #undef addReflection
@@ -79,14 +75,38 @@ export function enamelReflections(device, chunks) {
             return mix(first, next, smoothstep(0.0, 1.0, t));
         }
 
-        vec3 enamelLight(vec3 ray, float gloss) {
+        vec3 railwayLight(vec3 ray, float gloss) {
             vec3 sky = calcReflection(ray, gloss);
             // The dark track bed sits below the bright lineside scenery.
             float exposure = mix(1.75, 0.84, smoothstep(0.10, 0.66, -ray.y));
             return sky * (1.0 - lineside.a) + lineside.rgb * exposure;
         }
+    `;
+}
+
+export function eyeReflections(device, chunks) {
+    chunks.set('reflectionEnvPS', `
+        ${railwayEnvironment(device)}
         void addReflection(vec3 ray, float gloss) {
-            dReflection += vec4(enamelLight(ray, gloss), material_reflectivity);
+            // The title sets lie outside the probe atlas and only see the sky.
+            lineside = vec4(0.0);
+            if (vPositionW.z >= ${runs[0].start.toFixed(1)}) {
+                lineside = reflectScenery(ray) * sceneryStrength;
+            }
+            dReflection += vec4(railwayLight(ray, gloss), material_reflectivity);
+        }
+    `);
+}
+
+export function enamelReflections(device, chunks) {
+    // Both layers have the same surface normal. PlayCanvas evaluates the
+    // clear coat first, so share its two scenery samples with the paint.
+    chunks.set(
+        'reflectionEnvPS',
+        `
+        ${railwayEnvironment(device)}
+        void addReflection(vec3 ray, float gloss) {
+            dReflection += vec4(railwayLight(ray, gloss), material_reflectivity);
         }
     `
     );
@@ -97,7 +117,7 @@ export function enamelReflections(device, chunks) {
             // The rough black smokebox picks up much less detail than the enamel.
             float paint = (1.0 - step(0.01, vFinish.y)) * smoothstep(0.59, 0.755, 1.0 - vFinish.x);
             lineside = reflectScenery(ray) * (sceneryStrength * paint);
-            ccReflection += enamelLight(ray, gloss);
+            ccReflection += railwayLight(ray, gloss);
         }
     `
     );
