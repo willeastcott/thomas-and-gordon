@@ -39,12 +39,15 @@ canvas {
     background: #0d213a;
 }
 [hidden],
-main:not(.loading, .failed) #poster,
+main:not(.opening) #poster,
+main[data-story="ready"]:not(.loading, .failed) #poster,
 main:not(.loading) #loading,
 .loading #start,
 .failed #start,
 #problem:empty,
 #notice:empty,
+#buffer:empty,
+main.waiting #caption,
 #hint:empty {
     display: none;
 }
@@ -284,7 +287,7 @@ input::-webkit-slider-thumb {
     border-radius: 100%;
     background: #fff8e9;
 }
-#caption, #notice {
+#caption, #notice, #buffer {
     position: absolute;
     text-align: center;
     inset-inline: 0;
@@ -296,17 +299,20 @@ input::-webkit-slider-thumb {
     bottom: max(3cqw, var(--inset));
     white-space: pre-line;
 }
-#notice, #caption span:not(:empty) {
+#notice, #buffer, #caption span:not(:empty) {
     background: #060c14e6;
     padding: .2em .48em;
     border-radius: .24em;
     display: inline-block;
     max-width: 94%;
 }
-#notice {
+#notice, #buffer {
     width: fit-content;
     margin: auto;
     font-size: max(14px, 1.3cqw);
+}
+#buffer {
+    top: 46%;
 }
 #notice, #caption.above {
     top: 5%;

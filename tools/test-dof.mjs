@@ -19,6 +19,7 @@ try {
         };
     });
     await page.goto(server.resolvedUrls.local[0], { timeout: 60000 });
+    await page.waitForSelector('#stage[data-story="ready"]');
     await page.locator('#start').click();
     const rows = await page.evaluate(async () => {
         const { app, camera, canvas, frame } = await import('/src/engine.js');

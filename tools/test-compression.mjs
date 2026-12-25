@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { NodeIO } from '@gltf-transform/core';
+import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
+import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
+
+await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
+const io = new NodeIO()
+    .registerExtensions([EXTMeshoptCompression, KHRMeshQuantization])
+    .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+const source = readFileSync(new URL('../models/railway.glb.gz', import.meta.url));
+const original = (await io.readBinary(gunzipSync(source))).getRoot();
+const nodes = new Map();
+let total = 0;
+for (const name of ['intro', 'railway']) {
+    const packed = readFileSync(new URL('../dist/media/' + name + '.glb.gz', import.meta.url));
+    total += packed.length;
+    const decoded = (await io.readBinary(gunzipSync(packed))).getRoot();
+    assert.equal(decoded.listNodes().length, decoded.listTextures().length);
+    for (const node of decoded.listNodes()) {
+        assert(!nodes.has(node.getName()), 'Duplicate asset ' + node.getName());
+        nodes.set(node.getName(), node);
+    }
+}
+assert(total < source.length);
+assert.equal(nodes.size, original.listNodes().length);
+
+for (const node of original.listNodes()) {
+    const name = node.getName();
+    const copy = nodes.get(name);
+    const matrix = node.getMatrix();
+    assert(copy.getMatrix().every((value, i) => value === matrix[i]), name + ' pivot');
+    const [a] = node.getMesh().listPrimitives();
+    const [b] = copy.getMesh().listPrimitives();
+    assert.deepEqual(a.getMaterial().getOcclusionTexture().getImage(), b.getMaterial().getOcclusionTexture().getImage(), name);
+    const indices = new Uint32Array(a.getIndices().getArray());
+    const [remap] = MeshoptEncoder.reorderMesh(indices, true, true);
+    const actual = b.getIndices().getArray();
+    assert.equal(indices.length, actual.length);
+    // The triangle codec can rotate corners, but must preserve winding.
+    for (let i = 0; i < indices.length; i += 3) {
+        const k = indices[i] === actual[i] ? 0 : indices[i] === actual[i + 1] ? 1 : 2;
+        for (let j = 0; j < 3; j++) {
+            if (indices[i + j] !== actual[i + (k + j) % 3]) assert.fail(name + ' triangle ' + i / 3);
+        }
+    }
+    for (const semantic of a.listSemantics()) {
+        const before = a.getAttribute(semantic);
+        const after = b.getAttribute(semantic);
+        assert.equal(before.getCount(), after.getCount());
+        const normal = semantic === 'NORMAL';
+        const uv = semantic.startsWith('TEXCOORD_');
+        const scale = normal ? 32767 : uv ? 65535 : 1;
+        const width = before.getElementSize();
+        const src = before.getArray(), dst = after.getArray();
+        if (normal || uv) assert(after.getNormalized() && dst.BYTES_PER_ELEMENT === 2);
+        for (let i = 0; i < src.length; i++) {
+            const j = remap[Math.floor(i / width)] * width + i % width;
+            // Quantised values may round either way at an exact half-step.
+            const error = Math.abs(src[i] * scale - dst[j]);
+            if (!(error <= (scale === 1 ? 0 : 0.5))) assert.fail(name + ' ' + semantic + ' component ' + i);
+        }
+    }
+}
+console.log('Verified MeshOpt triangles, pivots, vertex attributes and original AO images on', nodes.size, 'parts.');

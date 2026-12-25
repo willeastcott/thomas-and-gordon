@@ -4,7 +4,7 @@
 
 ## Staging the railway
 
-The soundtrack drives the 83 shots in [direction.js](../src/direction.js). Each shot has a time, an anchor, a camera position, a target and a vertical field of view. A moving anchor follows an engine or coach. The player interpolates the camera relative to it, then applies the viewer’s orbit around the subject. Travel is limited near the platform columns, wagons and water crane.
+The soundtrack drives the 82 shots in [direction.js](../src/direction.js). Each shot has a time, an anchor, a camera position, a target and a vertical field of view. A moving anchor follows an engine or coach. The player interpolates the camera relative to it, then applies the viewer’s orbit around the subject. Travel is limited near the platform columns, wagons and water crane.
 
 The [opening sets](../src/opening.js) use the first windmill frame of the supplied 25 fps reference as time zero. The bridge and station cuts land at 13.84 and 19.60 seconds. The 4:3 compositions extend sideways to fill the player. The windshaft rises 21° towards the hub and a second camera reflects the turning sails and bank in the pond. On the bridge, the shadow range extends from 54 to 148 m to reach the trees at the far end of the cutting.
 
@@ -14,7 +14,9 @@ The player picks a new phase for the breeze on each replay. The scenery, steam a
 
 The canvas keeps its 16:9 layout in CSS pixels. PlayCanvas applies the device pixel ratio once, capped at 2. A 393 × 221 CSS pixel picture on a 3× phone renders at 786 × 442. Larger displays can render above 1080p.
 
-The [cover](../public/media/cover.webp) shows both engines at Knapford. While it is visible, the player renders sample frames for the pond, coach windows, cylinder steam and water refraction. This prepares the GPU before those shots first appear. The last sample restores the cover composition. The recording remains at zero throughout.
+The browser preloads `intro.glb.gz` alongside the [cover](../public/media/cover.webp) and requests the audio metadata. The player prepares the pond, bridge and station shots behind the cover with the recording at zero. These three shots need 32 parts (7.1 MB), including Thomas, his smiling face and both branch coaches.
+
+Once the opening is playable, the player loads the remaining 103 parts (15.1 MB) and the scenery reflection atlas (1.5 MB) while reusing the opening models. The cover becomes a live view when both engines are ready. If the opening finishes first or the viewer seeks ahead, the player pauses the recording until it can render the requested shot. Pausing during the wait cancels automatic playback. The offline file embeds both libraries and follows the same sequence locally.
 
 The [English captions](../public/media/story.vtt) follow the recording through a native text track. The player places the active cue above the controls, away from title cards, or below the picture in portrait. The offline build embeds the same WebVTT, cover and recording.
 
@@ -52,7 +54,29 @@ The [DynamicSkyEffect](https://api.playcanvas.com/engine/classes/DynamicSkyEffec
 
 Blender evaluates the moving parts individually. The exporter trims overlaps between coplanar faces, xatlas unwraps the surfaces and Warp traces 128 rays per covered texel. The same 135 grayscale maps are packed into the Blender file and glTF. The paint uses vertex RGB and the ambient occlusion uses the first UV set. Each engine has a 2048 × 2048 body map.
 
+The cover and probe atlas use WebP. The ambient occlusion maps stay lossless as grayscale PNGs. The loader uploads one linear channel per texel (R8), bringing their GPU memory including mipmaps down from 230.4 MB to 57.6 MB. The player generates other surfaces such as ballast and grass procedurally.
+
 The wheel maps rotate with their own hubs and spokes. A separate 128 × 24 texture stores visibility beneath the fixed frames and near the rails. Each tyre samples a row by angle around its axle. Red, green and blue represent the outer face, tread and inner flange. The lookup approximates sleepers as a continuous surface and excludes the moving rods.
+
+## Shader audit
+
+Run `npm run audit:shaders` after building. The [audit](../tools/audit-shaders.mjs) records WebGL shader source, attribute locations and program links from startup. It then samples the start, middle and end of all 82 shots in Chrome at 960 × 540. The report in `.work/shaders.json` includes the meshes using each program. A program bind counts a call to `useProgram` with a program during the 246 sampled frames. Several draws can share a bind.
+
+| Pass | Programs before | Programs after | Binds before | Binds after |
+| --- | ---: | ---: | ---: | ---: |
+| Forward, including mirrors and sky | 40 | 35 | 14,250 | 12,909 |
+| Linear depth | 19 | 6 | 14,407 | 7,697 |
+| Shadow | 13 | 5 | 16,235 | 4,129 |
+| Effects and environment | 13 | 13 | 2,222 | 2,222 |
+| **Total** | **85** | **59** | **47,114** | **26,957** |
+
+These are measurements from the two-stage player before and after shader sharing. Counts may vary with the engine, graphics device and camera. Program binds and draw calls measure different work.
+
+The sun, bounce light and two mirror fills are directional. Disabling clustered lighting removes the local-light grid and its shader code. On its own this leaves the program count unchanged. Revisit this choice if adding point or spot lights.
+
+Rigid opaque meshes use a shared material to generate linear depth and shadow programs. Instancing still selects a separate transform path. Set `movesVertices` on any material that changes positions in a vertex shader, as the wind and head-turn materials do. This keeps silhouettes aligned across passes. The main camera and mirrors have different lighting. Each view shares a normal transform across the baked instanced scenery. Steam uses the chimney radius to select clipping, while the cab and coach glazing use the same shader with mirror sampling disabled for the cab.
+
+The measured run linked 46 programs during opening preparation and 13 while preparing the story. With parallel shader compilation available, the player requests the story shaders between frames and restores the current pose before drawing. This uses the optional PlayCanvas 2.25 `precompileScene` implementation, which is internal to the engine. Without it the renderer compiles on first use. Check the audit for new links during playback after upgrading PlayCanvas.
 
 ## Rebuilding the soundtrack
 
@@ -84,7 +108,7 @@ $blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
 npm run build
 ```
 
-The baker caches intermediate geometry and standalone textures under `.work/`. The uncompressed model is written to `.work/railway.glb`. Both versions of the player use the compressed model in `public/media/`.
+The baker caches intermediate geometry and standalone textures under `.work/`. It writes `.work/railway.glb` and stores the full-precision export in `models/railway.glb.gz`. The [optimiser](../tools/optimize.mjs) splits that export into two model libraries, preserves vertex positions and pivots, packs normals and UVs into 16 bits per component and applies MeshOpt and gzip. Run `npm run optimize` to regenerate the two files in `public/media/`. Development, packaging and probe baking run this automatically. Add any new opening meshes to the intro set in the optimiser.
 
 After rearranging the scenery or changing its lighting, run `npm run bake:probes` in Chrome before rebuilding the player. The probe cameras exclude trains, people, birds and steam. Camera and timing changes need only a player build.
 
@@ -95,6 +119,8 @@ Run `npm ci` and `npm run build` first. The browser tests use the locally instal
 | Command | Coverage |
 | --- | --- |
 | `npm test` | Model and linkage checks, embedded audio, playback, seeking and replay |
+| `npm run test:streaming` | Opening with a delayed story download, seeking, automatic pause and recovery from a failed request |
+| `npm run audit:shaders` | Unique GLSL, linked programs, pass counts, material usage and binds across the whole story |
 | `npm run test:life` | Framing across all shots, pointer, touch, simulated tilt, reduced motion and reverse seeks |
 | `npm run test:station` | Bridge shadows, branch coach wheels and spacing, doors, passengers, clock, guard, coupling, buffer springs, sleeping faces, steam and water |
 | `npm run test:instancing` | WebGL draw counts and per-pass triangle totals with and without instancing across all shots |

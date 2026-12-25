@@ -1,4 +1,4 @@
-"""Validate the saved Blender visibility scene against the runtime GLB."""
+"""Validate the saved Blender visibility scene against the full-precision export."""
 from pathlib import Path
 import bpy
 import gzip
@@ -7,7 +7,7 @@ import struct
 import numpy as np
 
 source = Path(__file__).resolve().parents[1]
-doc = gzip.decompress((source/'public/media/railway.glb.gz').read_bytes())
+doc = gzip.decompress((source/'models/railway.glb.gz').read_bytes())
 end = 20 + struct.unpack_from('<I', doc, 12)[0]
 glb = json.loads(doc[20:end])
 scene = bpy.data.scenes['AO - baked visibility']

@@ -6,7 +6,7 @@ import numpy as np
 import struct
 import json
 
-doc=gzip.decompress((Path(__file__).resolve().parents[1]/'public/media/railway.glb.gz').read_bytes())
+doc=gzip.decompress((Path(__file__).resolve().parents[1]/'models/railway.glb.gz').read_bytes())
 end=20+struct.unpack_from('<I',doc,12)[0]
 glb=json.loads(doc[20:end])
 parts={}

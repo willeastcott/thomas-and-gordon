@@ -21,6 +21,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 try {
     const player = await browser.newPage({ viewport: { width: 960, height: 540 }, offline: true });
     await player.goto(new URL('../Thomas and Gordon.html', import.meta.url).href);
+    await player.waitForSelector('#stage[data-story="ready"]');
     await player.locator('#start').click();
     await player.evaluate(() => {
         const a = document.querySelector('audio');

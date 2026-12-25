@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-core';
+import { PIXELFORMAT_R8 } from 'playcanvas';
 import { createServer } from 'vite';
 import assert from 'node:assert/strict';
 
@@ -12,9 +13,10 @@ try {
     const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
     page.on('pageerror', console.error);
     await page.goto(server.resolvedUrls.local[0]);
+    await page.waitForSelector('#stage[data-story="ready"]');
     await page.locator('#start').click();
     const result = await page.evaluate(async () => {
-        const { app, sky, sun } = await import('/src/engine.js');
+        const { app, camera, sky, sun } = await import('/src/engine.js');
         const { opening } = await import('/src/direction.js');
         const { positions, OFFSET } = await import('/src/actors.js');
         const audio = document.querySelector('audio');
@@ -61,6 +63,8 @@ try {
             flow.push(app.root.findByName('Falling water').enabled);
         }
         const renders = app.root.findComponents('render');
+        const visibility = new Set(renders.flatMap((c) => c.meshInstances.map((m) => m.material.aoMap).filter(Boolean)));
+        const formats = [...new Set([...visibility].map((map) => map.format))];
         const parts = (name) => renders.filter((c) => c.entity.name === name).map((c) => c.meshInstances[0]);
         const pose = (t) => {
             now = t;
@@ -157,11 +161,24 @@ try {
             return drains.enabled ? Math.round(jet.material.getParameter('elapsed').data * 1000) : null;
         });
         const forward = outlet.z > 5 && outlet.y < 0.48 && jet.aabb.getMin().z >= drains.getPosition().z - 0.001;
-        const chimney = parts('Billow').filter((p) => p.material.getParameter('chimneyMouth'));
+        const chimney = parts('Billow').filter((p) => p.material.getParameter('chimneyMouth')?.data[3] > 0);
         const trail = [10, 16.4, 26, 16.4].map((t) => {
             pose(t);
             return chimney.reduce((sum, p) => sum + (p.node.enabled ? p.material.opacity : 0), 0);
         });
+        // The close-up must keep moving smoothly through the change of faceplate.
+        pose(80.02);
+        const previous = camera.getPosition().clone();
+        let fov = camera.camera.fov;
+        for (let frame = 1; frame < 202; frame++) {
+            const t = 80.02 + frame / 25;
+            pose(t);
+            if (previous.distance(camera.getPosition()) > 0.03 || Math.abs(camera.camera.fov - fov) > 0.06) {
+                throw Error('Camera jump as Gordon drifts off at ' + t);
+            }
+            previous.copy(camera.getPosition());
+            fov = camera.camera.fov;
+        }
         // A sleeping faceplate replaces both eyes. Verify the swaps in
         // playback order and after scrubbing backwards across each cue.
         const faceChanges = [
@@ -256,7 +273,7 @@ try {
         };
         return {
             shadows, branch, slip, stopped, departure,
-            faces,
+            faces, formats,
             clockAngles, blade,
             steam,
             trail,
@@ -280,6 +297,7 @@ try {
     assert(result.departure, 'The coaches must start in the yard and Thomas must reach the ramp on the arrival cue');
     console.log('Checked Annie and Clarabel, buffer contact, wheel rotation and the stop at Ffarquhar.');
     assert(result.faces, 'Only the current faceplate should show, with both eyes hidden during sleep');
+    assert.deepEqual(result.formats, [PIXELFORMAT_R8], 'AO must use single-channel GPU textures');
     console.log('Verified the yard departure, arrival, exhausted face and reverse seeks across face changes.');
     assert.deepEqual(result.clockAngles, [
         [2.5, 30],
@@ -303,7 +321,7 @@ try {
         const material = app.root.findComponents('render')
             .filter((c) => c.entity.name === 'Billow')
             .map((c) => c.meshInstances[0].material)
-            .find((m) => m.getParameter('softDistance') && !m.getParameter('chimneyMouth'));
+            .find((m) => m.getParameter('softDistance') && m.getParameter('chimneyMouth')?.data[3] === 0);
         const puff = node('Steam sample', camera, 0, 0, -1.2);
         puff.addComponent('render', { type: 'plane', material, castShadows: false });
         puff.setLocalEulerAngles(90, 0, 0);

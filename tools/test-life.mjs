@@ -18,6 +18,7 @@ try {
         if (msg.type() === 'error') errors.push(msg.text());
     });
     await page.goto(server.resolvedUrls.local[0]);
+    await page.waitForSelector('#stage[data-story="ready"]');
     await page.waitForSelector('#start:enabled');
     const checkResolution = async (width, height) => {
         await page.waitForFunction(

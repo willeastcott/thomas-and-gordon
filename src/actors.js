@@ -60,16 +60,14 @@ export function contact(parent, z, w, d, height = -0.076) {
 // The cylinder drains use separate billows lower down on the engine.
 const steamOpacity = `
     ${steamDepth}
-    #ifdef CHIMNEY
     uniform vec4 chimneyMouth;
-    #endif
     uniform float softDistance;
     uniform float material_opacity;
     uniform float material_alphaDitherScale;
     void getOpacity() {
         dAlpha = material_opacity * texture2D({STD_OPACITY_TEXTURE_NAME}, {STD_OPACITY_TEXTURE_UV}).a;
         dAlpha *= steamFade(softDistance);
-        #ifdef CHIMNEY
+        if (chimneyMouth.w > 0.0) {
             vec3 delta = vPositionW - chimneyMouth.xyz;
             float rise = max(0.0, delta.y);
             float radius = chimneyMouth.w + rise*(0.28 + 0.6*rise);
@@ -77,7 +75,7 @@ const steamOpacity = `
             float clear = smoothstep(-0.002, 0.024, delta.y);
             mask = mix(mask, 1.0, smoothstep(0.30,0.83,rise));
             dAlpha *= clear * mask;
-        #endif
+        }
     }
 `;
 function exhaust(tag, body) {
@@ -85,14 +83,12 @@ function exhaust(tag, body) {
     const lip = new pc.Vec3(0, big ? 4.911 : 4.769, big ? 4.85 : 2.125);
     const centre = new pc.Vec3();
     const mouth = new Float32Array([0, 0, 0, big ? 0.251 : 0.195]);
+    const freeSteam = new Float32Array(4);
     const puffs = Array.from({ length: big ? 42 : 66 }, (_, i) => {
         const mat = planeMaterial(vapour, 'fffaf0', 0.38);
         mat.shaderChunksVersion = '2.25';
         mat.getShaderChunks().set('opacityPS', steamOpacity);
-        if (i < 34) {
-            mat.setDefine('CHIMNEY', true);
-            mat.setParameter('chimneyMouth', mouth);
-        }
+        mat.setParameter('chimneyMouth', i < 34 ? mouth : freeSteam);
         mat.update();
         return { mat, e: plane(app.root, mat, 0, 0, 0, 1, 1) };
     });
@@ -202,9 +198,12 @@ function locomotive(tag) {
     const rods = big ? [] : [0, 1].map((i) => part('Tr' + i, base));
     const motion = big ? outsideMotion(base) : null;
     const eyes = ['L', 'R'].map((id) => part(tag + 'eye' + id, body));
-    const moods = ['grin', 'tired', 'sour', 'smug', 'doze', 'gasp'];
-    if (!big) moods.push('exhausted', 'yawn');
-    const masks = Object.fromEntries(moods.map((m) => [m, part(tag + m, body)]));
+    const masks = { grin: part(tag + 'grin', body) };
+    function addExpressions() {
+        const moods = ['tired', 'sour', 'smug', 'doze', 'gasp'];
+        if (!big) moods.push('exhausted', 'yawn');
+        for (const mood of moods) masks[mood] = part(tag + mood, body);
+    }
     contact(base, 0, 4.24, big ? 17 : 10.7);
     if (big) contact(base, -9.6, 4.38, 10.5);
     const chimney = exhaust(tag, body);
@@ -243,7 +242,7 @@ function locomotive(tag) {
             e.setLocalEulerAngles(-aim + sin(t * 0.72) * 1.84, look + glance + (i ? -0.92 : 0.92), 0);
         });
     }
-    return animate;
+    return { animate, addExpressions };
 }
 
 export const OFFSET = 3.85 + 13.41 * 3 + 13.425;
@@ -336,7 +335,8 @@ function expressions(t) {
     if (t >= 75.2 && t < 113.6) {
         T = t < 101.51 ? 'smug' : 'grin';
         G = t < 85.8 ? 'tired' : t < 93.42 ? 'doze' : t < 96.2 ? 'gasp' : t < 110.42 ? 'sour' : 'smug';
-        gx = t < 85 ? 0 : 21;
+        // Gordon only looks towards Thomas when the whistle wakes him.
+        gx = t < 93.42 ? 0 : 21;
         tx = -22;
         ty = 7;
     }
@@ -410,9 +410,29 @@ function titleCoaches() {
 }
 
 export function cast() {
-    const thomas = locomotive('T'),
-        gordon = locomotive('G');
+    const thomas = locomotive('T');
     const titles = titleCoaches();
+    let express;
+    function addStory() {
+        thomas.addExpressions();
+        express = expressTrain();
+    }
+    function animate(t, p) {
+        const q = positions(t - 0.01);
+        const intro = t >= 0 && t < opening.end;
+        const { x, z, cx, cz } = p;
+        titles(intro, cx, cz);
+        const face = expressions(t);
+        const speed = (key) => max(-30, min(30, (p[key] - q[key]) * 100));
+        thomas.animate(t, x, z, speed('z'), face.T, face.tx, face.ty, true);
+        express?.(t, p, face, speed('gz'), intro);
+    }
+    return { animate, addStory };
+}
+
+function expressTrain() {
+    const gordon = locomotive('G');
+    gordon.addExpressions();
     const coachBuffers = [];
     const coaches = Array.from({ length: 3 }, () => {
         const c = part('Coach', app.root);
@@ -422,15 +442,8 @@ export function cast() {
         return c;
     });
     const board = boarding(coaches, contact, positions(190));
-    return (t, p) => {
-        const q = positions(t - 0.01);
-        const intro = t >= 0 && t < opening.end;
-        const { x, z, gx, gz, cx, cz } = p;
-        titles(intro, cx, cz);
-        const { T, G, tx, gx: look, ty, gy } = expressions(t);
-        const v = (key) => max(-30, min(30, (p[key] - q[key]) * 100));
-        thomas(t, x, z, v('z'), T, tx, ty, true);
-        gordon(t, gx, gz, v('gz'), G, look, gy, !intro && (t < 113.6 || t >= 162.82));
+    return (t, { gx, gz, cx, cz }, face, speed, intro) => {
+        gordon.animate(t, gx, gz, speed, face.G, face.gx, face.gy, !intro && (t < 113.6 || t >= 162.82));
         coaches.forEach((e, i) => {
             if (i === 0) coachBuffers[i].rear.setLocalPosition(0, 0, thomasStroke(t) * 0.5);
             if (i === 2) coachBuffers[i].front.setLocalPosition(0, 0, -tenderStroke(t) * 0.5);

@@ -16,6 +16,7 @@ async function capture(instanced) {
         );
     }
     await page.goto(server.resolvedUrls.local[0]);
+    await page.waitForSelector('#stage[data-story="ready"]');
     await page.locator('#start').click();
     const frames = await page.evaluate(async (instanced) => {
         const { app } = await import('/src/engine.js');

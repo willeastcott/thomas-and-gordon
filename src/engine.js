@@ -1,4 +1,5 @@
 import * as pc from 'playcanvas';
+import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { engineFinish } from './livery.js';
 import { eyeReflections, loadProbes } from './reflections.js';
 import { wheelShade } from './wheel-shade.js';
@@ -11,21 +12,49 @@ export const range = (t, a, b) => smooth((t - a) / (b - a));
 // Preserve the layout after moving the ballast to its own random stream.
 let seed = 2898400048;
 export const random = (a = 0, b = 1) => mix(a, b, (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
+export function withSeed(initial, build) {
+    const saved = seed;
+    seed = initial;
+    try {
+        return build();
+    } finally {
+        seed = saved;
+    }
+}
 export const col = (h) => new pc.Color().fromString('#' + h);
 export const canvas = document.querySelector('#film');
 export const app = new pc.Application(canvas, {
     graphicsDeviceOptions: { antialias: true, alpha: false, powerPreference: 'high-performance' }
 });
 app.graphicsDevice.maxPixelRatio = 2;
+// The sun, bounce and both mirror fills are directional. No local
+// lights need a clustered grid, light textures or per-fragment lookup.
+app.scene.clusteredLightingEnabled = false;
 export function node(name, parent = app.root, x = 0, y = 0, z = 0) {
     const obj = new pc.Entity(name);
     parent.addChild(obj);
     obj.setLocalPosition(x, y, z);
     return obj;
 }
+// A rigid opaque part needs only its transformed position in our linear
+// depth and shadow maps. Use one material to generate those programs so
+// colour textures, UV layouts, enamel and reflection chunks don't split
+// them. PlayCanvas still selects instanced transforms from the mesh.
+const depthOnly = new pc.StandardMaterial();
+depthOnly.useLighting = false;
+depthOnly.useSkybox = false;
+class RailwayMaterial extends pc.StandardMaterial {
+    getShaderVariant(params) {
+        if (!this.movesVertices && !this.alphaTest && !this.opacityMap && this.blendType === pc.BLEND_NONE &&
+            (params.pass === pc.SHADER_PREPASS || pc.ShaderPass.get(params.device).getByIndex(params.pass).isShadow)) {
+            return depthOnly.getShaderVariant(params);
+        }
+        return super.getShaderVariant(params);
+    }
+}
 export function paint(options = {}) {
     const m = Object.assign(
-        new pc.StandardMaterial(),
+        new RailwayMaterial(),
         {
             diffuseVertexColor: true,
             vertexColorGamma: true,
@@ -155,14 +184,52 @@ frame.addEffect(sky);
 frame.update();
 
 const meshes = new Map();
-async function loadLibrary(progress) {
-    const response = await fetch(window.railwayURL || './media/railway.glb.gz?v=canopy');
+const shadeTyre = wheelShade(app.graphicsDevice);
+let aoEnabled = true, reflectionsEnabled = true;
+pc.meshoptInitialize({ decoder: MeshoptDecoder });
+
+// Each embedded PNG contains one linear visibility value. Upload its red
+// channel directly from the decoded image, before glTF binds the material.
+function uploadOcclusion(image, asset) {
+    if (!image.name?.endsWith(' AO')) return;
+    const source = asset.resource;
+    const map = new pc.Texture(app.graphicsDevice, {
+        name: source.name,
+        width: source.width,
+        height: source.height,
+        format: pc.PIXELFORMAT_R8,
+        profilerHint: source.profilerHint,
+        flipY: source.flipY,
+        mipmaps: true
+    });
+    map.setSource(source.getSource());
+    asset.resource = map;
+    source.destroy();
+}
+
+// Returning null lets PlayCanvas decode each embedded image as usual.
+// Spread the story texture uploads over the opening instead of submitting
+// a hundred images to WebGL in a single frame.
+function storyImages() {
+    const pending = [];
+    function next() {
+        for (const decode of pending.splice(0, 4)) decode(null, null);
+        if (pending.length) requestAnimationFrame(next);
+    }
+    return (image, decode) => {
+        if (pending.length === 0) requestAnimationFrame(next);
+        pending.push(decode);
+    };
+}
+
+async function loadLibrary(name, source, progress) {
+    const response = await fetch(source);
     if (!response.ok) throw new Error('Railway download failed (' + response.status + ')');
     // Some hosts serve .gz with Content-Encoding and the browser has
     // already expanded it. Both paths yield the same packed glTF scene.
     const size = Number(response.headers.get('content-length'));
     let download = response;
-    if (progress && size > 0 && !window.railwayURL && !response.headers.get('content-encoding')) {
+    if (progress && size > 0 && !window.introURL && !response.headers.get('content-encoding')) {
         let received = 0;
         const meter = new TransformStream({
             transform(chunk, controller) {
@@ -173,26 +240,31 @@ async function loadLibrary(progress) {
         });
         download = new Response(response.body.pipeThrough(meter));
     }
-    const file = await download.blob();
+    const file = await download.arrayBuffer();
     progress?.(1);
-    const model = (await file.slice(0, 4).text()) === 'glTF'
-        ? file
-        : await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
-    const url = URL.createObjectURL(model);
-    try {
-        return await new Promise((resolve, reject) => {
-            app.assets.loadFromUrlAndFilename(url, 'railway.glb', 'container', (err, asset) =>
-                err ? reject(err) : resolve(asset.resource)
-            );
+    const contents = new DataView(file).getUint16(0) === 0x1f8b
+        ? await new Response(new Response(file).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+        : file;
+    // Hand the decoded bytes straight to PlayCanvas. A second request
+    // through a blob URL would copy the whole model again.
+    return new Promise((resolve, reject) => {
+        const asset = new pc.Asset(name, 'container', { url: name + '.glb', contents }, {}, {
+            image: { processAsync: name === 'Railway' ? storyImages() : undefined, postprocess: uploadOcclusion }
         });
-    } finally {
-        URL.revokeObjectURL(url);
-    }
+        asset.once('load', () => {
+            asset.file.contents = null;
+            resolve(asset.resource);
+        });
+        asset.once('error', (err) => {
+            app.assets.remove(asset);
+            reject(err);
+        });
+        app.assets.add(asset);
+        app.assets.load(asset);
+    });
 }
-export async function loadModels(progress) {
-    const [resource, probes] = await Promise.all([loadLibrary(progress), loadProbes(app.graphicsDevice)]);
+function registerModels(resource, probes) {
     const template = resource.instantiateRenderEntity();
-    const shadeTyre = wheelShade(app.graphicsDevice);
     for (const render of template.findComponents('render')) {
         const t = render.entity;
         const { mesh, material } = render.meshInstances[0];
@@ -204,16 +276,39 @@ export async function loadModels(progress) {
         const finish = base.clone();
         if (liveried || base === eyes) {
             finish.setParameter('sceneryAtlas', probes);
-            finish.setParameter('sceneryStrength', 1);
+            finish.setParameter('sceneryStrength', reflectionsEnabled ? 1 : 0);
         }
         finish.aoMap = map;
         finish.aoMapChannel = 'r';
         finish.aoMapUv = 0;
+        finish.aoIntensity = aoEnabled ? 1 : 0;
         if (t.name.startsWith('Tyre')) shadeTyre(finish, t.name, t.getLocalPosition().x);
         finish.update();
         meshes.set(t.name, { mesh, pivot: t.getLocalPosition().clone(), material: finish });
     }
     template.destroy();
+}
+
+// The opening sets are outside the probe grid. Keep the sampler valid
+// while the sky provides the reflections for those three shots.
+const skyOnly = texture(1, () => {});
+export async function loadIntro(progress) {
+    const url = window.introURL || document.querySelector('#intro-model').href;
+    registerModels(await loadLibrary('Intro', url, progress), skyOnly);
+}
+
+// Keep a successful download if the other request needs retrying.
+let railway, atlas;
+export async function loadStory(progress) {
+    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb.gz?v=stream', progress)
+        .catch((error) => { railway = null; throw error; });
+    atlas ??= loadProbes(app.graphicsDevice).catch((error) => { atlas = null; throw error; });
+    const [resource, probes] = await Promise.all([railway, atlas]);
+    for (const { material } of meshes.values()) {
+        if (material.getParameter('sceneryAtlas')) material.setParameter('sceneryAtlas', probes);
+    }
+    skyOnly.destroy();
+    registerModels(resource, probes);
 }
 export const matte = paint();
 const enamel = engineFinish(
@@ -278,12 +373,11 @@ const eyes = paint({
 eyes.shaderChunksVersion = '2.25';
 eyeReflections(app.graphicsDevice, eyes.getShaderChunks());
 eyes.update();
-const gordonFace = paint({
-    gloss: 0.35,
-    useMetalnessSpecularColor: true,
-    specular: pc.Color.WHITE.clone(),
-    specularityFactor: 0.44
-});
+// Gordon's uncoated face has 44% of the usual dielectric reflectance
+// at normal incidence. Express it through the same Fresnel term as china
+// so the two faces share a shader. PlayCanvas takes the reciprocal IOR.
+const faceFresnel = Math.sqrt(0.04 * 0.44);
+const gordonFace = paint({ gloss: 0.35, refractionIndex: (1 - faceFresnel) / (1 + faceFresnel) });
 const lacquer = paint({ gloss: 0.57, metalness: 0.075 });
 // A single sheet per aperture. Preserve the environment highlights as
 // the passengers' view through the glass becomes more transparent.
@@ -305,6 +399,7 @@ cabGlass.opacity = 0.64;
 cabGlass.update();
 // Compare the baked and unoccluded views without recompiling the shaders.
 export function setBakedAO(enabled) {
+    aoEnabled = enabled;
     for (const { material } of meshes.values()) {
         material.aoIntensity = enabled ? 1 : 0;
         material.update();
@@ -312,6 +407,7 @@ export function setBakedAO(enabled) {
     app.renderNextFrame = true;
 }
 export function setSceneryReflections(enabled) {
+    reflectionsEnabled = enabled;
     for (const { material } of meshes.values()) {
         if (material.getParameter('sceneryAtlas')) material.setParameter('sceneryStrength', enabled ? 1 : 0);
     }

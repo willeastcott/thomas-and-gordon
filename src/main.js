@@ -1,7 +1,7 @@
-import { app, canvas, loadModels, range, setBakedAO, setSceneryReflections } from './engine.js';
+import { app, canvas, loadIntro, loadStory, range, setBakedAO, setSceneryReflections } from './engine.js';
 import { buildRailway } from './railway.js';
 import { cast, positions } from './actors.js';
-import { direct } from './direction.js';
+import { direct, opening as intro } from './direction.js';
 import { coachReflections } from './windows.js';
 import { parallax } from './parallax.js';
 import { newBreeze } from './weather.js';
@@ -15,6 +15,7 @@ const audio = $('audio'),
     start = $('#start');
 const view = parallax(canvas, stage);
 const controls = $('#controls');
+const buffer = $('#buffer');
 const cc = $('#cc');
 const track = $('track').track;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -25,6 +26,33 @@ let ready = false,
     noticeTimer,
     ending,
     opening = true;
+let storyReady = false, waiting = false, resume = false, retryStory;
+let loadingMessage = 'Loading the story…';
+
+// Keep the audio clock as the requested position, including on an early
+// seek. Remember play intent separately so a user pause always wins.
+function waitForStory(t) {
+    if (storyReady || t < intro.end) return false;
+    if (!waiting) {
+        waiting = true;
+        resume = !audio.paused && !retryStory;
+        audio.pause();
+        stage.classList.add('waiting');
+        buffer.textContent = loadingMessage;
+        icons();
+    }
+    return true;
+}
+function releaseWait() {
+    if (!waiting) return;
+    waiting = false;
+    stage.classList.remove('waiting');
+    buffer.textContent = '';
+    if (resume) {
+        resume = false;
+        toggle();
+    }
+}
 function notify(message) {
     $('#notice').textContent = message;
     clearTimeout(noticeTimer);
@@ -58,8 +86,9 @@ function reveal() {
     if (!audio.paused) timer = setTimeout(() => stage.classList.add('hide'), 2400);
 }
 function icons() {
-    play.innerHTML = icon(audio.paused ? 'M5 3 21 12 5 21Z' : 'M5 3h5v18H5zm9 0h5v18h-5z');
-    play.ariaLabel = audio.paused ? 'Play' : 'Pause';
+    const paused = audio.paused && !resume;
+    play.innerHTML = icon(paused ? 'M5 3 21 12 5 21Z' : 'M5 3h5v18H5zm9 0h5v18h-5z');
+    play.ariaLabel = paused ? 'Play' : 'Pause';
     mute.innerHTML = icon(
         'M2 9h5l6-5v16l-6-5H2Z ' +
             (audio.muted ? 'M16 8l6 7-1.6 1-6-7zM22 9l-6 7-1.6-1 6-7z' : 'M15 8q5 4 0 8V8m2-4q11 8 0 16l-1-2q8-6 0-12z')
@@ -78,6 +107,12 @@ async function toggle() {
     const fromCover = opening;
     opening = false;
     stage.classList.remove('opening');
+    if (waiting) {
+        resume = !resume;
+        if (resume) retryStory?.();
+        icons();
+        return;
+    }
     if (audio.paused) {
         if (audio.ended) audio.currentTime = 0;
         try {
@@ -108,7 +143,10 @@ const seek = (t) => {
     view.reset();
     opening = false;
     stage.classList.remove('opening');
-    audio.currentTime = Math.max(0, Math.min(audio.duration, t));
+    t = Math.max(0, Math.min(audio.duration, t));
+    const blocked = waitForStory(t);
+    audio.currentTime = t;
+    if (!blocked) releaseWait();
     reveal();
 };
 start.onclick = play.onclick = toggle;
@@ -209,10 +247,10 @@ function credits(t) {
     }
     $('#titles').style.opacity = range(t, endTitle, endTitle + 0.54);
 }
-export async function init(progress) {
+export async function init(progress, failed) {
     progress(8);
     await Promise.all([
-        loadModels((ratio) => progress(8 + ratio * 58, ratio === 1 ? 'Building the railway…' : null)),
+        loadIntro((ratio) => progress(8 + ratio * 58, ratio === 1 ? 'Building the opening…' : null)),
         audio.error
             ? Promise.reject(audio.error)
             : audio.readyState
@@ -222,24 +260,24 @@ export async function init(progress) {
                     audio.onerror = () => fail(audio.error);
                 })
     ]);
-    progress(74, 'Preparing the scenes…');
+    progress(74, 'Preparing the opening…');
     const actors = cast(),
         scenery = buildRailway();
     const reflect = coachReflections();
-    let last = -2;
+    let last = -2, displayed = -1;
     slider.max = audio.duration;
     app.autoRender = false;
     function render(t) {
         const p = positions(t);
         const z = direct(t, p, view);
-        actors(t, p);
-        scenery(t, z);
-        reflect(t, p);
+        actors.animate(t, p);
+        scenery.animate(t, z);
+        reflect.animate(t, p);
         app.renderNextFrame = true;
     }
-    // Warm both mirrors, the title sets, steam and refraction behind the
-    // poster. The separate cover pose at -1 leaves the recording at zero.
-    const samples = [1.3, 16.4, 27.8, 44.8, 55.2, 202, 341.7, -1];
+    // Warm only the three opening shots. Keep the poster on the cover
+    // until the live two-engine composition can replace it.
+    const samples = [1.3, 16.4, 27.8, 0];
     for (const [i, t] of samples.entries()) {
         render(t);
         const drawn = new Promise((resolve) => app.once('postrender', resolve));
@@ -248,13 +286,25 @@ export async function init(progress) {
         progress(75 + ((i + 1) * 25) / samples.length);
     }
     await new Promise(requestAnimationFrame);
+    function checkBoundary() {
+        if (opening || storyReady || waiting || audio.currentTime < intro.end) return;
+        const playing = !audio.paused;
+        waitForStory(audio.currentTime);
+        if (playing) audio.currentTime = intro.end;
+    }
+    audio.ontimeupdate = checkBoundary;
     app.on('update', (dt) => {
+        checkBoundary();
         const t = opening ? 0 : audio.currentTime;
-        const pose = opening ? -1 : t;
-        if (!view.update(dt) && pose === last && !app.renderNextFrame) return;
-        last = pose;
-        render(pose);
-        credits(pose);
+        const pose = opening ? (storyReady ? -1 : 0) : waiting ? intro.end - 0.01 : t;
+        if (view.update(dt) || pose !== last || app.renderNextFrame) {
+            last = pose;
+            render(pose);
+            credits(opening ? -1 : pose);
+        }
+        // The picture can be held while the viewer continues to scrub.
+        if (t === displayed) return;
+        displayed = t;
         if (!slider.matches(':active')) slider.value = t;
         slider.style.setProperty('--p', (100 * t) / audio.duration + '%');
         const label = time(t) + ' / ' + time(audio.duration);
@@ -270,4 +320,57 @@ export async function init(progress) {
     }
     icons();
     ready = true;
+    function startStory() {
+        prepareStory().catch((error) => {
+            console.error(error);
+            failed('The railway could not be prepared. Please reload and try again.');
+        });
+    }
+    async function prepareStory() {
+        stage.dataset.story = 'loading';
+        retryStory = null;
+        function status(message) {
+            loadingMessage = message;
+            if (waiting) buffer.textContent = message;
+        }
+        status('Loading the story…');
+        try {
+            await loadStory((ratio) => {
+                if (!retryStory) status(ratio === 1 ? 'Preparing the railway…' : 'Loading the story… ' + Math.floor(100 * ratio) + '%');
+            });
+        } catch (error) {
+            console.warn('Story download failed', error);
+            stage.dataset.story = 'failed';
+            retryStory = startStory;
+            resume = false;
+            status('The story couldn’t load. Press Play to retry.');
+            icons();
+            return;
+        }
+        await scenery.addStory();
+        actors.addStory();
+        reflect.addStory();
+        // Request the story shaders one shot at a time without presenting
+        // those frames. The ordinary precompile loop would stop the intro
+        // until every shader had finished. Restore the live pose immediately.
+        if (app.precompileScene && app.graphicsDevice.extParallelShaderCompile) {
+            for (const sample of [32, 44.8, 55.2, 202, 341.7]) {
+                await new Promise(requestAnimationFrame);
+                render(sample);
+                try {
+                    app.precompileScene({ frustumCulling: true });
+                } catch (error) {
+                    console.warn('Compiling the remaining shaders on first use', error);
+                    break;
+                } finally {
+                    render(last);
+                }
+            }
+        }
+        storyReady = true;
+        app.renderNextFrame = true;
+        app.once('postrender', () => { stage.dataset.story = 'ready'; });
+        releaseWait();
+    }
+    return startStory;
 }

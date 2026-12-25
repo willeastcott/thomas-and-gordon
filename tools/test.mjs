@@ -1,4 +1,5 @@
 import './test-motion.mjs';
+import './test-compression.mjs';
 import { chromium } from 'playwright-core';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -20,6 +21,7 @@ try {
     await page.goto(story.href);
     const start = page.locator('#start');
     const current = () => page.locator('audio').evaluate((el) => el.currentTime);
+    await page.waitForSelector('#stage[data-story="ready"]');
     await page.waitForSelector('#start:enabled');
     assert.equal(await current(), 0, 'Warming the renderer must leave the narration at the start');
     assert.equal(await page.locator('#progress').evaluate((el) => el.value), 100);

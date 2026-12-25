@@ -6,14 +6,20 @@
   "repository": "github:willeastcott/thomas-and-gordon",
   "scripts": {
     "test": "node tools/test.mjs",
+    "test:streaming": "node tools/test-streaming.mjs",
+    "audit:shaders": "node tools/audit-shaders.mjs",
     "test:station": "node tools/test-station.mjs",
     "test:life": "node tools/test-life.mjs",
     "test:instancing": "node tools/test-instancing.mjs",
     "test:wheel-shade": "node tools/test-wheel-shade.mjs",
     "test:depth": "node tools/test-depth.mjs",
     "test:dof": "node tools/test-dof.mjs",
+    "optimize": "node tools/optimize.mjs",
+    "prebake:probes": "npm run optimize",
     "bake:probes": "node tools/bake-probes.mjs",
+    "predev": "npm run optimize",
     "dev": "vite",
+    "prebuild": "npm run optimize",
     "build": "node tools/package.mjs",
     "preview": "vite preview",
     "storyboard": "node tools/storyboard.mjs"
@@ -21,9 +27,13 @@
   "type": "module",
   "private": true,
   "dependencies": {
+    "meshoptimizer": "1.3.0",
     "playcanvas": "^2.25.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
     "playwright-core": "^1.66.1",
     "vite": "^8.4.6"
   }

@@ -7,11 +7,16 @@ await build({
     build: { chunkSizeWarningLimit: 2600, modulePreload: false, rolldownOptions: { output: { codeSplitting: false } } }
 });
 let html = readFileSync('dist/index.html', 'utf8');
+html = html.replace(/<link id="intro-model"[^>]+>/, '');
 const readAsset = (url) => readFileSync('dist/' + url, 'utf8');
+const intro = readFileSync('dist/media/intro.glb.gz').toString('base64');
 const model = readFileSync('dist/media/railway.glb.gz').toString('base64');
 const scenery = readFileSync('dist/media/scenery-probes.webp').toString('base64');
-const license = readFileSync('node_modules/playcanvas/LICENSE', 'utf8');
-writeFileSync('dist/PLAYCANVAS-LICENSE.txt', license);
+const playcanvas = readFileSync('node_modules/playcanvas/LICENSE', 'utf8');
+const meshopt = readFileSync('node_modules/meshoptimizer/LICENSE.md', 'utf8');
+writeFileSync('dist/PLAYCANVAS-LICENSE.txt', playcanvas);
+writeFileSync('dist/MESHOPTIMIZER-LICENSE.txt', meshopt);
+const license = playcanvas + '\n' + meshopt;
 html = html.replace(/<link rel="stylesheet"[^>]+href="([^"]+)">/, (_, css) => '<style>' + readAsset(css) + '</style>');
 html = html.replace(
     /<script type="module"[^>]+src="([^"]+)"><\/script>/,
@@ -37,6 +42,7 @@ html = html.replace(
     () =>
         '<script>\n' +
         'window.sceneryURL="data:image/webp;base64,' + scenery + '";\n' +
+        'window.introURL="data:application/gzip;base64,' + intro + '";\n' +
         'window.railwayURL="data:application/gzip;base64,' + model + '";\n</script></body>'
 );
 if (/(?:src|href)="(?:\.\/|\/)assets\//.test(html)) throw new Error('Unexpected external assets');

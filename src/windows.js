@@ -53,9 +53,6 @@ export function coachReflections() {
         'Mineral',
         'MineralLoad'
     ]);
-    for (const component of app.root.findComponents('render')) {
-        if (scenery.has(component.entity.name)) component.layers = [...component.layers, layer.id];
-    }
     const fill = node('Window light');
     fill.addComponent('light', {
         type: 'directional',
@@ -84,10 +81,20 @@ export function coachReflections() {
         clearColor: col('a9d8fa'),
         aspectRatioMode: pc.ASPECT_MANUAL
     });
-    const panes = ['CoachGlass', 'CoachDoorGlass', 'TeakCoachGlass'].map(
-        (name) => app.root.findByName(name).render.meshInstances[0].material
-    );
-    for (const glass of panes) {
+    const panes = [];
+    function register(names) {
+        for (const component of app.root.findComponents('render')) {
+            if (scenery.has(component.entity.name) && !component.layers.includes(layer.id)) {
+                component.layers = [...component.layers, layer.id];
+            }
+        }
+        for (const name of names) {
+            const glass = app.root.findByName(name).render.meshInstances[0].material;
+            prepareGlass(glass);
+            if (name !== 'GordonGlass') panes.push(glass);
+        }
+    }
+    function prepareGlass(glass) {
         glass.shaderChunksVersion = '2.25';
         glass.getShaderChunks().set(
             'emissivePS',
@@ -95,6 +102,11 @@ export function coachReflections() {
         uniform sampler2D windowReflection;
         uniform float paneX;
         void getEmission() {
+            // Cab glazing and shots with the mirror off use just the sky.
+            if (paneX == -100.0) {
+                dEmission = vec3(0.0);
+                return;
+            }
             vec4 clip = matrix_viewProjection * vec4(vPositionW,1.0);
             vec2 uv = 0.5 + vec2(-0.5,0.5) * clip.xy / clip.w;
             vec3 reflected = texture2D(windowReflection,uv).rgb;
@@ -107,6 +119,7 @@ export function coachReflections() {
     `
         );
         glass.setParameter('windowReflection', reflection);
+        glass.setParameter('paneX', -100);
         glass.update();
     }
 
@@ -128,7 +141,7 @@ export function coachReflections() {
         m[10] = z * k + 1;
         m[14] = -distance * k;
     };
-    return (t, p) => {
+    function animate(t, p) {
         const eye = camera.getPosition();
         const forward = camera.forward;
         normalSign = Math.sign(eye.x - p.cx);
@@ -146,5 +159,7 @@ export function coachReflections() {
         mirror.lookAt(eyeX - forward.x, eye.y + forward.y, eye.z + forward.z);
         lens.fov = camera.camera.fov;
         lens.aspectRatio = app.graphicsDevice.width / app.graphicsDevice.height;
-    };
+    }
+    register(['TeakCoachGlass']);
+    return { animate, addStory: () => register(['CoachGlass', 'CoachDoorGlass', 'GordonGlass']) };
 }

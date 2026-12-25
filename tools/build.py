@@ -266,7 +266,7 @@ def pack():
         out_file.write(struct.pack('<II',len(buf),0x004E4942))
         out_file.write(buf)
     packed=gzip.compress((project/'.work/railway.glb').read_bytes(),compresslevel=9,mtime=0)
-    (project/'public/media/railway.glb.gz').write_bytes(packed)
+    (project/'models/railway.glb.gz').write_bytes(packed)
 pack()
 if '--surfaces' in sys.argv: sys.exit(0)
 for coll in bpy.data.collections:

@@ -7,6 +7,7 @@ const rigged = new Set();
 function turnHead(material) {
     if (rigged.has(material)) return;
     rigged.add(material);
+    material.movesVertices = true;
     material.shaderChunksVersion = '2.25';
     material.getShaderChunks().set('litUserDeclarationVS', 'uniform float headTurn;');
     material.getShaderChunks().set(
@@ -66,6 +67,9 @@ export function waitingPose({ body, limbs }, index) {
 // pivots authored in Blender so a stride also works when playback is scrubbed.
 export function figure(name, parent, x, y, z, yaw) {
     const body = part(name, parent, x, y, z, yaw);
+    // The opening passenger shares her material with the boarding party.
+    // Prepare the same shader before either scene is shown.
+    if (name === 'Lady') turnHead(body.render.meshInstances[0].material);
     const limbs = [];
     if (['Lady', 'Man', 'Visitor', 'Clerk', 'Porter'].includes(name)) {
         for (const sign of [-1, 1]) {

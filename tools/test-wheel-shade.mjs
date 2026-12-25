@@ -12,6 +12,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 1056, height: 594 } });
     page.on('pageerror', console.error);
     await page.goto(server.resolvedUrls.local[0]);
+    await page.waitForSelector('#stage[data-story="ready"]');
     await page.locator('#start').click();
     const rows = await page.evaluate(async () => {
         const { app, canvas, texture } = await import('/src/engine.js');

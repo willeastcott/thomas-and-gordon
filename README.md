@@ -4,13 +4,13 @@
 
 Thomas is supposed to go back to the yard after helping the express out of Knapford. Gordon has other ideas.
 
-A five-minute, 57-second miniature railway story in 83 shots. The opening follows Thomas past the windmill, under the bridge and into Ffarquhar. PlayCanvas renders the trains, stations and countryside in real time. Move your pointer across the picture to look around a shot, even while the story is paused.
+A five-minute, 57-second miniature railway story in 82 shots. The opening follows Thomas past the windmill, under the bridge and into Ffarquhar. PlayCanvas renders the trains, stations and countryside in real time. Move your pointer across the picture to look around a shot, even while the story is paused.
 
 [![Thomas and Gordon in fifteen frames from the live player](docs/storyboard.jpg)](https://willeastcott.github.io/thomas-and-gordon/)
 
 ## Watch and explore
 
-Use a WebGL 2 browser with AAC playback support. The gold bar tracks loading and scene preparation. Select **Play story** to start the narration. Move the pointer near the lower edge or press Tab to reveal the controls. On a touchscreen, tap to pause and show the controls.
+Use a WebGL 2 browser with AAC playback support. The gold bar tracks preparation of the opening. Select **Play story** to begin while the rest of the railway loads in the background. If you skip ahead before it’s ready, the player holds your place. Move the pointer near the lower edge or press Tab to reveal the controls. On a touchscreen, tap to pause and show the controls.
 
 | Control | Action |
 | --- | --- |
@@ -43,8 +43,8 @@ npm run dev
 | Location | Contents |
 | --- | --- |
 | [src](src/) | PlayCanvas scene, camera, animation, lighting and controls |
-| [public/media](public/media/) | Cover, compressed glTF model, reflection atlas, narration and WebVTT captions |
-| [models](models/) | Editable Blender scene and checksums for the 135 packed ambient occlusion maps |
+| [public/media](public/media/) | Cover, reflection atlas, narration and WebVTT captions, plus generated opening and story models |
+| [models](models/) | Editable Blender scene, full-precision glTF export and checksums for the 135 packed ambient occlusion maps |
 | [tools](tools/) | Blender model generation, lighting bakes, packaging, captures and tests |
 | [docs](docs/) | Storyboard and production notes |
 

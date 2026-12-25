@@ -7,9 +7,9 @@ const tileWidth = width + 2 * border;
 const tileHeight = height + 2 * border;
 
 export async function loadProbes(device) {
-    const image = new Image();
-    image.src = window.sceneryURL || './media/scenery-probes.webp?v=canopy';
-    await image.decode();
+    const response = await fetch(window.sceneryURL || './media/scenery-probes.webp?v=canopy');
+    if (!response.ok) throw Error('Reflection atlas download failed (' + response.status + ')');
+    const image = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'none' });
     if (image.width !== tileWidth * columns || image.height !== tileHeight * rows) {
         throw Error('Rebake the scenery probes for the current layout');
     }
@@ -116,7 +116,10 @@ export function enamelReflections(device, chunks) {
         void addReflectionCC(vec3 ray, float gloss) {
             // The rough black smokebox picks up much less detail than the enamel.
             float paint = (1.0 - step(0.01, vFinish.y)) * smoothstep(0.59, 0.755, 1.0 - vFinish.x);
-            lineside = reflectScenery(ray) * (sceneryStrength * paint);
+            lineside = vec4(0.0);
+            if (vPositionW.z >= ${runs[0].start.toFixed(1)}) {
+                lineside = reflectScenery(ray) * (sceneryStrength * paint);
+            }
             ccReflection += railwayLight(ray, gloss);
         }
     `

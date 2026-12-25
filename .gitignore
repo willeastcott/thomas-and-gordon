@@ -1,5 +1,7 @@
 /node_modules/
 /dist/
+/public/media/railway.glb.gz
+/public/media/intro.glb.gz
 /.work/
 /previews/
 /Thomas and Gordon.html

@@ -23,6 +23,7 @@ try {
         window.sceneryURL = blank.toDataURL();
     }, layout);
     await page.goto(server.resolvedUrls.local[0]);
+    await page.waitForSelector('#stage[data-story="ready"]');
     await page.waitForSelector('#start:enabled');
     const url = await page.evaluate(async () => (await import('/tools/probe-camera.js')).bake());
     if (!url.startsWith('data:image/webp;base64,')) throw Error('Could not encode the scenery atlas');

@@ -97,14 +97,18 @@ export function instanceScenery() {
     // PlayCanvas culls all views before drawing. The main and coach cameras
     // and each sun cascade need independent instance lists until frame end.
     const views = [];
-    app.on('prerender', () => {
-        views.length = 0;
-    });
+    // Shader preparation can cull a different mirror between real frames.
+    // Each cull needs both non-shadow slots available.
+    const resetViews = () => { views.length = 0; };
+    app.on('prerender', resetViews);
+    app.on('postrender', resetViews);
     for (const sources of groups.values()) {
         if (sources.length < 2) continue;
         const { meshInstances, castShadows } = sources[0].render;
         const { mesh, material } = meshInstances[0];
-        if (sources.some(stretched)) scaledNormals(material);
+        // All baked buildings and furniture can share the same two lit
+        // programs (main camera and windows), including stretched sheds.
+        if (material.aoMap || sources.some(stretched)) scaledNormals(material);
         // Keep the original name so coachReflections picks up the batch.
         const entity = node(sources[0].name);
         const items = sources.map((source) => ({

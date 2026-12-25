@@ -67,7 +67,7 @@ for (const [side, initial] of rest.entries()) {
 console.log('Both sides of the motion passed across four turns and four reverser settings.');
 
 // The exporter writes one indexed primitive with packed RGBA8 per animated group.
-const glb = gunzipSync(readFileSync(new URL('../public/media/railway.glb.gz', import.meta.url)));
+const glb = gunzipSync(readFileSync(new URL('../models/railway.glb.gz', import.meta.url)));
 const hashes = JSON.parse(readFileSync(new URL('../models/ao-hashes.json', import.meta.url), 'utf8'));
 const end = 20 + glb.readUInt32LE(12);
 const doc = JSON.parse(glb.toString('utf8', 20, end));

@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <link id="intro-model" rel="preload" href="./media/intro.glb.gz?v=stream" as="fetch" crossorigin>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Thomas &amp; Gordon • The Railway Series</title>
@@ -53,6 +54,7 @@
     </section>
     <div id="caption"><span></span></div>
     <div id="notice" role="status"></div>
+    <div id="buffer" role="status"></div>
     <section id="controls" aria-label="Playback controls">
       <input id="seek" aria-label="Story position" type="range" min="0" max="357.29" value="0" step=".01">
       <div>
@@ -66,7 +68,7 @@
         <button id="full" aria-label="Fullscreen" title="Fullscreen (F)"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button>
       </div>
     </section>
-    <audio preload="auto" src="./media/story.m4a">
+    <audio preload="metadata" src="./media/story.m4a">
       <track kind="captions" label="English" srclang="en" src="./media/story.vtt">
     </audio>
   </main>

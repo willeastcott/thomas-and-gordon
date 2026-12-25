@@ -104,9 +104,14 @@ function flower(batch, rnd, x, z, h, colour) {
     }
 }
 
-function strip(rnd, width, count, centre = false) {
+async function strip(rnd, width, count, centre = false) {
     const batch = new Batch();
+    let started = performance.now();
     for (let i = 0; i < count; i++) {
+        if (i % 128 === 0 && performance.now() - started > 4) {
+            await new Promise(requestAnimationFrame);
+            started = performance.now();
+        }
         const x = rnd() * width,
             z = (rnd() - 0.5) * 32;
         const edge = centre ? Math.min(x, width - x) : x;
@@ -123,12 +128,12 @@ function strip(rnd, width, count, centre = false) {
     return batch.mesh();
 }
 
-export function verges() {
+export async function verges() {
     let seed = 35312;
     const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-    const middle = [strip(rnd, 1.18, 2620, true), strip(rnd, 1.18, 2620, true)];
-    const verge = strip(rnd, 1.55, 2560);
-    const field = strip(rnd, 6.8, 2630);
+    const middle = [await strip(rnd, 1.18, 2620, true), await strip(rnd, 1.18, 2620, true)];
+    const verge = await strip(rnd, 1.55, 2560);
+    const field = await strip(rnd, 6.8, 2630);
     const grass = sway(paint({ gloss: 0.035, cull: pc.CULLFACE_NONE }), true);
     return (detail, town, yard) => {
         const direction = rnd() < 0.5 ? -1 : 1;

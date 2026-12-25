@@ -10,6 +10,9 @@ function progress(value, message) {
 }
 
 function failed(message) {
+    audio.pause();
+    stage.classList.remove('waiting');
+    document.querySelector('#buffer').textContent = '';
     stage.classList.add('opening', 'failed');
     stage.classList.remove('loading', 'ending');
     document.querySelector('#problem').textContent = message;
@@ -22,11 +25,12 @@ async function start() {
     try {
         progress(4);
         const { init } = await import('./main.js');
-        await init(progress);
+        const loadStory = await init(progress, failed);
         if (audio.error) throw audio.error;
         stage.classList.remove('loading');
         document.querySelector('#start').disabled = false;
         audio.onerror = () => failed('The recording stopped loading. Check your connection and try again.');
+        loadStory();
     } catch (error) {
         console.error(error);
         if (/WebGL|graphics device/i.test(error?.message)) {

@@ -19,6 +19,7 @@ import {
     paint,
     texture,
     random,
+    withSeed,
     PI,
     cos,
     sin,
@@ -142,20 +143,45 @@ function telegraph() {
     }
     return b.mesh();
 }
-function countryside() {
+export function buildRailway() {
+    const breeze = weather();
     const [ties, steel] = tracks(),
-        hedge = bank(),
-        pole = telegraph(),
-        railing = fence(0),
-        white = fence(1);
+        hedge = bank();
     for (let i = 0; i < 6; i++) treeTypes.push(makeTree(i));
-    const field = new Batch();
     const ballast = permanentWay();
-    const plantGrass = verges();
+    // Keep the original trees and reeds when the title sets are built
+    // before the route. Neither layout depends on download timing.
+    const titles = withSeed(3099733278, () => titleSets({ ties, steel, polished, timber, grass, leaf, treeTypes, ballast }));
+    instanceScenery();
+    let visible, stations;
+    async function addStory() {
+        visible = await countryside(ties, steel, hedge, ballast);
+        stations = buildStations();
+        instanceScenery();
+    }
+    function animate(t, z) {
+        titles(t);
+        const time = breeze(t);
+        visible?.(z);
+        stations?.(t, z, time);
+    }
+    return { animate, addStory };
+}
+
+async function countryside(ties, steel, hedge, ballast) {
+    const pole = telegraph(), railing = fence(0), white = fence(1);
+    const field = new Batch();
+    const plantGrass = await verges();
     field.box(0, -0.599, 0, 350, 0.466, 32, 0xffffff);
     const land = field.mesh();
     const tiles = [];
+    let started = performance.now();
     for (let z = -144; z < 1500; z += 32) {
+        // Share the main thread with the opening animation on slower devices.
+        if (performance.now() - started > 5) {
+            await new Promise(requestAnimationFrame);
+            started = performance.now();
+        }
         const tile = node('Lineside ' + z, app.root, 0, 0, z);
         const town = z < 144 || z > 1190;
         const yard = z <= -80 || (z >= 80 && z <= 112);
@@ -241,14 +267,12 @@ function countryside() {
         hills.add(tile, grass, false);
         bushes.add(tile, leaf, false);
     }
-    const visible = (depth) => {
+    return (depth) => {
         for (const { tile, detail, z } of tiles) {
             tile.enabled = abs(z - depth) < 203;
             detail.enabled = abs(z - depth) < 52;
         }
     };
-    const opening = () => titleSets({ ties, steel, polished, timber, grass, leaf, treeTypes, ballast });
-    return { visible, opening };
 }
 
 // The three onlookers stay in place before and after the reaction shot.
@@ -295,9 +319,7 @@ function platformReaction(country) {
     };
 }
 
-export function buildRailway() {
-    const breeze = weather();
-    const { visible, opening } = countryside();
+function buildStations() {
     for (const z of [661, 1033]) part('Bridge', app.root, 2.8, -0.25, z);
     const sails = [186, 725].map((z) => {
         const mill = node('Mill', app.root, -20, 0, z);
@@ -413,15 +435,10 @@ export function buildRailway() {
     contact(driver, 0, 0.8, 0.55, 0.005);
     const fly = gulls();
     const barrow = luggageBarrow(town, contact);
-    const titles = opening();
-    instanceScenery();
-    return (t, z) => {
-        titles(t);
-        const time = breeze(t);
+    return (t, z, time) => {
         fly(t);
-        visible(z);
         for (const rotor of sails) rotor.setLocalEulerAngles(0, 0, time * 19 + 6 * sin(time * 0.82));
-        town.enabled = z < 298;
+        town.enabled = z > -350 && z < 298;
         if (town.enabled) barrow(t);
         country.enabled = z > 1055;
         if (country.enabled) {

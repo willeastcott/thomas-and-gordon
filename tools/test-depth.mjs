@@ -49,6 +49,7 @@ try {
         window.comparisons = 0;
     });
     await page.goto(new URL('../Thomas and Gordon.html', import.meta.url).href);
+    await page.waitForSelector('#stage[data-story="ready"]');
     await page.locator('#start').click();
     const results = await page.evaluate(async (times) => {
         const audio = document.querySelector('audio');

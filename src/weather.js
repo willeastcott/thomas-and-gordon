@@ -84,6 +84,7 @@ export function gust(t, z) {
 // Both the colour and shadow passes bend the existing batches. No per-blade
 // entities or updates to the scenery's vertex buffers are needed.
 export function sway(material, blades = false) {
+    material.movesVertices = true;
     material.shaderChunksVersion = '2.25';
     const chunks = material.getShaderChunks();
     chunks.set('litUserDeclarationVS', 'uniform vec4 railBreeze;');
