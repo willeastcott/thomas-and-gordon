@@ -17,7 +17,7 @@ try {
     await page.locator('#start').click();
     const result = await page.evaluate(async () => {
         const { app, camera, sky, sun } = await import('/src/engine.js');
-        const { opening } = await import('/src/direction.js');
+        const { opening, alongside } = await import('/src/direction.js');
         const { positions, OFFSET } = await import('/src/actors.js');
         const { pointsZ, sidingX, railX, clearTime, forwardTime } = await import('/src/siding.js');
         const audio = document.querySelector('audio');
@@ -128,7 +128,8 @@ try {
             const t = 314.5 + i / 60;
             pose(t);
             const p = positions(t);
-            if (Math.hypot(p.x - lastPose.x, p.z - lastPose.z) > 0.42 ||
+            const cut = t >= alongside && t - 1 / 60 < alongside;
+            if ((!cut && Math.hypot(p.x - lastPose.x, p.z - lastPose.z) > 0.42) ||
                 (t <= clearTime && (p.x !== 0 || p.z > lastPose.z)) ||
                 (t > forwardTime && p.z < lastPose.z - 1e-6))
                 throw Error('Discontinuous movement through the reversal at ' + t);
@@ -149,19 +150,27 @@ try {
                 wheelError = Math.max(wheelError, Math.abs(x - (t >= forwardTime ? railX(rail, z) : rail)));
             }
         }
-        for (const t of [316.5, 318.56, 321.87, 332.25, 341, 357, 317]) {
+        for (const t of [316.5, alongside, 321.87, 332.25, 341, 357, 317]) {
             pose(t);
             const p = positions(t);
             if (p.gx !== 0 || coaches.some((coach) => coach.getPosition().x !== 0) ||
                 Math.abs(p.gz - p.cz - OFFSET + 10.555) > 0.001)
                 throw Error('The complete express must stay on the main line at ' + t);
-            if (t >= 319 && Math.abs(tank.getPosition().x - sidingX) > 0.001)
+            if (t >= alongside && Math.abs(tank.getPosition().x - sidingX) > 0.001)
                 throw Error('Thomas must stay on the water siding at ' + t);
         }
-        if (positions(319).gz <= positions(319).z || positions(321.25).gz + 3 >= positions(321.25).z ||
-            positions(322.62).gz + 3 <= positions(322.62).z ||
+        pose(alongside);
+        const faceGap = parts('Ggrin')[0].aabb.center.z - parts('Texhausted')[0].aabb.center.z;
+        const pair = positions(alongside);
+        if (Math.abs(faceGap) > 0.3 || positions(alongside - 0.01).z >= pair.cz ||
+            positions(332).z !== pair.z || positions(318.74).gz !== pair.gz)
+            throw Error('Cut from the rear coach to both engines at rest with their faces level');
+        const initialTravel = positions(320).gz - pair.gz;
+        const nextSecond = positions(321).gz - positions(320).gz;
+        if (initialTravel <= 0 || initialTravel > 0.4 || nextSecond < initialTravel || nextSecond > 1 ||
+            positions(322.62).gz - pair.gz < 2 || positions(322.62).gz - pair.gz > 5 ||
             positions(336).cz < positions(341).z + 30)
-            throw Error('Gordon must pass Thomas and clear the water stop');
+            throw Error('Gordon must ease past Thomas and clear the water stop');
         pose(343);
         if (parts('TLid')[0].aabb.center.distance(app.root.findByName('Water crane flow').getPosition()) > 0.6)
             throw Error('The water crane must be above the open filler');
@@ -252,6 +261,32 @@ try {
         });
         const forward = outlet.z > 5 && outlet.y < 0.48 && jet.aabb.getMin().z >= drains.getPosition().z - 0.001;
         const chimney = parts('Billow').filter((p) => p.material.getParameter('chimneyMouth')?.data[3] > 0);
+        const plume = chimney.filter((p) => p.material.getParameter('chimneyMouth').data[3] < 0.22);
+        const exhaustAt = (t) => {
+            pose(t);
+            return plume.map((p) => p.node.getPosition().clone());
+        };
+        // Follow mature puffs in world space while the engine brakes,
+        // changes direction and accelerates onto the diverging road.
+        for (const t of [314.88, 315.82, 316.32, 317.04, 317.95]) {
+            const before = exhaustAt(t);
+            const after = exhaustAt(t + 0.2);
+            let tracked = 0;
+            before.forEach((p, i) => {
+                const q = after[i];
+                if (p.y < 7.6 || q.y < p.y) return; // still near the lip or recycled
+                tracked++;
+                if (Math.hypot(q.x - p.x, q.z - p.z) > 0.55)
+                    throw Error('A released puff followed the engine at ' + t);
+            });
+            if (tracked < 5) throw Error('Missing steam during the reversal');
+        }
+        const turning = exhaustAt(318.17);
+        const beside = exhaustAt(alongside);
+        if (beside.some((p) => Math.abs(p.z - pair.z - 2.125) > 4))
+            throw Error('Steam from the approach carried across the cut');
+        if (exhaustAt(318.17).some((p, i) => p.distance(turning[i]) > 0.001))
+            throw Error('Steam changed after a backward seek');
         const trail = [10, 16.4, 26, 16.4].map((t) => {
             pose(t);
             return chimney.reduce((sum, p) => sum + (p.node.enabled ? p.material.opacity : 0), 0);

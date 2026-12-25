@@ -37,13 +37,14 @@ The [English captions](../public/media/story.vtt) follow the recording through a
 | 4:31 | Four gulls leave the fence by the bridge. |
 | 4:37 | The tracking shot keeps the distant trees and the next bridge in view throughout the chase. |
 | 5:06 | Three onlookers laugh as Thomas arrives out of breath. |
-| 5:14 | Thomas uncouples and backs clear of the points at the approach ramp. The points change. He runs forward on the water siding past the coaches, then Gordon passes on the main line. |
+| 5:14 | Thomas uncouples, backs clear of the points at the approach ramp and takes the siding. |
+| 5:18 | Cut to the engines standing side by side. Gordon eases away on the main line. |
 | 5:27 | A close-up shows Thomas panting, with drooping eyelids and a small open mouth. |
 | 5:40 | The tank lid opens under the crane. The stream narrows as it falls, refracts the scene and breaks into droplets. |
 
 ## Building the illusion of a miniature railway
 
-The chimney puffs and low steam use camera-facing planes. Gordon’s starting jets use slices through a turbulent volume. Both fade at opaque surfaces by comparing the fragment depth with the linear scene depth already used for depth of field. The fade distance scales with the size of each puff or jet so the steam can emerge from a narrow opening.
+The chimney puffs and low steam use camera-facing planes. Each puff starts at the engine’s position and orientation at its release time. It briefly carries the engine’s velocity before drifting with the breeze. Seeking reconstructs the same trail from the audio clock. Gordon’s starting jets use slices through a turbulent volume. Both fade at opaque surfaces by comparing the fragment depth with the linear scene depth already used for depth of field. The fade distance scales with the size of each puff or jet so the steam can emerge from a narrow opening.
 
 Thomas has eight interchangeable faceplates and Gordon has six. Each engine has two independently moving eyes. Thomas’s raised lower lids give him a sleepy look as he yawns. His upper lids droop when he runs out of breath. The sleeping faces cover the eyes completely. For close-ups the camera uses full-resolution depth of field with five blur rings. The focus distance and range follow the subject.
 

@@ -8,6 +8,7 @@ export const nextMorning = 113.6;
 export const onSiding = (t) => t >= reveal && t < nextMorning;
 export const chase = 277;
 export const chaseEnd = 282.24;
+export const alongside = 318.4;
 
 // Audio seconds, dolly anchor, then camera x,y,z and point of interest x,y,z,
 // vertical field of view. Shot endpoints share the anchor of the first frame.
@@ -103,10 +104,10 @@ export const shots = [
     ],
     [307.48, 'T', [3.98, 2.74, 4.41, 0, 2.93, 2.28, 34], [3.51, 3.07, 4.08, 0, 2.97, 2.39, 31]],
     [314.16, 'world', [6.53, 2.24, 1234.3, 0, 1.81, 1232.83, 37], [7.6, 3, 1233.8, 0, 2, 1230.7, 39]],
-    // Hold on the points through the reversal, then look back along
-    // both roads to see Thomas draw ahead and Gordon pass him in turn.
-    [315.22, 'world', [15, 14, 1223, 0, 1.3, 1218, 46], [16, 13, 1250, 5.8, 1.3, 1243, 46]],
-    [318.56, 'world', [7.6, 7.7, 1311, 2.45, 1.36, 1281, 30], [3.6, 3, 1314, 3.2, 2.4, 1299, 30]],
+    // See Thomas take the diverging road. Cut on the pause after
+    // “out of the way” and hold both faces as Gordon eases forward.
+    [315.22, 'world', [15, 14, 1223, 0, 1.3, 1218, 46], [16, 13, 1239, 3.6, 1.3, 1232, 46]],
+    [alongside, 'world', [3.35, 3.15, 1306.6, 3.2, 2.52, 1292.7, 29], [3.35, 3.15, 1308.5, 2.86, 2.52, 1294.6, 29]],
     [322.64, 'G', [1.73, 2.48, 11.44, 0, 3.09, 5.02, 32], [1.09, 3.16, 10.62, 0, 3.25, 5.63, 31]],
     [327.14, 'T', [-1.84, 3.45, 7.57, 0, 2.94, 2.62, 27], [-0.18, 2.93, 7.41, 0, 2.92, 2.66, 29]],
     [332.24, 'T', [3.15, 2.12, 11.64, 0, 2.43, 0.47, 31], [3.57, 3.25, 10.97, -0.45, 2.47, 0.65, 32]],
@@ -182,8 +183,7 @@ export function direct(t, p, view) {
     // The boarding camera looks just past the nearest canopy column.
     camera.camera.nearClip = start === 190.22 ? 1.64 : max(0.85, min(2.4, distance * 0.14));
     frame.dof.focusDistance = distance * 0.94;
-    const focusSpan = start === 318.56 ? 1.2 : 0.48;
-    frame.dof.focusRange = anchor === 'intro' ? (start === 0 ? 205 : 68) : max(2.5, distance * focusSpan);
+    frame.dof.focusRange = anchor === 'intro' ? (start === 0 ? 205 : 68) : max(2.5, distance * 0.48);
     // Set the key light before CameraFrame updates the sky and shadow map.
     sky.azimuth = t >= opening.bridge && t < opening.end ? 53 : morning;
     sky.seconds = Math.max(0, t);
