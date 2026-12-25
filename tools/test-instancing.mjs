@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
+
+const server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
+let browser;
+
+async function capture(instanced) {
+    const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    if (!instanced) {
+        // Keep the original render components without shipping a second code path.
+        await page.route('**/src/instancing.js*', (route) =>
+            route.fulfill({ contentType: 'text/javascript', body: 'export function instanceScenery() {}' })
+        );
+    }
+    await page.goto(server.resolvedUrls.local[0]);
+    await page.locator('#start').click();
+    const frames = await page.evaluate(async () => {
+        const { app } = await import('/src/engine.js');
+        const { shots } = await import('/src/direction.js');
+        const { newBreeze } = await import('/src/weather.js');
+        const audio = document.querySelector('audio');
+        audio.pause();
+        const random = Math.random;
+        Math.random = () => 0.29;
+        newBreeze();
+        Math.random = random;
+        let time;
+        Object.defineProperty(audio, 'currentTime', { get: () => time });
+
+        const device = app.graphicsDevice;
+        const gl = device.gl;
+        let frame;
+        for (const name of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
+            const draw = gl[name].bind(gl);
+            gl[name] = (...args) => {
+                const copies = name.endsWith('Instanced') ? args.at(-1) : 1;
+                const count = name.startsWith('drawElements') ? args[1] : args[2];
+                frame.calls++;
+                if (copies > 1) frame.batches++;
+                if (args[0] === gl.TRIANGLES) {
+                    const target = device.renderTarget;
+                    const pass = target?.colorBuffer?.name || target?.name || 'Canvas';
+                    frame.triangles[pass] = (frame.triangles[pass] || 0) + (copies * count) / 3;
+                }
+                draw(...args);
+            };
+        }
+
+        const frames = [];
+        for (const [i, [start]] of shots.entries()) {
+            time = (start + (shots[i + 1]?.[0] ?? audio.duration)) / 2;
+            frame = { time, calls: 0, batches: 0, triangles: {} };
+            app.renderNextFrame = true;
+            await new Promise((resolve) => app.once('postrender', resolve));
+            frames.push(frame);
+        }
+        return frames;
+    });
+    await page.close();
+    assert.deepEqual(errors, []);
+    return frames;
+}
+
+try {
+    await server.listen();
+    browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] });
+    const before = await capture(false);
+    const after = await capture(true);
+    assert.equal(after.length, before.length);
+    assert(after.some((frame) => frame.triangles['Coach reflection']));
+    assert(after.some((frame) => frame.triangles.ShadowMap2D_DEPTH));
+    for (const [i, frame] of after.entries()) {
+        assert.deepEqual(frame.triangles, before[i].triangles, 'Geometry changed at ' + frame.time);
+        assert(frame.calls <= before[i].calls, 'More draw calls at ' + frame.time);
+    }
+    const total = (frames, key) => frames.reduce((sum, frame) => sum + frame[key], 0);
+    const original = total(before, 'calls');
+    const optimized = total(after, 'calls');
+    const batches = total(after, 'batches');
+    assert(batches > 0 && optimized < original);
+    console.log(`${after.length} shots, ${original} → ${optimized} draws, ${batches} multi-instance draws`);
+} finally {
+    await browser?.close();
+    await server.close();
+}

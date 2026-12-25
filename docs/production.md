@@ -36,6 +36,8 @@ Gordon has two leading axles, three coupled driving axles and one trailing axle.
 
 The [DynamicSkyEffect](https://api.playcanvas.com/engine/classes/DynamicSkyEffect.html) provides volumetric clouds and outdoor lighting. The enamel samples neighbouring panoramas from 476 positions along the tracks. Open areas in the atlas reveal the sky. A shared mirror camera renders the scenery for the side windows of all three coaches, clipped at the glass plane.
 
+[Hardware instancing](../src/instancing.js) groups repeated track sections, fences, trees and station buildings by mesh and material. Each camera and sun cascade has its own list of visible copies. The renderer tests each copy against the original tile limits and the view frustum, then uploads matrices only when the selection changes. Only add fixed, opaque objects to the list because their transforms are captured once when the railway is built.
+
 Blender evaluates the moving parts individually. The exporter trims overlaps between coplanar faces, xatlas unwraps the surfaces and Warp traces 128 rays per covered texel. The same 127 grayscale maps are packed into the Blender file and glTF. The paint uses vertex RGB and the ambient occlusion uses the first UV set. Each engine has a 2048 × 2048 body map.
 
 The wheel maps rotate with their own hubs and spokes. A separate 128 × 24 texture stores visibility beneath the fixed frames and near the rails. Each tyre samples a row by angle around its axle. Red, green and blue represent the outer face, tread and inner flange. The lookup approximates sleepers as a continuous surface and excludes the moving rods.
@@ -71,6 +73,7 @@ Run `npm ci` and `npm run build` first. The browser tests use the locally instal
 | `npm test` | Model and linkage checks, embedded audio, playback, seeking and replay |
 | `npm run test:life` | Framing across all shots, pointer, touch, simulated tilt, reduced motion and reverse seeks |
 | `npm run test:station` | Doors, passengers, clock, guard, coupling, buffer springs, sleeping faces, steam and water |
+| `npm run test:instancing` | WebGL draw counts and per-pass triangle totals with and without instancing across all shots |
 | `npm run test:depth` | Equal-depth comparisons at the beginning, middle and end of each shot |
 | `npm run test:dof` | Blur stability under a one-pixel camera shift |
 | `npm run test:wheel-shade` | Wheel visibility over a full revolution |

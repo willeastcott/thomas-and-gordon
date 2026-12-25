@@ -8,6 +8,7 @@
     "test": "node tools/test.mjs",
     "test:station": "node tools/test-station.mjs",
     "test:life": "node tools/test-life.mjs",
+    "test:instancing": "node tools/test-instancing.mjs",
     "test:wheel-shade": "node tools/test-wheel-shade.mjs",
     "test:depth": "node tools/test-depth.mjs",
     "test:dof": "node tools/test-dof.mjs",

@@ -1,4 +1,5 @@
 import { permanentWay } from './ballast.js';
+import { instanceScenery } from './instancing.js';
 import { pasture, verges } from './grass.js';
 import { sway, weather } from './weather.js';
 import { gulls } from './gulls.js';
@@ -382,6 +383,7 @@ export function buildRailway() {
     contact(driver, 0, 0.8, 0.55, 0.005);
     const fly = gulls();
     const barrow = luggageBarrow(town, contact);
+    instanceScenery();
     return (t, z) => {
         const time = breeze(t);
         fly(t);
