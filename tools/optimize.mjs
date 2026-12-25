@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { gunzipSync } from 'node:zlib';
 import { NodeIO } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization, KHRTextureBasisu } from '@gltf-transform/extensions';
 import basis from '@gpu-tex-enc/basis/package.json' with { type: 'json' };
@@ -74,10 +74,10 @@ async function pack(name) {
     model.createExtension(KHRMeshQuantization).setRequired(true);
     model.createExtension(EXTMeshoptCompression).setRequired(true);
     encodeOcclusion(model);
-    const packed = gzipSync(await io.writeBinary(model), { level: 9 });
-    writeFileSync(new URL('../public/media/' + name + '.glb.gz', import.meta.url), packed);
+    const packed = await io.writeBinary(model);
+    writeFileSync(new URL('../public/media/' + name + '.glb', import.meta.url), packed);
     console.log(name, model.getRoot().listNodes().length, 'parts,', packed.length, 'bytes');
     return packed.length;
 }
 const total = await pack('intro') + await pack('railway');
-console.log('MeshOpt + Basis ETC1S (192) + gzip:', input.length, '→', total, 'bytes');
+console.log('MeshOpt + Basis ETC1S (192):', source.length, '→', total, 'bytes');

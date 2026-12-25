@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { build } from 'vite';
 
 // Build a web deployment and a single offline page from the same source.
@@ -9,8 +10,10 @@ await build({
 let html = readFileSync('dist/index.html', 'utf8');
 html = html.replace(/<link id="intro-model"[^>]+>/, '');
 const readAsset = (url) => readFileSync('dist/' + url, 'utf8');
-const intro = readFileSync('dist/media/intro.glb.gz').toString('base64');
-const model = readFileSync('dist/media/railway.glb.gz').toString('base64');
+// The web server negotiates compression. Only the standalone page needs its own gzip layer.
+const embeddedModel = (name) => gzipSync(readFileSync('dist/media/' + name + '.glb'), { level: 9 }).toString('base64');
+const intro = embeddedModel('intro');
+const model = embeddedModel('railway');
 const scenery = readFileSync('dist/media/scenery-probes.webp').toString('base64');
 const playcanvas = readFileSync('node_modules/playcanvas/LICENSE', 'utf8');
 const meshopt = readFileSync('node_modules/meshoptimizer/LICENSE.md', 'utf8');

@@ -10,14 +10,20 @@ await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
 const io = new NodeIO()
     .registerExtensions([EXTMeshoptCompression, KHRMeshQuantization, KHRTextureBasisu])
     .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
-const source = readFileSync(new URL('../models/railway.glb.gz', import.meta.url));
-const original = (await io.readBinary(gunzipSync(source))).getRoot();
+const source = gunzipSync(readFileSync(new URL('../models/railway.glb.gz', import.meta.url)));
+const original = (await io.readBinary(source)).getRoot();
+const offline = readFileSync(new URL('../Thomas and Gordon.html', import.meta.url), 'utf8');
 const nodes = new Map();
 let total = 0;
 for (const name of ['intro', 'railway']) {
-    const packed = readFileSync(new URL('../dist/media/' + name + '.glb.gz', import.meta.url));
+    const packed = readFileSync(new URL('../dist/media/' + name + '.glb', import.meta.url));
+    const prefix = 'window.' + name + 'URL="data:application/gzip;base64,';
+    const start = offline.indexOf(prefix);
+    assert(start >= 0, 'Missing offline gzip data for ' + name);
+    const payload = offline.slice(start + prefix.length, offline.indexOf('"', start + prefix.length));
+    assert(gunzipSync(Buffer.from(payload, 'base64')).equals(packed), 'Offline and web GLBs differ for ' + name);
     total += packed.length;
-    const decoded = (await io.readBinary(gunzipSync(packed))).getRoot();
+    const decoded = (await io.readBinary(packed)).getRoot();
     assert(decoded.listExtensionsRequired().some((e) => e.extensionName === 'KHR_texture_basisu'));
     assert.equal(decoded.listNodes().length, decoded.listTextures().length);
     for (const node of decoded.listNodes()) {

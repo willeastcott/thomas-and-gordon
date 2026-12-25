@@ -1,10 +1,32 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createGzip } from 'node:zlib';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 
 // Exercise the actual preload link and bundled player. Hold the second
 // download independently of Chrome's bandwidth or the machine's speed.
-const server = await preview({ base: './', preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
+// Pause a gzip response at exactly half of the decoded intro. A transfer
+// without Content-Length still needs an accurate progress bar.
+const resumeIntro = Promise.withResolvers();
+const compressedIntro = {
+    name: 'compressed-intro',
+    configurePreviewServer(server) {
+        server.middlewares.use('/media/intro.glb', async (req, res) => {
+            const model = readFileSync('dist/media/intro.glb');
+            res.writeHead(200, { 'Content-Type': 'model/gltf-binary', 'Content-Encoding': 'gzip' });
+            const gzip = createGzip();
+            gzip.pipe(res);
+            gzip.write(model.subarray(0, model.length / 2));
+            gzip.flush();
+            await resumeIntro.promise;
+            gzip.end(model.subarray(model.length / 2));
+        });
+    }
+};
+const server = await preview({
+    base: './', preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error', plugins: [compressedIntro]
+});
 let browser;
 try {
     browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] });
@@ -15,7 +37,7 @@ try {
     page.on('request', (req) => requests.push(new URL(req.url()).pathname));
     const first = Promise.withResolvers(), second = Promise.withResolvers();
     let attempts = 0;
-    await page.route('**/media/railway.glb.gz*', async (route) => {
+    await page.route('**/media/railway.glb?*', async (route) => {
         if (++attempts === 1) {
             await first.promise;
             await route.fulfill({ status: 503 });
@@ -35,6 +57,9 @@ try {
         return !el.paused && el.currentTime > t;
     }, t);
     await page.goto(server.resolvedUrls.local[0], { waitUntil: 'domcontentloaded' });
+    // The intro download accounts for 8–66% of opening preparation.
+    await page.waitForFunction(() => document.querySelector('#progress').value === 37);
+    resumeIntro.resolve();
     await page.waitForSelector('#start:enabled');
     await audio.evaluate((el) => { el.muted = true; });
     await page.locator('#start').click();
@@ -80,12 +105,13 @@ try {
     await playing(31.85);
     assert.equal(await page.locator('#film').evaluate((el) => el.getContext('webgl2').getError()), 0);
     assert.equal(attempts, 2);
-    for (const file of ['intro.glb.gz', 'scenery-probes.webp', 'basis.wasm.js', 'basis.wasm.wasm']) {
+    for (const file of ['intro.glb', 'scenery-probes.webp', 'basis.wasm.js', 'basis.wasm.wasm']) {
         assert.equal(requests.filter((path) => path.endsWith('/' + file)).length, 1, file);
     }
     assert.deepEqual(errors, []);
     console.log('Retried only the failed download, resumed at the requested time and crossed into the story.');
 } finally {
+    resumeIntro.resolve();
     await browser?.close();
     await server.close();
 }

@@ -211,29 +211,35 @@ function storyImages() {
     };
 }
 
+// Fetch delivers decoded bytes even when Content-Length counts compressed bytes.
+// The GLB header gives the decoded length and can span several stream chunks.
+function modelProgress(progress) {
+    const header = new Uint8Array(12);
+    let received = 0, size = 0;
+    return new TransformStream({
+        transform(chunk, controller) {
+            if (received < header.length) {
+                header.set(chunk.subarray(0, header.length - received), received);
+                if (received + chunk.length >= header.length) size = new DataView(header.buffer).getUint32(8, true);
+            }
+            received += chunk.byteLength;
+            if (received < size) progress(received / size);
+            controller.enqueue(chunk);
+        }
+    });
+}
+
 async function loadLibrary(name, source, progress) {
     const response = await fetch(source);
     if (!response.ok) throw new Error('Railway download failed (' + response.status + ')');
-    // Some hosts serve .gz with Content-Encoding and the browser has
-    // already expanded it. Both paths yield the same packed glTF scene.
-    const size = Number(response.headers.get('content-length'));
-    let download = response;
-    if (progress && size > 0 && !window.introURL && !response.headers.get('content-encoding')) {
-        let received = 0;
-        const meter = new TransformStream({
-            transform(chunk, controller) {
-                received += chunk.byteLength;
-                progress(Math.min(1, received / size));
-                controller.enqueue(chunk);
-            }
-        });
-        download = new Response(response.body.pipeThrough(meter));
+    let body = response.body;
+    if (source.startsWith('data:application/gzip;')) {
+        body = body.pipeThrough(new DecompressionStream('gzip'));
+    } else if (progress) {
+        body = body.pipeThrough(modelProgress(progress));
     }
-    const file = await download.arrayBuffer();
+    const contents = await new Response(body).arrayBuffer();
     progress?.(1);
-    const contents = new DataView(file).getUint16(0) === 0x1f8b
-        ? await new Response(new Response(file).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-        : file;
     // Hand the decoded bytes straight to PlayCanvas. A second request
     // through a blob URL would copy the whole model again.
     return new Promise((resolve, reject) => {
@@ -289,7 +295,7 @@ export async function loadIntro(progress) {
 // Keep a successful download if the other request needs retrying.
 let railway, atlas;
 export async function loadStory(progress) {
-    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb.gz?v=etc1s-192', progress)
+    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb?v=etc1s-192', progress)
         .catch((error) => { railway = null; throw error; });
     atlas ??= loadProbes(app.graphicsDevice).catch((error) => { atlas = null; throw error; });
     const [resource, probes] = await Promise.all([railway, atlas]);
