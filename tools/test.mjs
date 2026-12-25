@@ -73,7 +73,7 @@ try {
     assert(cues[0][2].includes('theme music') && cues[1][2].startsWith('Thomas was a tank engine'));
     for (const [seconds, title] of [
         [2, 'THOMAS'], [7, 'REV. W. AWDRY'], [11, 'BRITT ALLCROFT'], [16, ''],
-        [27, 'DAVID MITTON'], [31.9, ''], [2, 'THOMAS']
+        [27, 'WILL EASTCOTT'], [31.9, ''], [2, 'THOMAS']
     ]) {
         await setTime(seconds);
         const active = page.locator('#opening-credits.show g:visible');

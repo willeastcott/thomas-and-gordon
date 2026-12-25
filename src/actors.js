@@ -1,6 +1,6 @@
 import * as pc from 'playcanvas';
 import { lidAngle } from './water.js';
-import { cylinderSteam } from './drains.js';
+import { cylinderSteam, steamDepth } from './drains.js';
 import { opening } from './direction.js';
 import { boarding } from './boarding.js';
 import { gust } from './weather.js';
@@ -8,6 +8,7 @@ import { approach, bump, coupling, pickupZ, thomasStroke, tenderStroke } from '.
 import { carrying, gear, links, rest, drivingRadius } from './motion.js';
 import { app, camera, node, part, paint, texture, col, random, min, max, sin, cos, abs, PI, range } from './engine.js';
 
+const bridgeSpeed = 17;
 const vapour = texture(128, (g, s) => {
     for (let i = 0; i < 87; i++) {
         const a = random(0, PI * 2),
@@ -57,18 +58,26 @@ export function contact(parent, z, w, d, height = -0.076) {
 // A rotating billboard can extend far below its centre. Clip the chimney
 // particles at the lip and let their cross-section grow above the opening.
 // The cylinder drains use separate billows lower down on the engine.
-const chimneyOpacity = `
+const steamOpacity = `
+    ${steamDepth}
+    #ifdef CHIMNEY
     uniform vec4 chimneyMouth;
+    #endif
+    uniform float softDistance;
     uniform float material_opacity;
     uniform float material_alphaDitherScale;
     void getOpacity() {
-        vec3 delta = vPositionW - chimneyMouth.xyz;
-        float rise = max(0.0, delta.y);
-        float radius = chimneyMouth.w + rise*(0.28 + 0.6*rise);
-        float mask = 1.0-smoothstep(radius*0.68, radius, length(delta.xz));
-        float clear = smoothstep(-0.002, 0.024, delta.y);
-        mask = mix(mask, 1.0, smoothstep(0.30,0.83,rise));
-        dAlpha = material_opacity*texture2D({STD_OPACITY_TEXTURE_NAME}, {STD_OPACITY_TEXTURE_UV}).a * clear * mask;
+        dAlpha = material_opacity * texture2D({STD_OPACITY_TEXTURE_NAME}, {STD_OPACITY_TEXTURE_UV}).a;
+        dAlpha *= steamFade(softDistance);
+        #ifdef CHIMNEY
+            vec3 delta = vPositionW - chimneyMouth.xyz;
+            float rise = max(0.0, delta.y);
+            float radius = chimneyMouth.w + rise*(0.28 + 0.6*rise);
+            float mask = 1.0-smoothstep(radius*0.68, radius, length(delta.xz));
+            float clear = smoothstep(-0.002, 0.024, delta.y);
+            mask = mix(mask, 1.0, smoothstep(0.30,0.83,rise));
+            dAlpha *= clear * mask;
+        #endif
     }
 `;
 function exhaust(tag, body) {
@@ -78,12 +87,13 @@ function exhaust(tag, body) {
     const mouth = new Float32Array([0, 0, 0, big ? 0.251 : 0.195]);
     const puffs = Array.from({ length: big ? 42 : 66 }, (_, i) => {
         const mat = planeMaterial(vapour, 'fffaf0', 0.38);
+        mat.shaderChunksVersion = '2.25';
+        mat.getShaderChunks().set('opacityPS', steamOpacity);
         if (i < 34) {
-            mat.shaderChunksVersion = '2.25';
-            mat.getShaderChunks().set('opacityPS', chimneyOpacity);
+            mat.setDefine('CHIMNEY', true);
             mat.setParameter('chimneyMouth', mouth);
-            mat.update();
         }
+        mat.update();
         return { mat, e: plane(app.root, mat, 0, 0, 0, 1, 1) };
     });
     return (t, x, z, speed, mood, active) => {
@@ -91,8 +101,12 @@ function exhaust(tag, body) {
         mouth[0] = centre.x;
         mouth[1] = centre.y;
         mouth[2] = centre.z;
-        const fast = abs(speed);
         const titles = t >= 0 && t < opening.end;
+        const bridge = t >= opening.bridge && t < opening.station;
+        // The frame before the cut is on a different set, so its position
+        // cannot give us the speed of the first frame at the bridge.
+        if (bridge) speed = bridgeSpeed;
+        const fast = abs(speed);
         const stop = titles && t > 28.7;
         const whistle = !big && ((t > 91.65 && t < 95) || (t > 129 && t < 131));
         const strong = whistle || (t > 221.8 && t < 229) || (!big && t > 303 && t < 316);
@@ -101,6 +115,7 @@ function exhaust(tag, body) {
         const [windX, windZ] = gust(t, z);
         puffs.forEach(({ mat, e }, i) => {
             const jet = i >= 34;
+            const trail = bridge && !jet;
             e.enabled = active && (!jet || stop || (i < 42 && (strong || fast > 1.3)));
             if (!e.enabled) return;
             const phase = t / life + (jet ? (i - 34) / (stop ? 32 : 8) : i / 34);
@@ -108,10 +123,10 @@ function exhaust(tag, body) {
             const a = phase - id;
             const h = a * life,
                 seed = i * 31 + id * 57;
-            const v = jet ? (stop ? 0.39 : 1.26) : strong ? 3.99 : 2.32;
+            const v = jet ? (stop ? 0.39 : 1.26) : trail ? 3.45 : strong ? 3.99 : 2.32;
             const size = jet
                 ? 0.37 + (stop ? 4.62 : 1.95) * Math.sqrt(a) + 0.15 * sin(seed)
-                : 2.16 * mouth[3] + Math.sqrt(a) * 4.09 * range(h, 0, 0.54) + a * 0.25 * sin(seed);
+                : 2.16 * mouth[3] + Math.sqrt(a) * (trail ? 5.55 : 4.09) * range(h, 0, 0.54) + a * 0.25 * sin(seed);
             const nozzle = big ? 1.71 : 1.38;
             const drift = jet ? h : h * range(h, 0.13, 0.61);
             e.setPosition(
@@ -126,7 +141,13 @@ function exhaust(tag, body) {
             e.setRotation(camera.getRotation());
             e.rotateLocal(90, 0, seed * 29 + h * 27);
             let opacity = titles ? 0.068 : jet ? 0.225 : 0.48;
+            if (trail) {
+                // Stop the plume at the leading edge of the bridge deck.
+                const underBridge = range(e.getLocalPosition().z - opening.track, 7.6, 10.4);
+                opacity = 0.61 * (1 - underBridge);
+            }
             if (jet && stop) opacity = 0.81 * range(t, 28.7 + h, 29.1 + h) * (1 - range(t, 30, 31.7) * 0.72);
+            mat.setParameter('softDistance', min(0.76, 0.23 * size));
             mat.opacity = opacity * pressure * (1 - a) ** 1.5 * (0.89 + 0.108 * sin(seed));
             mat.update();
         });
@@ -253,7 +274,7 @@ export function positions(t) {
         // Brake smoothly into the platform and stop with the two coaches alongside.
         z = opening.track;
         if (t < opening.bridge) z += -57 + 9.1 * t;
-        else if (t < opening.station) z += -59 + 17 * (t - opening.bridge);
+        else if (t < opening.station) z += -59 + bridgeSpeed * (t - opening.bridge);
         else z += 11.6 - 13.4 * distance(28.55 - t, 0, 5);
         return { x: 0, z, gx, gz, cx: 0, cz: z - 3.85 - teakLength / 2 };
     } else if (t < 44.41) {

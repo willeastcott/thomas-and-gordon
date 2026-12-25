@@ -157,6 +157,11 @@ try {
             return drains.enabled ? Math.round(jet.material.getParameter('elapsed').data * 1000) : null;
         });
         const forward = outlet.z > 5 && outlet.y < 0.48 && jet.aabb.getMin().z >= drains.getPosition().z - 0.001;
+        const chimney = parts('Billow').filter((p) => p.material.getParameter('chimneyMouth'));
+        const trail = [10, 16.4, 26, 16.4].map((t) => {
+            pose(t);
+            return chimney.reduce((sum, p) => sum + (p.node.enabled ? p.material.opacity : 0), 0);
+        });
         // A sleeping faceplate replaces both eyes. Verify the swaps in
         // playback order and after scrubbing backwards across each cue.
         const faceChanges = [
@@ -232,6 +237,7 @@ try {
             faces,
             clockAngles,
             steam,
+            trail,
             forward,
             phases,
             distinctPair,
@@ -263,7 +269,53 @@ try {
     console.log('Verified both hands at 7:55, 7:59 and 8:00, then back to 7:55.');
     assert.deepEqual(result.steam, [null, null, 220, 760, null, null, 760]);
     assert(result.forward, 'The steam must start below the cylinders and travel forward');
+    const [millSmoke, bridgeSmoke, stationSmoke, replaySmoke] = result.trail;
+    assert(bridgeSmoke > Math.max(millSmoke, stationSmoke) * 2 && bridgeSmoke === replaySmoke);
     console.log('Verified the cylinder drain cue, position, shutoff and reverse seek.');
+    // Measure a real puff against an opaque card at three separations.
+    // The test geometry is camera-relative and confined to this page.
+    const levels = await page.evaluate(async () => {
+        const { app, camera, node, paint, col } = await import('/src/engine.js');
+        const audio = document.querySelector('audio');
+        Object.defineProperty(audio, 'currentTime', { configurable: true, get: () => 37.96 });
+        const material = app.root.findComponents('render')
+            .filter((c) => c.entity.name === 'Billow')
+            .map((c) => c.meshInstances[0].material)
+            .find((m) => m.getParameter('softDistance') && !m.getParameter('chimneyMouth'));
+        const puff = node('Steam sample', camera, 0, 0, -1.2);
+        puff.addComponent('render', { type: 'plane', material, castShadows: false });
+        puff.setLocalEulerAngles(90, 0, 0);
+        const card = node('Backing', camera);
+        card.addComponent('render', {
+            type: 'box', castShadows: false, material: paint({ useLighting: false, emissive: col('161616') })
+        });
+        card.setLocalScale(3, 3, 0.02);
+        const gl = app.graphicsDevice.gl;
+        const sample = new Uint8Array(4);
+        const levels = [];
+        for (const gap of [0.005, 0.25, 0.55]) {
+            card.setLocalPosition(0, 0, -1.21 - gap);
+            app.renderNextFrame = true;
+            await new Promise((resolve) => {
+                app.once('prerender', () => {
+                    material.setParameter('softDistance', 0.5);
+                    material.opacity = 0.9;
+                    material.update();
+                });
+                app.once('postrender', () => {
+                    const target = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+                    gl.readPixels(gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, sample);
+                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target);
+                    levels.push(sample[0]);
+                    resolve();
+                });
+            });
+        }
+        return levels;
+    });
+    assert(levels[0] + 10 < levels[1] && levels[1] + 10 < levels[2], JSON.stringify(levels));
+    console.log('Verified stronger bridge exhaust and steam depth fading at three distances.', levels);
     assert(result.lift > 0.5, 'The guard must raise his flag');
     assert(result.distinctPair, 'The two different passengers in the waiting shot must board the middle coach');
     assert.deepEqual(result.phases, [

@@ -63,6 +63,9 @@ camera.addComponent('camera', {
 });
 export const frame = new pc.CameraFrame(app, camera.camera);
 frame.rendering.samples = 4;
+// Steam reads the same linear depth prepass as the depth-of-field effect.
+// Request it before transparent rendering even if the blur is disabled.
+frame.rendering.sceneDepthMap = true;
 frame.rendering.toneMapping = pc.TONEMAP_LINEAR;
 // Full-size blur output keeps slow pans off the quarter-resolution sampling
 // grid. PlayCanvas already scales this radius with the render height.
