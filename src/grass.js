@@ -1,0 +1,147 @@
+import * as pc from 'playcanvas';
+import { Batch, draw, paint, texture, random, PI, cos, sin, range } from './engine.js';
+import { sway } from './weather.js';
+
+const soil = -0.366;
+
+// Sample the same small, repeating noise map at several scales in world
+// space. This keeps patches of pasture continuous across the 32 m joins.
+export function pasture() {
+    const noise = texture(256, (g, size) => {
+        const pixels = g.createImageData(size, size);
+        for (let i = 3; i < pixels.data.length; i += 4) pixels.data[i] = random(0, 255);
+        g.putImageData(pixels, 0, 0);
+    });
+    const turf = paint({ diffuseMap: noise, gloss: 0.035 });
+    turf.shaderChunksVersion = '2.25';
+    turf.getShaderChunks().set(
+        'diffusePS',
+        `
+        float tuftNoise(vec2 p) {
+            return texture2D({STD_DIFFUSE_TEXTURE_NAME}, p / 256.0).a - 0.5;
+        }
+        void getAlbedo() {
+            vec2 p = vPositionW.xz + vec2(0.31, 0.72) * vPositionW.y;
+            vec2 q = mat2(0.8, 0.6, -0.6, 0.8) * p;
+            float field = tuftNoise(q * 0.11) + 0.67 * tuftNoise(p * 0.47);
+            float clumps = tuftNoise(q * 2.8) + 0.55 * tuftNoise(p * 9.0);
+            float fibres = tuftNoise(q * vec2(64.0, 24.0)) + 0.7 * tuftNoise(p * 103.0);
+            float sun = smoothstep(-0.49, 0.58, field + 0.55 * clumps);
+            vec3 green = mix(vec3(0.068, 0.155, 0.037), vec3(0.293, 0.35, 0.071), sun);
+            // Dry broken edges where grass gives way to the stone shoulders.
+            float edge = min(abs(vPositionW.x), abs(vPositionW.x - 5.6)) + 0.31 * clumps;
+            green = mix(vec3(0.145, 0.113, 0.052), green, smoothstep(2.23, 2.8, edge));
+            dAlbedo = green * vVertexColor.rgb * (0.98 + clumps * 0.54 + fibres * 0.79);
+        }
+    `
+    );
+    turf.update();
+    return turf;
+}
+
+const greens = [0x93af55, 0xb5bd65, 0x80a347, 0x9aaa4c, 0xc7b465, 0x769948];
+
+function tuft(batch, rnd, x, z, height) {
+    const colour = greens[Math.floor(rnd() * greens.length)];
+    const phase = rnd() * 2 * PI;
+    for (let i = 0; i < 11; i++) {
+        const a = phase + 2.4 * i;
+        const u = cos(a),
+            v = sin(a);
+        const h = height * (0.54 + 0.58 * rnd());
+        const spread = height * (0.25 + rnd() * 0.53);
+        const width = (0.0045 + rnd() * 0.009) * Math.min(1, 0.47 + height * 4.1);
+        const k = batch.p.length / 3;
+        const light = 0.84 + 0.28 * rnd();
+        // Blades fan out from a dark shared root and curve towards the tip.
+        const pair = (r, y, w, shade) => {
+            for (const sign of [-1, 1]) {
+                batch.vertex(
+                    x + r * u + sign * w * v,
+                    y,
+                    z + r * v - sign * w * u,
+                    0.32 * u,
+                    0.947,
+                    0.32 * v,
+                    colour,
+                    light * shade
+                );
+            }
+        };
+        pair(spread * 0.22, -0.009, width, 0.32);
+        // The shorter, fine leaves around each tuft need just one triangle.
+        if (i >= 7) {
+            batch.vertex(x + spread * u, h * 0.74, z + spread * v, u * 0.49, 0.87, v * 0.49, colour, light);
+            batch.f.push(k, k + 1, k + 2);
+            continue;
+        }
+        pair(spread * 0.49, h * 0.61, width * 0.65, 0.84);
+        batch.vertex(x + spread * u, h, z + spread * v, u * 0.49, 0.87, v * 0.49, colour, light * 1.12);
+        batch.f.push(k, k + 1, k + 2, k + 2, k + 1, k + 3, k + 2, k + 3, k + 4);
+    }
+}
+
+// A few little clusters of buttercups and daisies among the longer blades.
+function flower(batch, rnd, x, z, h, colour) {
+    const lean = rnd() * 0.09 - 0.045;
+    const k = batch.p.length / 3;
+    batch.vertex(x - 0.007, 0, z - lean, 0, 1, 0, 0x505827);
+    batch.vertex(x + 0.007, 0, z - lean, 0, 1, 0, 0x505827);
+    batch.vertex(x, h, z, 0, 1, 0, 0x9aa444);
+    batch.f.push(k, k + 1, k + 2);
+    const r = 0.023 + 0.017 * rnd();
+    for (let i = 0; i < 5; i++) {
+        const a = (i * 2 * PI) / 5;
+        const dx = cos(a) * r,
+            dz = sin(a) * r;
+        const t = batch.p.length / 3;
+        batch.vertex(x, h, z, 0, 1, 0, 0xe59a1b);
+        batch.vertex(x + dx - dz * 0.5, h + 0.009 + lean * dx * 9, z + dz * 0.5, 0, 1, 0, colour);
+        batch.vertex(x + dx + dz * 0.5, h + 0.013 + lean * dx * 9, z - dz * 0.5, 0, 1, 0, colour);
+        batch.f.push(t, t + 1, t + 2);
+    }
+}
+
+function strip(rnd, width, count, centre = false) {
+    const batch = new Batch();
+    for (let i = 0; i < count; i++) {
+        const x = rnd() * width,
+            z = (rnd() - 0.5) * 32;
+        const edge = centre ? Math.min(x, width - x) : x;
+        const growth = range(edge, 0, 0.36) * (0.72 + 0.19 * sin(z * 2.7 + x * 3) + 0.18 * cos(z * 0.92 - x * 6));
+        const h = (0.041 + (centre ? 0.14 : 0.205) * growth) * (0.56 + 0.72 * rnd());
+        tuft(batch, rnd, x, z, h);
+        if (growth > 0.65 && rnd() < (centre ? 0.009 : 0.033)) {
+            const colour = rnd() < 0.53 ? 0xffc42c : 0xfffadd;
+            for (let j = 0; j < 4; j++) {
+                flower(batch, rnd, x + 0.19 * rnd() - 0.095, z + 0.28 * rnd() - 0.14, h + 0.04 + 0.073 * rnd(), colour);
+            }
+        }
+    }
+    return batch.mesh();
+}
+
+export function verges() {
+    let seed = 35312;
+    const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const middle = [strip(rnd, 1.18, 2620, true), strip(rnd, 1.18, 2620, true)];
+    const verge = strip(rnd, 1.55, 2560);
+    const field = strip(rnd, 6.8, 2630);
+    const grass = sway(paint({ gloss: 0.035, cull: pc.CULLFACE_NONE }), true);
+    return (detail, town, yard) => {
+        const direction = rnd() < 0.5 ? -1 : 1;
+        const height = town ? 0.64 : 1;
+        const plant = (mesh, x, side, scale) => {
+            const row = draw('Wild grass', mesh, grass, detail, x, soil, 0, false);
+            row.setLocalScale(side, height * scale, side * direction);
+        };
+        const variant = rnd() < 0.5 ? 0 : 1;
+        plant(middle[variant], 2.21, 1, 1);
+        if (yard) plant(middle[1 - variant], -2.21, -1, 1);
+        for (const side of [-1, 1]) {
+            const rail = side === 1 ? 5.6 : yard ? -5.6 : 0;
+            plant(verge, rail + side * 2.21, side, 1);
+            if (town) plant(field, rail + side * 3.48, side, 0.8);
+        }
+    };
+}

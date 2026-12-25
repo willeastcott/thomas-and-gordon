@@ -1,0 +1,123 @@
+import './test-motion.mjs';
+import { chromium } from 'playwright-core';
+import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] });
+const errors = [];
+try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, offline: true });
+    page.on('pageerror', (err) => errors.push(err.message));
+    page.on('console', (msg) => {
+        if (msg.type() === 'error') errors.push(msg.text());
+    });
+    page.on('request', (req) => {
+        if (/^https?:/.test(req.url())) errors.push('External resource ' + req.url());
+    });
+    const story = new URL('../Thomas and Gordon.html', import.meta.url);
+    const audio = readFileSync(new URL('../public/media/story.m4a', import.meta.url));
+    assert(readFileSync(story, 'utf8').includes(audio.toString('base64')));
+    await page.goto(story.href);
+    const start = page.locator('#start');
+    const current = () => page.locator('audio').evaluate((el) => el.currentTime);
+    await start.click();
+    await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.42);
+    await page.keyboard.press('Space');
+    const pos = await current();
+    await page.waitForTimeout(140);
+    assert.equal(await current(), pos);
+    await page.keyboard.press('ArrowRight');
+    assert(Math.abs((await current()) - pos - 5) < 0.05);
+    await page.keyboard.press('m');
+    assert(await page.locator('audio').evaluate((el) => el.muted));
+    const setTime = async (seconds) => {
+        await page.evaluate(async (t) => {
+            const audio = document.querySelector('audio');
+            const slider = document.querySelector('#seek');
+            const done = new Promise((resolve) => audio.addEventListener('seeked', resolve, { once: true }));
+            slider.value = t;
+            slider.dispatchEvent(new Event('input'));
+            await done;
+            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }, seconds);
+        assert(Math.abs((await current()) - seconds) < 0.04);
+    };
+    for (const seconds of [
+        17, 33.7, 93.8, 113.8, 141.2, 169, 185, 196, 198.6, 199.38, 199.9, 208.3, 210.7, 213.5, 215.3, 221, 224.12,
+        229.48, 272, 310, 323, 340.3, 341.47, 343.23, 345.81, 346.23, 348.6
+    ]) {
+        await setTime(seconds);
+        assert.equal(errors.length, 0, errors[0]);
+    }
+    const capture = async (clip) => {
+        await page.evaluate(
+            () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        );
+        return page.screenshot({ clip });
+    };
+    // Rendering the same paused view twice can change individual subpixel samples.
+    // Compare mean absolute error in 8-bit RGB levels rather than compressed bytes.
+    const compare = async (seconds, key, clip, name) => {
+        await setTime(seconds);
+        const baked = await capture(clip);
+        await page.keyboard.down(key);
+        const bypassed = await capture(clip);
+        await page.keyboard.up(key);
+        const restored = await capture(clip);
+        const images = [baked, bypassed, restored].map((frame) => frame.toString('base64'));
+        const [off, on] = await page.evaluate(async (images) => {
+            const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+            const samples = [];
+            for (const png of images) {
+                const image = new Image();
+                image.src = 'data:image/png;base64,' + png;
+                await image.decode();
+                ctx.canvas.width = image.width;
+                ctx.canvas.height = image.height;
+                ctx.drawImage(image, 0, 0);
+                samples.push(ctx.getImageData(0, 0, image.width, image.height).data);
+            }
+            return samples.slice(1).map((channels) => {
+                let error = 0;
+                for (let i = 0; i < channels.length; i++) error += Math.abs(samples[0][i] - channels[i]);
+                return error / (channels.length * 0.75);
+            });
+        }, images);
+        assert(off > 1, name + ' should change the shaded model');
+        assert(on < 0.05, name + ' should reproduce the original frame on release');
+        console.log('Chrome verified ' + name + ' bypass and restore at ' + seconds + 's.');
+    };
+    await compare(227, 'a', { x: 150, y: 170, width: 920, height: 370 }, 'wheel AO');
+    await compare(148, 'r', { x: 600, y: 245, width: 430, height: 220 }, 'Thomas station reflections');
+    await compare(269, 'r', { x: 480, y: 130, width: 500, height: 165 }, 'Gordon countryside reflections');
+    await setTime(267);
+    await page.keyboard.press('Space');
+    const frames = await page.evaluate(async () => {
+        const t = performance.now();
+        let count = 0;
+        while (performance.now() - t < 1600) {
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            count++;
+        }
+        return count;
+    });
+    assert((await current()) > 268.3);
+    await page.keyboard.press('Space');
+    await setTime(0);
+    await page.locator('audio').evaluate((el) => {
+        el.playbackRate = 16;
+    });
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => document.querySelector('audio').ended, null, { timeout: 60000 });
+    await page.locator('audio').evaluate((el) => {
+        el.playbackRate = 1;
+    });
+    await start.click();
+    await page.waitForFunction(() => !document.querySelector('audio').paused);
+    assert((await current()) < 2);
+    assert.deepEqual(errors, []);
+    console.log('Offline Chrome playback, embedded audio, pause, controls, seeking, full 16x run and replay passed.');
+    console.log(frames, 'animation frames in 1.6 s during the express run at 1280 × 720.');
+} finally {
+    await browser.close();
+}

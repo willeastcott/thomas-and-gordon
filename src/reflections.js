@@ -1,0 +1,103 @@
+import * as pc from 'playcanvas';
+import { layout } from './probe-layout.js';
+
+const { width, height, border, columns, rows, elevation, spacing, track, runs } = layout;
+const tileWidth = width + 2 * border;
+const tileHeight = height + 2 * border;
+
+export async function loadProbes(device) {
+    const image = new Image();
+    image.src = window.sceneryURL || './media/scenery-probes.webp';
+    await image.decode();
+    if (image.width !== tileWidth * columns || image.height !== tileHeight * rows) {
+        throw Error('Rebake the scenery probes for the current layout');
+    }
+    const atlas = new pc.Texture(device, {
+        name: 'Lineside reflections',
+        width: image.width,
+        height: image.height,
+        format: pc.PIXELFORMAT_SRGBA8,
+        mipmaps: false,
+        minFilter: pc.FILTER_LINEAR,
+        magFilter: pc.FILTER_LINEAR
+    });
+    atlas.setSource(image);
+    return atlas;
+}
+
+// Each run starts on a multiple of the same four-metre grid.
+const origin = (run) => (run.first - run.start / spacing).toFixed(1);
+export function enamelReflections(device, chunks) {
+    // Both layers have the same surface normal. PlayCanvas evaluates the
+    // clear coat first, so share its two scenery samples with the paint.
+    chunks.set(
+        'reflectionEnvPS',
+        `
+        #define addReflection addSkyReflection
+        ${pc.ShaderChunks.get(device).get('reflectionEnvPS')}
+        #undef addReflection
+        uniform sampler2D sceneryAtlas;
+        uniform float sceneryStrength;
+        vec4 lineside;
+
+        vec4 readScenery(float index, vec3 ray) {
+            vec2 tile = vec2(mod(index, ${columns}.0), floor(index / ${columns}.0));
+            vec2 uv = toSphericalUv(normalize(ray));
+            vec2 pixel = uv * vec2(${width}.0, ${height}.0) + ${border}.0;
+            uv = (tile + pixel / vec2(${tileWidth}.0, ${tileHeight}.0)) / vec2(${columns}.0, ${rows}.0);
+            vec4 sampleColor = texture2D(sceneryAtlas, uv);
+            return vec4(sampleColor.rgb * sampleColor.a, sampleColor.a);
+        }
+
+        vec4 reflectScenery(vec3 ray) {
+            vec3 p = vPositionW;
+            float rightTrack = step(${track / 2}, p.x);
+            float base = mix(${origin(runs[0])}, p.z < 600.0 ? ${origin(runs[1])} : ${origin(runs[2])}, rightTrack);
+            float grid = p.z / ${spacing}.0;
+            float index = base + floor(grid);
+            float t = fract(grid);
+
+            // Project the ray onto the surrounding walls, roof or ground.
+            // Correcting each sample to this same point stops canopy ribs
+            // and hedge tops following the engine as it travels.
+            float shed = 1.0 - smoothstep(-72.0, -67.0, p.z);
+            float town = 1.0 - smoothstep(50.0, 60.0, abs(p.z));
+            float platform = smoothstep(1224.0, 1231.0, p.z) - smoothstep(1273.0, 1281.0, p.z);
+            float side = sign(ray.x);
+            float wall = mix(15.0, 8.6, town) + side * (2.8 - p.x);
+            wall = mix(wall, 2.35 - p.x * side, shed);
+            if (ray.x < 0.0) wall = mix(wall, 5.1 + p.x, platform);
+            float roof = mix(mix(12.0, 9.0, town), 6.4, shed);
+            if (ray.x < 0.0) roof = mix(roof, 5.3, platform);
+            float vertical = ray.y > 0.0 ? roof - p.y : p.y + 0.15;
+            vec2 travel = vec2(wall, vertical) / max(abs(ray.xy), vec2(0.001));
+            float distanceAlongRay = clamp(min(travel.x, travel.y), 0.25, 38.0);
+            vec3 hit = ray * distanceAlongRay + vec3(p.x - rightTrack * ${track}, p.y - ${elevation}.0, t * ${spacing}.0);
+            vec4 first = readScenery(index, hit);
+            vec4 next = readScenery(index + 1.0, hit - vec3(0.0, 0.0, ${spacing}.0));
+            return mix(first, next, smoothstep(0.0, 1.0, t));
+        }
+
+        vec3 enamelLight(vec3 ray, float gloss) {
+            vec3 sky = calcReflection(ray, gloss);
+            // The dark track bed sits below the bright lineside scenery.
+            float exposure = mix(1.75, 0.84, smoothstep(0.10, 0.66, -ray.y));
+            return sky * (1.0 - lineside.a) + lineside.rgb * exposure;
+        }
+        void addReflection(vec3 ray, float gloss) {
+            dReflection += vec4(enamelLight(ray, gloss), material_reflectivity);
+        }
+    `
+    );
+    chunks.set(
+        'reflectionCCPS',
+        `
+        void addReflectionCC(vec3 ray, float gloss) {
+            // The rough black smokebox picks up much less detail than the enamel.
+            float paint = (1.0 - step(0.01, vFinish.y)) * smoothstep(0.59, 0.755, 1.0 - vFinish.x);
+            lineside = reflectScenery(ray) * (sceneryStrength * paint);
+            ccReflection += enamelLight(ray, gloss);
+        }
+    `
+    );
+}

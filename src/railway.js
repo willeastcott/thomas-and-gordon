@@ -1,0 +1,416 @@
+import { permanentWay } from './ballast.js';
+import { pasture, verges } from './grass.js';
+import { sway, weather } from './weather.js';
+import { gulls } from './gulls.js';
+import { luggageBarrow } from './porter.js';
+import { waterStop } from './water.js';
+import { figure, waitingPose } from './boarding.js';
+import { contact } from './actors.js';
+import {
+    app,
+    node,
+    draw,
+    part,
+    matte,
+    Batch,
+    paint,
+    texture,
+    random,
+    PI,
+    cos,
+    sin,
+    abs,
+    floor,
+    range
+} from './engine.js';
+
+const grass = pasture();
+// Longitudinal grain follows the timber across the gauge. The track mesh
+// has UVs in four-metre repeats, so neighbouring sleepers sample other rows.
+const timber = paint({
+    diffuseMap: texture(512, (g, size) => {
+        const pixels = g.createImageData(size, size);
+        for (let y = 0; y < size; y++)
+            for (let x = 0; x < size; x++) {
+                const phase = (2 * PI * x) / size;
+                const fibre = y + 1.6 * sin(phase + y * 0.13) + 0.68 * cos(phase * 5 + y * 0.04);
+                const noise = sin(x * 21.789 + y * 73.35) * 43758.52;
+                const c =
+                    203 +
+                    16 * sin(fibre * 1.77) +
+                    13 * cos(fibre * 0.41) +
+                    19 * (noise - floor(noise)) -
+                    34 * Math.pow(abs(sin(fibre * 0.364 + phase)), 34);
+                pixels.data.set([c, c, c, 255], 4 * (x + y * size));
+            }
+        g.putImageData(pixels, 0, 0);
+    }),
+    gloss: 0.14
+});
+const polished = paint({ gloss: 0.58, metalness: 0.48 });
+const leaf = sway(paint({ gloss: 0.08 }));
+const brights = [0xe6b64e, 0xfffcde, 0xd97545, 0xf6d973];
+const foliage = [0x658442, 0x537446, 0x9ca84d, 0x748e39, 0x46744c, 0x77994a];
+function tracks() {
+    const b = new Batch(),
+        r = new Batch();
+    for (let i = 0; i < 40; i++) {
+        const z = i * 0.8 - 15.6;
+        b.box(
+            0.028 * sin(i * 2.35),
+            -0.226,
+            z,
+            3.319,
+            0.144,
+            0.303,
+            [0x775e50, 0x71564c, 0x785f54, 0x67554a, 0x80675a][i % 5]
+        );
+        for (let s of [-1, 1]) {
+            b.box(s * 1.065, -0.145, z, 0.377, 0.055, 0.207, 0x493933);
+            b.box(s * 1.206, -0.102, z, 0.056, 0.076, 0.08, 0x63554c);
+            b.box(s * 0.929, -0.109, z, 0.062, 0.053, 0.08, 0x766559);
+        }
+    }
+    for (const s of [-1, 1]) {
+        b.box(s * 1.065, -0.096, 0, 0.098, 0.127, 32, 0x594740);
+        r.box(s * 1.065, -0.031, 0, 0.126, 0.062, 32, 0xb7b6ac);
+    }
+    return [b.mesh(), r.mesh()];
+}
+const treeTypes = [];
+function makeTree(type) {
+    const m = new Batch();
+    const h = random(3, 5);
+    m.box(0, h * 0.45, 0, 0.44, h, 0.481, 0x554331);
+    for (let j = 0; j < 20; j++) {
+        const a = j * 2.39,
+            y = j * 0.146;
+        const radius = (1 - j / 21) * 2.657;
+        const x = cos(a) * radius,
+            z = sin(a) * radius;
+        const colour = foliage[(type + (j % 3 === 0 ? 1 : 0)) % 6];
+        m.blob(x, h + y, z, random(1.4, 2.1), random(1.53, 2.484), 1.83, colour, 0.25, 6, 9, 0.284);
+        for (let i = 0; i < 5; i++) {
+            const angle = random(0, PI * 2);
+            m.blob(
+                x + 1.505 * sin(angle),
+                h + y + random(-0.83, 1.64),
+                z + 1.55 * cos(angle),
+                0.78,
+                0.877,
+                0.784,
+                colour,
+                0.34,
+                4,
+                6,
+                0.22
+            );
+        }
+    }
+    return m.mesh();
+}
+function fence(style) {
+    const m = new Batch();
+    const c = style ? 0xe8e0cd : 0x806344;
+    for (let i = 0; i < 4; i++) {
+        m.box(0, 0.429, i * 2 - 3.93, 0.157, 1.513, 0.133, c);
+        if (style) for (let k = 1; k < 8; k++) m.box(0, 0.394, i * 2 - 3.93 + k * 0.25, 0.095, 1.404, 0.141, c);
+    }
+    for (let y of [0.133, 0.756]) m.box(0.052, y, 0, 0.091, 0.109, 8, c);
+    return m.mesh();
+}
+function bank() {
+    const m = new Batch();
+    for (let j = 0; j < 34; j++) {
+        const z = random(-8, 8),
+            x = random(-0.72, 0.72);
+        m.blob(x, random(-0.24, 0.434), z, 1.208, random(0.735, 1.545), 1.77, foliage[j % 6], 0.313, 4, 7, 0.25);
+    }
+    for (let j = 0; j < 68; j++)
+        m.blob(random(-1.6, 1.6), random(0.5, 1.38), random(-8, 8), 0.065, 0.071, 0.061, brights[j % 4], 0.17, 3, 4);
+    return m.mesh();
+}
+function telegraph() {
+    const b = new Batch();
+    b.box(0, 3.017, 0, 0.18, 6.953, 0.191, 0x594536);
+    for (let y of [5.172, 5.63, 6.088]) {
+        b.box(0, y, 0, 1.743, 0.114, 0.131, 0x554539);
+        for (const x of [-0.721, -0.396, 0.396, 0.721]) b.box(x, y + 0.133, 0, 0.115, 0.166, 0.117, 0xe7dcb6);
+    }
+    return b.mesh();
+}
+function countryside() {
+    const [ties, steel] = tracks(),
+        hedge = bank(),
+        pole = telegraph(),
+        railing = fence(0),
+        white = fence(1);
+    for (let i = 0; i < 6; i++) treeTypes.push(makeTree(i));
+    const field = new Batch();
+    const ballast = permanentWay();
+    const plantGrass = verges();
+    field.box(0, -0.599, 0, 350, 0.466, 32, 0xffffff);
+    const land = field.mesh();
+    const tiles = [];
+    for (let z = -144; z < 1500; z += 32) {
+        const tile = node('Lineside ' + z, app.root, 0, 0, z);
+        const town = z < 144 || z > 1190;
+        const yard = abs(z) >= 80 && abs(z) <= 112;
+        const detail = node('Near track', tile);
+        tiles.push({ tile, detail, z });
+        draw('Grass', land, grass, tile, 0, 0, 0, false);
+        plantGrass(detail, town, yard);
+        for (let x of yard ? [-5.6, 0, 5.6] : [0, 5.6]) {
+            // End the siding outside each ramp instead of running underneath it.
+            const offset = x < 0 ? -3.2 * Math.sign(z) : 0;
+            ballast(tile, detail, x, offset);
+            draw('Sleepers', ties, timber, tile, x, 0, offset, false);
+            draw('Rails', steel, polished, tile, x, 0, offset, false);
+        }
+        const hills = new Batch();
+        const bushes = new Batch();
+        for (const s of [-1, 1]) {
+            const edge = (town ? 12.4 : 5.76) * s + 2.8;
+            for (let j = 0; j < 3; j++) {
+                hills.blob(
+                    s * random(67, 109),
+                    -6,
+                    random(-16, 16),
+                    random(31, 50),
+                    random(18, 36),
+                    random(31, 62),
+                    [0xedf2e5, 0xf6fdea, 0xc3e6ee][j],
+                    0.084,
+                    8,
+                    14
+                );
+            }
+            for (let j = 0; j < 4; j++) draw('Fence', town ? white : railing, matte, tile, edge, 0, j * 8 - 12);
+            for (let j = 0; j < 2; j++) {
+                if (!town || z > 38) draw('Hedge', hedge, leaf, tile, edge + 2.041 * s, 0, j * 16 - 8);
+                const x = town ? s * random(16, 28) : edge + s * random(9, 17);
+                const tree = draw(
+                    'Elm',
+                    treeTypes[floor(random(0, 6))],
+                    leaf,
+                    tile,
+                    x,
+                    -0.32,
+                    j * 16 + random(-12, -4)
+                );
+                const r = random(0.574, 1.144);
+                tree.setLocalScale(r, r * random(0.861, 1.381), r);
+            }
+            if (town || random() < 0.48) {
+                const house = part('House', tile, s * random(18, 33) + 2.8, -0.348, random(-12, 12), 90 * s);
+                const f = random(0.7, 1.237);
+                house.setLocalScale(f, f, f);
+            }
+            for (let j = 0; j < 5; j++)
+                bushes.blob(
+                    s * random(26, 42),
+                    -0.45,
+                    random(-16, 16),
+                    5.87,
+                    random(3.043, 8.094),
+                    6.95,
+                    foliage[j],
+                    0.227,
+                    5,
+                    9
+                );
+        }
+        if (!town || z > 41) draw('Post', pole, matte, tile, town ? -8.77 : -3.79, 0, 9);
+        hills.add(tile, grass, false);
+        bushes.add(tile, leaf, false);
+    }
+    return (depth) => {
+        for (const { tile, detail, z } of tiles) {
+            tile.enabled = abs(z - depth) < 203;
+            detail.enabled = abs(z - depth) < 52;
+        }
+    };
+}
+
+// The three onlookers stay in place before and after the reaction shot.
+// Each rocks about the hips, with a different rhythm for the head and arms.
+function platformReaction(country) {
+    const trio = [
+        ['Clerk', -3.48, 1231.25, 79, 1.055],
+        ['Visitor', -3.23, 1232.33, 99, 0.958],
+        ['Porter', -3.39, 1233.36, 114, 1.018]
+    ].map(([name, x, z, yaw, scale], i) => {
+        const anchor = node('Onlooker', country, x, 1.091, z);
+        anchor.setLocalEulerAngles(0, yaw, 0);
+        anchor.setLocalScale(scale, scale, scale);
+        contact(anchor, 0, 0.81, 0.62, 0.005);
+        const { body, limbs } = figure(name, anchor, 0, 0, 0, 0);
+        const head = part(name + 'Head', body);
+        const smile = part(name + 'Smile', head, 0, -1.539, 0);
+        const delay = [0.13, 0, 0.24][i];
+        return (t) => {
+            const u = t - 305.67 - delay;
+            const laugh = range(u, 0, 0.27) - range(u, 1.55, 2.24);
+            const beat = sin((15.2 + i * 1.53) * u + 0.5 * i);
+            const lift = sin(5.3 * u + i * 2);
+            const lean = (5 + beat * 4.3 + lift * 6) * laugh;
+            const rad = (lean * PI) / 180;
+            body.setLocalPosition(0, 0.845 * (1 - cos(rad)), -0.845 * sin(rad));
+            body.setLocalEulerAngles(lean, 0, 0);
+            head.setLocalEulerAngles(
+                (-12 + beat * 8.6 - lift * 7) * laugh,
+                (i - 1) * lift * 11 * laugh,
+                (-5 + i * 4 + lift * 3) * laugh
+            );
+            smile.setLocalScale(1, 0.17 + laugh * (0.73 + 0.26 * beat), 1);
+            for (const { leg, arm, sign } of limbs) {
+                leg.setLocalEulerAngles(-lean, 0, 0);
+                const raised = (i === 1 && sign === 1) || (i === 2 && sign === -1);
+                const swing = raised ? -116 + 13 * beat : -23 + 9 * beat;
+                arm.setLocalEulerAngles(swing * laugh, 0, sign * (raised ? 14 : -9) * laugh);
+            }
+        };
+    });
+    return (t) => {
+        for (const pose of trio) pose(t);
+    };
+}
+
+export function buildRailway() {
+    const breeze = weather();
+    const visible = countryside();
+    for (const z of [661, 1033]) part('Bridge', app.root, 2.8, -0.25, z);
+    const sails = [186, 725].map((z) => {
+        const mill = node('Mill', app.root, -20, 0, z);
+        mill.setLocalEulerAngles(0, 68, 0);
+        part('Mill', mill);
+        return part('Sails', mill);
+    });
+    const town = node('Knapford');
+    const country = node('Wayside station');
+    part('Sign', town, 10.05, 1.091, -28, -90);
+    part('Sign', town, -4.96, 1.091, 46.56, 90);
+    for (let i = 0; i < 13; i++) part('Station', town, 2.8, 0, -48 + 8 * i);
+    for (const s of [-1, 1]) {
+        for (const end of [-1, 1]) {
+            part('Ramp', town, 2.8 + s * 4.6485, 0, end * 52).setLocalScale(s, 1, end);
+        }
+    }
+    // Each bay fits inside its track spacing, including its roof overhang.
+    for (const x of [-5.6, 0, 5.6]) part('Shed', town, x, -0.2, -79).setLocalScale(0.73, 1, 1);
+    for (const z of [-38, -13, 15, 37]) {
+        part('Bench', town, -5.48, 1.098, z, 90);
+        part('Bench', town, 10.43, 1.098, z, -90);
+    }
+    // The boarding parties live with their assigned coach doors.
+    // People seeing them off stay clear of all the door swings.
+    const waiting = [];
+    for (const z of [-3.85, 2.44, 8.19, 17.68, 23.88, 31.52]) {
+        const person = figure('Man', town, 10.82, 1.091, z, -79 + 16 * sin(z));
+        waiting.push({ body: person.body, pose: waitingPose(person, z) });
+    }
+    for (const z of [-5.47, 21.65, 36.92]) part('Driver', town, -4.88, 1.091, z, 95);
+    part('Driver', town, -2.77, 1.091, -40, 71);
+    // Keep the entire sweep, including the cloth, inside the platform.
+    const guard = part('Guard', town, -3.91, 1.091, 40.5, 14);
+    contact(guard, 0.046, 0.77, 0.55, 0.004);
+    const flag = part('Flag', guard);
+    part('Clock', town, -2.51, 5, 32.15);
+    const hour = part('Hour', town, -2.51, 5, 32.15);
+    const minute = part('Minute', town, -2.51, 5, 32.15);
+    part('Signal', town, -2.508, 0, 57.03);
+    const arm = part('Arm', town, -2.508, 0, 57.03);
+    part('SignalBox', town, -10.62, -0.321, 61);
+    part('SignalBox', town, 17.803, -0.321, 72);
+    for (let i = 0; i < 3; i++) {
+        const cabin = part('House', town, 16.908, -0.285, -28 + 21 * i);
+        cabin.setLocalScale(1.328, 1.58, 1.37);
+    }
+    // Leave the sloping platform and its foot clear of the parked wagons.
+    const stops = new Batch();
+    for (const end of [-1, 1]) {
+        for (const x of [-6.665, -4.535]) {
+            stops.box(x, 0.46, end * 61.12, 0.185, 1.08, 0.262, 0x44332b);
+            stops.box(x, 0.962, end * 61.305, 0.57, 0.327, 0.15, 0xe4dbce);
+        }
+        stops.box(-5.6, 0.956, end * 61.19, 3.012, 0.394, 0.153, 0xad3925);
+    }
+    stops.add(town);
+    for (let j = 0; j < 5; j++) {
+        const truck = part('Mineral', town, -5.6, 0, 64.95 + j * 7.086);
+        const load = part('MineralLoad', truck, 0, [0, -0.23, -0.09, -0.45, -0.07][j], 180 * (j % 2));
+        if (j === 3) load.enabled = false;
+        contact(truck, 0, 3.96, 9.16);
+    }
+
+    // Stop the level paving a little short of the water crane, leaving room
+    // for a full ramp at each end. The trackside edges line up with the coping.
+    const small = new Batch();
+    const start = 1223.56,
+        end = start + 64;
+    for (let i = 0; i < 8; i++) part('Platform', country, -1.8915, 0, start + 4 + 8 * i).setLocalScale(-1, 1, 1);
+    part('Ramp', country, -1.8915, 0, start).setLocalScale(-1, 1, -1);
+    part('Ramp', country, -1.8915, 0, end).setLocalScale(-1, 1, 1);
+    for (let j = 0; j < 7; j++) {
+        small.box(-5.1, 3.02, 1231 + 7 * j, 0.167, 4.356, 0.167, 0x32594e);
+        small.box(-5.1, 5.136, 1231 + 7 * j, 5.027, 0.239, 0.179, 0xeee7d8);
+    }
+    small.box(-5, 5.309, 1252, 5.331, 0.154, 48.146, 0x3e544d);
+    small.box(-2.38, 5.113, 1252, 0.139, 0.373, 48.172, 0xf7ebd8);
+    // The crane sits on a plinth above the grass, level with its cast base.
+    small.box(-3.51, -0.26, 1297.145, 1.49, 0.30, 1.49, 0x797771);
+    small.add(country);
+    const react = platformReaction(country);
+    const spectators = [];
+    for (let j = 2; j < 12; j++) {
+        const person = figure(
+            ['Guard', 'Lady', 'Man', 'Driver'][j % 4],
+            country,
+            random(-4.57, -2.63),
+            1.104,
+            1230 + j * 3,
+            random(20, 119)
+        );
+        if (person.limbs.length) spectators.push(waitingPose(person, j));
+    }
+    for (let j = 0; j < 3; j++) part('House', country, -10.419, 0.066, 1234 + j * 16, 90);
+    part('Bench', country, -4.839, 1.103, 1234, 90);
+    part('SignalBox', country, 13.43, -0.3, 1295);
+    part('Tank', country, -3.51, 0, 1297.145, 180);
+    const fillTank = waterStop(country);
+    const driver = part('Driver', country, -4.667, -0.366, 1297.27, 72);
+    contact(driver, 0, 0.8, 0.55, 0.005);
+    const fly = gulls();
+    const barrow = luggageBarrow(town, contact);
+    return (t, z) => {
+        const time = breeze(t);
+        fly(t);
+        visible(z);
+        for (const rotor of sails) rotor.setLocalEulerAngles(0, 0, time * 19 + 6 * sin(time * 0.82));
+        town.enabled = z < 298;
+        if (town.enabled) barrow(t);
+        country.enabled = z > 1055;
+        if (country.enabled) {
+            react(t);
+            for (const pose of spectators) pose(t);
+        }
+        // The signalman puts the starter back to danger after the train
+        // has passed. Give the long wooden arm a small settling movement.
+        const clear = range(t, 195.12, 195.82) - range(t, 246.8, 247.42);
+        const settle = (u) => u < 0 ? 0 : 2.8 * sin(21 * u) * Math.exp(-6 * u);
+        arm.setLocalEulerAngles(0, 0, 43 * clear + settle(t - 195.82) - settle(t - 247.42));
+        // Hold five to eight for the first insert. Only the last minute
+        // passes in the second close-up, as the clock strikes eight.
+        const minutesLeft = 5 - 4 * range(t, 119.49, 194.9) - range(t, 196.69, 197.49);
+        hour.setLocalEulerAngles(0, 0, 0.5 * minutesLeft);
+        minute.setLocalEulerAngles(0, 0, 6 * minutesLeft);
+        const raised = range(t, 198.57, 199.23) - range(t, 200.56, 201.68);
+        const swing = sin((t - 199.23) * 7.6) * raised;
+        flag.setLocalEulerAngles(-5 * raised, 9 * swing, -79 + 96 * raised + 17 * swing);
+        for (const { body, pose } of waiting) {
+            body.enabled = t > 76;
+            if (body.enabled) pose(t);
+        }
+        fillTank(t);
+    };
+}

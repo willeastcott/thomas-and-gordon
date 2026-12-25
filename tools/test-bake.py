@@ -1,0 +1,181 @@
+"""Validate the saved Blender visibility scene against the runtime GLB."""
+from pathlib import Path
+import bpy
+import gzip
+import json
+import struct
+import numpy as np
+
+source = Path(__file__).resolve().parents[1]
+doc = gzip.decompress((source/'public/media/railway.glb.gz').read_bytes())
+end = 20 + struct.unpack_from('<I', doc, 12)[0]
+glb = json.loads(doc[20:end])
+scene = bpy.data.scenes['AO - baked visibility']
+assert bpy.context.scene.name == 'Thomas and Gordon'
+assert len(scene.objects) == len(glb['nodes'])
+def fittings(collection,prefix):
+    return [obj for obj in bpy.data.collections[collection].objects if obj.name.startswith(prefix)]
+
+beams='07   Buffers, lamps & couplings'
+frame='06   Running board & frame'
+irons=sorted(fittings(beams,'Lamp iron blade'),key=lambda obj:obj.location.x)
+lamp=next(obj for obj in fittings(beams,'Oil lamp') if obj.location.y<0)
+assert len(irons)==3 and abs(irons[0].location.x-lamp.location.x)<1e-5
+assert abs(irons[1].location.x)<1e-5 and abs(irons[2].location.x+irons[0].location.x)<1e-5
+plates=fittings(frame,'Front frame plate')
+assert len(plates)==2 and not fittings(frame,'Deck rib')
+assert all(p.dimensions.y>.8 and p.dimensions.x<.065 and p.dimensions.z>.39 for p in plates)
+deck,=fittings(frame,'Running board')
+rear=[p.co.z+deck.location.z for p in deck.data.vertices if p.co.y+deck.location.y>0]
+assert rear and min(rear)>1.469 and abs(max(rear)-1.534)<1e-5
+print('Verified Thomas lamp irons, frame plates and level rear deck.')
+gordon=fittings('Gordon','Swept front frame plate')
+assert len(gordon)==2
+for plate in gordon:
+    # Full span of the longer, shallower sweep, including the hidden heel.
+    vertices=np.array([tuple(plate.matrix_local @ v.co) for v in plate.data.vertices])
+    assert np.allclose(np.ptp(vertices,axis=0),[.062,1.824,.638],atol=1e-5)
+    assert np.allclose(vertices.min(axis=0)[1:],[-6.746,1.238],atol=1e-5)
+saddle,=fittings('Gordon','Smokebox saddle')
+saddle_y=min((saddle.matrix_local @ v.co).y for v in saddle.data.vertices)
+casings=fittings('Gordon','Outside steam pipe casing')
+assert len(casings)==2
+for pipe in casings:
+    points=np.array([tuple(pipe.matrix_local @ v.co) for v in pipe.data.vertices])
+    levels=np.unique(points[:,2])
+    sections=[points[points[:,2]==z] for z in levels]
+    # In profile both end planes are vertical. Head-on, only the transverse
+    # width changes as the sides run up into the barrel.
+    for section in sections:
+        ends=[section[:,1].min(),section[:,1].max()]
+        assert np.allclose(ends,[saddle_y-.33,saddle_y+.33],rtol=0,atol=1e-5),pipe.name
+    outer=np.array([np.abs(section[:,0]).max() for section in sections])
+    inner=np.array([np.abs(section[:,0]).min() for section in sections])
+    assert np.all(np.diff(outer)<0) and np.all(np.diff(inner)>0)
+    assert np.all(np.hypot(sections[-1][:,0],levels[-1]-3.246)<1.218)
+print('Verified vertical pipe edges in profile and inclined sides in front view.')
+assert saddle_y-(-5.626)>.9, 'No clear overhang below the front of the smokebox'
+front=min(fittings('Gordon','Beam'),key=lambda obj:obj.location.y)
+assert abs(front.location.y+6.864)<1e-5
+for part in fittings('Gordon','Lamp iron foot'):
+    assert abs(part.location.y-front.location.y-.266)<1e-5
+print('Verified saddle at pipe centreline and extended front beam with lamp irons.')
+# Check the flanges against the entire underside of the sloped apron,
+# including between vertices where the leading wheel comes closest.
+bottom={}
+for obj in fittings('Gordon','Swept footplate'):
+    for v in obj.data.vertices:
+        _,y,z=obj.matrix_local @ v.co
+        bottom[y]=min(z,bottom.get(y,z))
+edge=np.array(sorted(bottom.items()))
+segments=np.diff(edge,axis=0)
+def tyre_envelope(name):
+    tyre=next(n for n in glb['nodes'] if n['name']==name)
+    position=glb['meshes'][tyre['mesh']]['primitives'][0]['attributes']['POSITION']
+    half_width,flange,_=glb['accessors'][position]['max']
+    return np.array(tyre['translation']),half_width,flange
+bogie=[tyre_envelope('TyreGcarry'+str(i)) for i in range(2)]
+axles=[]
+for i,((_,up,forward),_,flange) in enumerate(bogie):
+    axles.append(-forward)
+    delta=np.array([-forward,up])-edge[:-1]
+    t=np.clip((delta*segments).sum(axis=1)/(segments**2).sum(axis=1),0,1)
+    clearance=np.linalg.norm(delta-segments*t[:,None],axis=1).min()-flange
+    assert clearance>.03, (i,clearance)
+    print('Bogie axle',i+1,'clearance to apron:',round(clearance,4))
+assert abs(axles[0]-front.location.y-1.219)<1e-5
+assert abs(axles[1]-axles[0]-1.429)<1e-5
+frames=fittings('Gframe','Bogie frame')
+assert len(frames)==2
+for frame in frames:
+    span=[(frame.matrix_local @ v.co).y for v in frame.data.vertices]
+    assert np.allclose([min(span),max(span)],[axles[0]-.157,axles[1]+.157],atol=1e-5)
+for y in axles:
+    for fitting in ('Spring','Bearing','End cap'):
+        assert sum(abs(o.location.y-y)<1e-5 for o in fittings('Gframe',fitting))==2
+# The rear pair runs behind the cylinder jackets in profile. Check the
+# rotating tyre envelope against both jackets and the first driving wheel.
+jackets=fittings('Gframe','Cylinder casing')
+assert len(jackets)==2
+inner=min(abs((o.matrix_local @ v.co).x) for o in jackets for v in o.data.vertices)
+rear,half_width,rear_flange=bogie[1]
+driver,_,driver_flange=tyre_envelope('TyreGw0')
+side_gap=inner-half_width
+driver_gap=np.linalg.norm(driver-rear)-rear_flange-driver_flange
+assert side_gap>0 and driver_gap>0
+outlets=fittings('Gframe','Drain outlet')
+assert len(outlets)==2
+for outlet in outlets:
+    points=np.array([tuple(outlet.matrix_local @ v.co) for v in outlet.data.vertices])
+    assert np.abs(points[:,0]).min()>half_width
+    assert points[:,1].min()<min(o.location.y for o in jackets)-.73
+    assert points[:,2].max()<min(o.location.z for o in jackets)-1.087/2
+print('Bogie tyre clearance to cylinder and first driver:',round(side_gap,4),round(driver_gap,4))
+cheeks=fittings('Gordon','Curved tender side')
+assert len(cheeks)==2
+for side in cheeks:
+    # Both ends must finish below the raised coal space, with a matching
+    # curved cutaway on either side of the centre section.
+    yz=np.array([(v.co.y+side.location.y,v.co.z+side.location.z) for v in side.data.vertices])
+    assert yz[:,1].max()>4.3
+    assert yz[yz[:,0]<6.3,1].max()<3.4 and yz[yz[:,0]>12.7,1].max()<3.4
+barrel,=fittings('Gordon','Cylindrical boiler and firebox')
+xyz=np.array([tuple(barrel.matrix_local @ v.co) for v in barrel.data.vertices])
+x,y,z=xyz.T
+round_surface=(y<=2.58501)|(z>=3.246-1e-5)
+assert np.allclose(np.hypot(x[round_surface],z[round_surface]-3.246),1.181,atol=2e-6,rtol=0)
+for station in np.unique(y[y>=3.0629]):
+    select=(y==station)&(z<3.246-1e-5)
+    for level in np.unique(z[select]):
+        half=abs(x[select&(z==level)]).max()
+        assert abs(half-1.181-.144*((3.246-level)/1.903)**2)<2e-6
+bands=fittings('Gordon','Boiler band')
+bead,=fittings('Gordon','Rolled firebox edge')
+assert len(bands)==4
+for hoop in [*bands,bead]:
+    # A raked or skewed ring spans more than its material thickness in Y.
+    stations=np.array([(hoop.matrix_local @ v.co).y for v in hoop.data.vertices])
+    assert abs(np.ptp(stations)-(.036 if hoop==bead else .041))<2e-6,hoop.name
+print('Verified constant barrel and crown radius, lower flare and four vertical hoops.')
+print('Verified Gordon frame extensions, firebox edging and tender cutaways.')
+def top_of(obj):
+    return max((obj.matrix_local @ v.co).z for v in obj.data.vertices)
+roof,=fittings('Coach','Arched roof')
+cab,=fittings('Gordon','Arched roof')
+vents=fittings('Coach','Roof ventilator')
+assert abs(top_of(roof)-4.76)<.002
+assert len(vents)==9 and top_of(roof)<min(map(top_of,vents))<=max(map(top_of,vents))<top_of(cab)
+floor,=fittings('Coach','Floor')
+assert abs(top_of(floor)-1.295)<.001
+print('Checked coach roof, vents and boarding floor height.')
+total=0
+for node in glb['nodes']:
+    obj = scene.objects['AO '+node['name']]
+    assert obj.data.color_attributes.get('AO') is None
+    primitive = glb['meshes'][node['mesh']]['primitives'][0]
+    attr = primitive['attributes']
+    coords = glb['accessors'][attr['TEXCOORD_0']]
+    block = glb['bufferViews'][coords['bufferView']]
+    count = coords['count']
+    assert count == len(obj.data.vertices)
+    packed = np.frombuffer(doc, dtype='<f4',count=count*2,offset=end+8+block['byteOffset']).reshape((-1,2))
+    loops=np.empty(len(obj.data.loops),dtype='i')
+    obj.data.loops.foreach_get('vertex_index',loops)
+    data = np.empty(len(loops)*2,dtype='f')
+    obj.data.uv_layers['AO'].uv.foreach_get('vector',data)
+    data=data.reshape((-1,2))
+    data[:,1]=1-data[:,1]
+    assert np.allclose(data,packed[loops],atol=1e-6), node['name']
+    binding=glb['materials'][primitive['material']]['occlusionTexture']
+    image=glb['images'][glb['textures'][binding['index']]['source']]
+    view=glb['bufferViews'][image['bufferView']]
+    start=end+8+view['byteOffset']
+    tex=next(n.image for n in obj.data.materials[0].node_tree.nodes if n.type=='TEX_IMAGE')
+    assert tex.colorspace_settings.name=='Non-Color'
+    assert tex.packed_file.data == doc[start:start+view['byteLength']],node['name']
+    total+=tex.size[0]*tex.size[1]
+for engine,default in [('T','grin'),('G','smug')]:
+    for mood in ['smug','grin','doze','sour','gasp','tired']:
+        obj=scene.objects['AO '+engine+mood]
+        assert obj.hide_viewport == (mood != default)
+print('Verified Blender and GLB UVs and packed maps with', total, 'texels across', len(scene.objects), 'mesh groups.')

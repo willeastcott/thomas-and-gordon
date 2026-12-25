@@ -1,0 +1,58 @@
+# Thomas & Gordon
+
+[**Play the story**](https://willeastcott.github.io/thomas-and-gordon/) · [Storyboard](docs/storyboard.jpg) · [How it works](docs/production.md)
+
+Thomas is supposed to go back to the yard after helping the express out of Knapford. Gordon has other ideas.
+
+A five-minute, 57-second miniature railway story in 85 shots. PlayCanvas renders the trains, stations and countryside in real time. Move your pointer across the picture to look around a shot, even while the story is paused.
+
+[![Thomas and Gordon in fifteen frames from the live player](docs/storyboard.jpg)](https://willeastcott.github.io/thomas-and-gordon/)
+
+## Watch and explore
+
+Use a WebGL 2 browser with AAC playback support. Select **Play story** to start the narration.
+
+| Control | Action |
+| --- | --- |
+| Click the picture, Space or K | Play or pause |
+| Move the pointer or drag on a touchscreen | Look around, then ease back to the original view |
+| P or the layers button | Toggle parallax |
+| Phone button on supported devices | Enable tilt relative to the current orientation |
+| Timeline or left and right arrows | Seek or skip five seconds |
+| M / F | Toggle sound / fullscreen |
+| Hold A / R | Compare the scene without baked shadows / scenery reflections |
+
+Camera parallax starts disabled if the device requests reduced motion. Tilt is optional and may require sensor permission.
+
+Try pausing on Gordon at **1:23** and looking from side to side. Around **2:00** a porter wheels luggage behind the passengers. At **4:31** watch the fence as the express approaches the bridge. The wind, passing shadows, glances and gulls vary a little on each replay.
+
+## Run locally
+
+Use Node.js 24 and npm. The model, scenery reflections and narration are included.
+
+```sh
+npm ci
+npm run dev
+```
+
+`npm run build` makes a web version in `dist/` and a self-contained **Thomas and Gordon.html** for offline playback. Double-click the HTML file to play it in Chrome. Use `npm run preview` to test the web build.
+
+## Project guide
+
+| Location | Contents |
+| --- | --- |
+| [src](src/) | PlayCanvas scene, camera, animation, lighting and controls |
+| [public/media](public/media/) | Compressed glTF model, reflection atlas and narration |
+| [models](models/) | Editable Blender scene and checksums for the 127 packed ambient occlusion maps |
+| [tools](tools/) | Blender model generation, lighting bakes, packaging, captures and tests |
+| [docs](docs/) | Storyboard and production notes |
+
+After building, run `npm test` with Google Chrome installed. The tests cover the linkage geometry, baked maps, controls, offline playback, seeking and replay. See the [production notes](docs/production.md) for additional tests and model builds.
+
+[GitHub Actions](.github/workflows/pages.yml) checks the model and publishes `dist/` to GitHub Pages on pushes to `main`.
+
+## Credits
+
+An unofficial adaptation of *Thomas and Gordon* from *The Railway Series* by the Rev. W. Awdry, narrated by Johnny Morris. The miniature designs draw on the 1984 television series. The story, characters and recording belong to their respective rights holders.
+
+Made with [PlayCanvas](https://playcanvas.com/) and [Blender](https://www.blender.org/).

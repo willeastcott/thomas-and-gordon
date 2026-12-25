@@ -1,0 +1,246 @@
+import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
+import assert from 'node:assert/strict';
+
+// Load the same modules as the dev player to inspect world-space mesh bounds.
+// The packaged file and real audio playback are exercised by test.mjs.
+const server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
+let browser;
+try {
+    await server.listen();
+    browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] });
+    const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+    page.on('pageerror', console.error);
+    await page.goto(server.resolvedUrls.local[0]);
+    await page.locator('#start').click();
+    const result = await page.evaluate(async () => {
+        const { app, sky } = await import('/src/engine.js');
+        const { positions, OFFSET } = await import('/src/actors.js');
+        const audio = document.querySelector('audio');
+        audio.pause();
+        // Advance the clock synchronously so no sample depends on the display refresh rate.
+        let now;
+        Object.defineProperty(audio, 'currentTime', { configurable: true, get: () => now });
+        const flag = app.root.findByName('Flag').render.meshInstances[0];
+        const engine = app.root.findByName('G');
+        const coach = app.root.findByName('Coach');
+        const train = [...engine.findComponents('render'), coach.render]
+            .flatMap((c) => c.meshInstances)
+            .filter((m) => m.node.name !== 'Billow');
+        let gap = Infinity;
+        let low = Infinity;
+        let high = -Infinity;
+        for (let i = 0; i <= 390; i++) {
+            now = 198.53 + i / 120;
+            app.fire('update', 1 / 120);
+            // Bounding boxes are conservative even if the actual triangles do not touch.
+            const left = Math.min(...train.map((m) => m.aabb.getMin().x));
+            gap = Math.min(gap, left - flag.aabb.getMax().x);
+            low = Math.min(low, flag.aabb.getMax().y);
+            high = Math.max(high, flag.aabb.getMax().y);
+        }
+        let maxChange = 0;
+        for (let i = 0; i <= 12600; i++) {
+            const p = positions(206 + i / 120);
+            maxChange = Math.max(
+                maxChange,
+                Math.abs(p.cz - p.z - 10.555),
+                Math.abs(p.gz - p.z - OFFSET),
+                Math.abs(p.cx - p.x)
+            );
+        }
+        const release = positions(317.8);
+        const flow = [];
+        for (now of [338, 340.8, 341.5, 345.65, 346.2, 349, 343]) {
+            app.fire('update', 1 / 120);
+            flow.push(app.root.findByName('Falling water').enabled);
+        }
+        const renders = app.root.findComponents('render');
+        const parts = (name) => renders.filter((c) => c.entity.name === name).map((c) => c.meshInstances[0]);
+        const pose = (t) => {
+            now = t;
+            app.fire('update', 1 / 120);
+        };
+        const coaches = parts('Coach').map((m) => m.node);
+        const doors = parts('CoachDoor').map((m) => m.node);
+        const seated = () =>
+            coaches.reduce((n, c) => n + c.children.filter((e) => e.name === 'Man' || e.name === 'Lady').length, 0);
+        const closed = () => doors.every((d) => d.forward.z < -0.99999);
+        const phases = [];
+        for (const t of [190.22, 192.05, 194.85, 248, 190.22, 194.85]) {
+            pose(t);
+            phases.push([closed(), doors.filter((d) => d.forward.z > 0).length, seated()]);
+        }
+        let closureClear = true;
+        for (let i = 0; i < 111; i++) {
+            pose(192.82 + i / 60);
+            for (const door of doors) {
+                if (door.forward.z > 0) continue;
+                const centre = door.getLocalPosition().z + 0.626;
+                closureClear &&= door.parent.children.some(
+                    (e) =>
+                        (e.name === 'Man' || e.name === 'Lady') &&
+                        Math.abs(e.getLocalPosition().z - centre) < 0.5 &&
+                        e.getLocalPosition().x > -0.95
+                );
+            }
+        }
+        const thomas = parts('TBuffer')[0],
+            tender = parts('TenderBuffer')[0];
+        const rear = coaches[0].findByName('CoachRearBuffer').render.meshInstances[0];
+        const front = coaches[2].findByName('CoachFrontBuffer').render.meshInstances[0];
+        const impacts = [];
+        for (const [t, a, b] of [
+            [140.96, thomas, rear],
+            [185.29, front, tender]
+        ]) {
+            let peak = 0,
+                error = 0;
+            for (let i = 0; i <= 120; i++) {
+                pose(t + i / 120);
+                peak = Math.max(peak, Math.abs(a.node.getLocalPosition().z));
+                error = Math.max(error, Math.abs(a.aabb.getMax().z - b.aabb.getMin().z));
+            }
+            impacts.push({ peak, error, settled: Math.abs(a.node.getLocalPosition().z) });
+        }
+        const hands = ['Hour', 'Minute'].map((name) => app.root.findByName(name));
+        const clockAngles = [117.47, 119.48, 196.69, 197.49, 118.2].map((t) => {
+            pose(t);
+            return hands.map((hand) => Number(hand.getLocalEulerAngles().z.toFixed(2)));
+        });
+        const drains = engine.findByName('Cylinder drain steam');
+        const outlet = drains.getLocalPosition();
+        const jet = drains.children[0].render.meshInstances[0];
+        const steam = [200.86, 201.56, 201.8, 202.34, 203.53, 224.12, 202.34].map((t) => {
+            pose(t);
+            return drains.enabled ? Math.round(jet.material.getParameter('elapsed').data * 1000) : null;
+        });
+        const forward = outlet.z > 5 && outlet.y < 0.48 && jet.aabb.getMin().z >= drains.getPosition().z - 0.001;
+        // A sleeping faceplate replaces both eyes. Verify the swaps in
+        // playback order and after scrubbing backwards across each cue.
+        const faceChanges = [
+            ['G', 73.64, 'doze'], ['G', 73.67, 'gasp'], ['G', 85.79, 'tired'],
+            ['G', 85.81, 'doze'], ['G', 93.43, 'gasp'], ['G', 86.9, 'doze'],
+            ['T', 123.88, 'doze'], ['T', 123.9, 'gasp'], ['T', 115, 'doze'],
+            ['T', 347.2, 'doze'], ['T', 348.2, 'grin']
+        ];
+        const expressions = ['grin', 'smug', 'sour', 'gasp', 'tired', 'doze'];
+        const faces = faceChanges.every(([tag, t, mood]) => {
+            pose(t);
+            return expressions.every((e) => parts(tag + e)[0].node.enabled === (e === mood)) &&
+                ['eyeL', 'eyeR'].every((e) => parts(tag + e)[0].node.enabled === (mood !== 'doze'));
+        });
+        delete audio.currentTime;
+        const ramps = parts('Ramp');
+        const rampEnd = Math.max(...ramps.filter((r) => r.node.getPosition().z < 100).map((r) => r.aabb.getMax().z));
+        const wagons = parts('Mineral');
+        const firstWagon = Math.min(...wagons.map((w) => w.aabb.getMin().z));
+        const glass = [...parts('CoachGlass'), ...parts('CoachDoorGlass')];
+        const bed = parts('Ballast')[0].material;
+        const tyres = renders.filter((c) => c.entity.name.startsWith('Tyre'));
+        const motion = renders.filter((c) => c.entity.name.startsWith('Gear'));
+        const whistles = [...parts('TWhistle'), ...parts('GWhistle')];
+        const enamels = ['Thomas', 'Gordon', 'Gframe', 'Tw0', 'Gw0'].map((name) => parts(name)[0].material);
+        const track = {
+            paint: enamels.every(
+                (m) => m.clearCoat > 0.25 && m.clearCoatGloss > 0.8 && m.aoMap && m.getShaderChunks().has('glossPS')
+            ),
+            tyres: tyres.length,
+            silver:
+                motion.length === 21 &&
+                motion.every(
+                    ({ meshInstances: [{ material: m }] }) =>
+                        m.metalness >= 0.94 && m.gloss >= 0.84 && m.aoMap && m.getShaderChunks().has('reflectionEnvPS')
+                ),
+            wheelMounts: tyres.every(
+                ({ entity, meshInstances }) =>
+                    entity.parent.name === entity.name.slice(4) &&
+                    entity.getLocalPosition().lengthSq() === 0 &&
+                    meshInstances[0].material.getParameter('wheelVisibility')?.data.height === 24 &&
+                    meshInstances[0].material.metalness >= 0.95 &&
+                    meshInstances[0].material.gloss > 0.88
+            ),
+            whistles: whistles.length === 2 && whistles.every((m) => m.material.metalness > 0.8),
+            wagons: wagons.length,
+            clear: firstWagon > rampEnd,
+            ramps: ramps.length,
+            panes: coaches.map((c) =>
+                glass
+                    .filter((g) => g.node.isDescendantOf(c))
+                    .reduce((count, g) => count + g.mesh.primitive[0].count / 6, 0)
+            ),
+            transparent: glass.every((g) => !g.material.depthWrite && g.material.opacity < 1 && !g.castShadow),
+            stone: Boolean(bed.diffuseMap && bed.normalMap)
+        };
+        return {
+            faces,
+            clockAngles,
+            steam,
+            forward,
+            phases,
+            closureClear,
+            impacts,
+            track,
+            gap,
+            lift: high - low,
+            maxChange,
+            release: release.cz - release.z - 10.555,
+            flow,
+            sky: sky.cloudType
+        };
+    });
+    assert(result.faces, 'Both eyes must disappear on the sleeping plate and return on waking');
+    console.log('Verified closed lids, waking and reverse seeking for both engines.');
+    assert.deepEqual(result.clockAngles, [
+        [2.5, 30],
+        [2.5, 30],
+        [0.5, 6],
+        [0, 0],
+        [2.5, 30]
+    ]);
+    console.log('Verified both hands at 7:55, 7:59 and 8:00, then back to 7:55.');
+    assert.deepEqual(result.steam, [null, null, 220, 760, null, null, 760]);
+    assert(result.forward, 'The steam must start below the cylinders and travel forward');
+    console.log('Verified the cylinder drain cue, position, shutoff and reverse seek.');
+    assert(result.lift > 0.5, 'The guard must raise his flag');
+    assert.deepEqual(result.phases, [
+        [true, 0, 0],
+        [false, 15, 0],
+        [true, 0, 15],
+        [true, 0, 15],
+        [true, 0, 0],
+        [true, 0, 15]
+    ]);
+    assert(result.closureClear, 'A door started closing before its passenger was inside');
+    for (const impact of result.impacts) {
+        assert(impact.peak > 0.05 && impact.peak < 0.08 && impact.settled < 0.004, JSON.stringify(impact));
+        assert(impact.error < 0.001, 'Buffer faces separated or intersected: ' + JSON.stringify(impact));
+    }
+    console.log('Verified 15 doors and passengers, reverse seeking, contact and recovery of both buffer pairs.');
+    assert(result.gap > 0, 'The flag sweep must clear the train');
+    assert(result.maxChange < 1e-6, 'Thomas must stay attached for the departure and run');
+    assert(result.release > 5, 'Thomas must be released at the later stop');
+    assert.deepEqual(result.flow, [false, true, true, true, false, false, true]);
+    assert.equal(result.sky, 'volumetric');
+    assert.deepEqual(result.track, {
+        paint: true,
+        tyres: 15,
+        silver: true,
+        wheelMounts: true,
+        whistles: true,
+        wagons: 5,
+        clear: true,
+        ramps: 6,
+        panes: [24, 24, 24],
+        transparent: true,
+        stone: true
+    });
+    console.log('Verified six platform ramps, siding clearance, ballast maps and 72 transparent window panes.');
+    console.log('Verified silver valve gear, 24 steel tyres on 12 axles and polished brass on both engines.');
+    console.log('Verified glossy enamel and individual AO maps on painted assemblies.');
+    console.log('Verified the flag wave, coupling, release, water and volumetric clouds.');
+    console.log('Minimum lateral clearance in 391 poses:', result.gap.toFixed(3), 'scene units.');
+} finally {
+    await browser?.close();
+    await server.close();
+}

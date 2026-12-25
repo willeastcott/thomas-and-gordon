@@ -1,0 +1,68 @@
+"""Check for coplanar faces on assembled models, directly in the distributed GLB."""
+from planes import overlaps
+import gzip
+from pathlib import Path
+import numpy as np
+import struct
+import json
+
+doc=gzip.decompress((Path(__file__).resolve().parents[1]/'public/media/railway.glb.gz').read_bytes())
+end=20+struct.unpack_from('<I',doc,12)[0]
+glb=json.loads(doc[20:end])
+parts={}
+def read(key,components):
+    attrib=glb['accessors'][key]
+    view=glb['bufferViews'][attrib['bufferView']]
+    dtype={5126:'<f4',5125:'<u4',5123:'<u2'}[attrib['componentType']]
+    return np.frombuffer(doc,dtype=dtype,offset=end+8+view['byteOffset'],
+                         count=attrib['count']*components).reshape(-1,components)
+
+for node in glb['nodes']:
+    primitive=glb['meshes'][node['mesh']]['primitives'][0]
+    points=read(primitive['attributes']['POSITION'],3)+node['translation']
+    indices=read(primitive['indices'],1).reshape(-1,3).astype('i')
+    parts[node['name']]=(points,indices)
+
+tested=set()
+def check(label,instances):
+    vs=[]; fs=[]; owners=[]; count=0
+    for part in instances:
+        name,offset,scale=(part,[0,0,0],[1,1,1]) if isinstance(part,str) else part
+        v,f=parts[name]
+        vs.append(v*scale+offset)
+        fs.append(f+count)
+        count+=len(v)
+        owners.extend([name]*len(f))
+        tested.add(name)
+    pairs=overlaps(np.vstack(vs),np.vstack(fs))
+    if pairs is not None:
+        a,b,areas,_=pairs
+        worst=areas.argmax()
+        raise AssertionError((label,owners[a[worst]],owners[b[worst]],areas[worst]))
+
+for tag,title,expr in [('T','Thomas','grin'),('G','Gordon','smug')]:
+    wheels=[key for key in parts if key.startswith(('Tr','Tw','TLid','TyreT') if tag=='T' else ('Gw','Gcarry','Gear','Gframe','TyreG'))]
+    extras=['TBuffer'] if tag=='T' else ['GordonGlass','TenderBuffer']
+    check(title,[title,tag+'Whistle',*extras,*wheels,tag+expr,tag+'eyeL',tag+'eyeR'])
+carriages=[]
+for j in range(3):
+    for name in ('Coach','CoachGlass','CoachDoor','CoachDoorGlass','CoachFrontBuffer','CoachRearBuffer'):
+        for dz in ((-5.528,-2.764,0,2.764,5.528) if 'Door' in name else (0,)):
+            carriages.append((name,[0,0,j*13.41+dz],[1,1,1]))
+check('carriages',carriages)
+for name in ('Man','Lady'):
+    check(name,[name,*[(name+limb,[0,0,0],[side,1,1]) for limb in ('Arm','Leg') for side in (-1,1)]])
+for name in ('Clerk','Visitor','Porter'):
+    check(name,[name,name+'Head',name+'Smile',*[(name+limb,[0,0,0],[side,1,1])
+          for limb in ('Arm','Leg') for side in (-1,1)]])
+check('wagons',[(name,[0,0,j*7.086],[1,1,1]) for j in range(2) for name in ('Mineral','MineralLoad')])
+check('platform ends',['Station',*[('Ramp',[s*4.6485,0,end*4],[s,1,end])
+                                  for s in (-1,1) for end in (-1,1)]])
+check('bays',[('Station',[0,0,j*8],[1,1,1]) for j in range(2)])
+check('wayside',['Platform',('Ramp',[0,0,-4],[1,1,-1]),('Ramp',[0,0,4],[1,1,1])])
+check('sheds',[('Shed',[x,0,0],[.73,1,1]) for x in [-5.6,0,5.6]])
+for pair in [('Flag','Guard'),('Mill','Sails'),('Clock','Hour','Minute'),('Signal','Arm')]:
+    check(pair[0],pair)
+for name in parts.keys()-tested:
+    check(name,[name])
+print('Checked',len(tested),'exported mesh groups including assembled engines, adjacent coaches and station bays.')

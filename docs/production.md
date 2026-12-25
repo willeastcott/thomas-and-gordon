@@ -1,0 +1,74 @@
+# Production notes
+
+[Play the story](https://willeastcott.github.io/thomas-and-gordon/) · [Project guide](../README.md) · [Storyboard](storyboard.jpg)
+
+## Staging the railway
+
+The narration drives the 85 shots in [direction.js](../src/direction.js). Each shot has a time, an anchor, a camera position, a target and a vertical field of view. A moving anchor follows an engine or coach. The player interpolates the camera relative to it, then applies the viewer’s orbit around the subject. Travel is limited near the platform columns, wagons and water crane.
+
+The player picks a new phase for the breeze on each replay. The scenery, steam and passengers use that phase and the recording time. Seeking back to the bridge reproduces the same take-off. The pointer response uses elapsed frame time so it still works with the narration paused.
+
+| Time | What to look for |
+| --- | --- |
+| 0:40 | A continuous move from Thomas’s boiler to his dome |
+| 1:13 and 2:03 | Gordon and Thomas wake up. Their eyes return as the faceplates change. |
+| 1:57 | The clock shows five to eight. At 3:17 the hands reach eight. |
+| 2:21 and 3:05 | A damped spring compresses the buffers as each pair makes contact. |
+| 3:10 | Fifteen coach doors swing open in staggered groups. Each closes after its passenger steps inside. |
+| 3:21 | Both cylinder drains shoot steam forward before Gordon starts. |
+| 3:28 | Thomas looks down the line as the camera reveals the train. He stays coupled until the stop. |
+| 3:44 | The camera tracks Gordon’s valve gear as the express accelerates. |
+| 4:31 | Four gulls leave the fence by the bridge. |
+| 5:06 | Three onlookers laugh as Thomas arrives out of breath. |
+| 5:40 | The tank lid opens under the crane. The stream narrows as it falls, refracts the scene and breaks into droplets. |
+
+## Building the illusion of a miniature railway
+
+Thomas and Gordon each have six interchangeable faceplates and two independently moving eyes. The sleeping faces cover the eyes completely. For close-ups the camera uses full-resolution depth of field with five blur rings. The focus distance and range follow the subject.
+
+Gordon has two leading axles, three coupled driving axles and one trailing axle. Each wheelset rolls at a rate set by its tyre radius. The 120° offset between outside crankpins follows the three-cylinder [Gresley A1](https://en.wikipedia.org/wiki/LNER_Gresley_Classes_A1_and_A3). The two outside [Walschaerts valve gears](https://railwaywondersoftheworld.com/valvegears2.html) connect the centre driver to a sliding crosshead. The solver constrains the valve spindle to its axis and keeps the rods at fixed lengths through changes of direction and cutoff. The internal cylinder and its conjugated gear are omitted.
+
+The [DynamicSkyEffect](https://api.playcanvas.com/engine/classes/DynamicSkyEffect.html) provides volumetric clouds and outdoor lighting. The enamel samples neighbouring panoramas from 476 positions along the tracks. Open areas in the atlas reveal the sky. A shared mirror camera renders the scenery for the side windows of all three coaches, clipped at the glass plane.
+
+Blender evaluates the moving parts individually. The exporter trims overlaps between coplanar faces, xatlas unwraps the surfaces and Warp traces 128 rays per covered texel. The same 127 grayscale maps are packed into the Blender file and glTF. The paint uses vertex RGB and the ambient occlusion uses the first UV set. Each engine has a 2048 × 2048 body map.
+
+The wheel maps rotate with their own hubs and spokes. A separate 128 × 24 texture stores visibility beneath the fixed frames and near the rails. Each tyre samples a row by angle around its axle. Red, green and blue represent the outer face, tread and inner flange. The lookup approximates sleepers as a continuous surface and excludes the moving rods.
+
+## Working in Blender
+
+Open [Railway.blend](../models/Railway.blend) in Blender 5.2. The **Thomas and Gordon** scene contains the editable model library. The spare faceplates are hidden. The **AO - baked visibility** scene shows the packed maps in Material Preview. White indicates an unoccluded surface.
+
+For a reproducible rebuild, edit the Python model generators in [tools](../tools/). Shared Thomas geometry lives in [tools/thomas](../tools/thomas/). [motion.js](../src/motion.js) supplies the valve gear dimensions to both the browser and Blender. Keep Node.js on the system path.
+
+The following PowerShell commands run from the project root and use Python 3.12 with uv. The model build overwrites the Blender library, glTF, texture checksums and wheel lookup. Save hand edits separately before rebuilding.
+
+```powershell
+uv venv --python 3.12 .work/tex
+uv pip install --python .work/tex/Scripts/python.exe -r tools/requirements-ao.txt
+$blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
+& $blender --background --factory-startup --python-exit-code 1 --python tools/build.py
+& $blender --background models/Railway.blend --python-exit-code 1 --python tools/test-bake.py
+& .work/tex/Scripts/python.exe tools/test-planes.py
+npm run build
+```
+
+The baker caches intermediate geometry and standalone textures under `.work/`. The uncompressed model is written to `.work/railway.glb`. Both versions of the player use the compressed model in `public/media/`.
+
+After rearranging the scenery or changing its lighting, run `npm run bake:probes` in Chrome before rebuilding the player. The probe cameras exclude trains, people, birds and steam. Camera and timing changes need only a player build.
+
+## Verification and captures
+
+Run `npm ci` and `npm run build` first. The browser tests use the locally installed Google Chrome through Playwright.
+
+| Command | Coverage |
+| --- | --- |
+| `npm test` | Model and linkage checks, embedded audio, playback, seeking and replay |
+| `npm run test:life` | Framing across all shots, pointer, touch, simulated tilt, reduced motion and reverse seeks |
+| `npm run test:station` | Doors, passengers, clock, guard, coupling, buffer springs, sleeping faces, steam and water |
+| `npm run test:depth` | Equal-depth comparisons at the beginning, middle and end of each shot |
+| `npm run test:dof` | Blur stability under a one-pixel camera shift |
+| `npm run test:wheel-shade` | Wheel visibility over a full revolution |
+| `npm run storyboard` | Fifteen live frames in [storyboard.jpg](storyboard.jpg) |
+| `node tools/preview.mjs --living` | Silent parallax and scenery clip in `previews/`. Requires FFmpeg. |
+
+The visual references include the 1984 episodes [Thomas and Gordon](https://www.imdb.com/title/tt1022322/), [Percy Runs Away](https://www.imdb.com/title/tt1035547/) and [Edward, Gordon and Henry](https://www.imdb.com/title/tt1203428/), and the seven-plank wagons in [A Guide to the Rolling Stock](https://thomastankmerch.blogspot.com/2018/01/a-guide-to-rolling-stock.html). The original narration is an AAC track. The player renders every shot directly from the 3D scene.

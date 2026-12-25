@@ -1,0 +1,147 @@
+import * as pc from 'playcanvas';
+import { app, camera, col, node } from './engine.js';
+
+// The three vehicles run on a straight line. The windows along the visible
+// side therefore share a single reflection plane and a single small target.
+export function coachReflections() {
+    const layer = new pc.Layer({ name: 'Window scenery' });
+    app.scene.layers.pushOpaque(layer);
+    const scenery = new Set([
+        'Station',
+        'Platform',
+        'Shed',
+        'House',
+        'SignalBox',
+        'Signal',
+        'Clock',
+        'Hour',
+        'Minute',
+        'Sign',
+        'Bench',
+        'Post',
+        'Scenery',
+        'Grass',
+        'Hedge',
+        'Fence',
+        'Elm',
+        'Mill',
+        'Sails',
+        'Bridge',
+        'Ramp',
+        'Guard',
+        'Man',
+        'Lady',
+        'LadyArm',
+        'LadyLeg',
+        'ManArm',
+        'ManLeg',
+        'Suitcases',
+        'Barrow axle',
+        'Porter',
+        'PorterArm',
+        'PorterLeg',
+        'PorterHead',
+        'PorterSmile',
+        'Gull',
+        'Wing',
+        'Primaries',
+        'Feet',
+        'Driver',
+        'Mineral',
+        'MineralLoad'
+    ]);
+    for (const component of app.root.findComponents('render')) {
+        if (scenery.has(component.entity.name)) component.layers = [...component.layers, layer.id];
+    }
+    const fill = node('Window light');
+    fill.addComponent('light', {
+        type: 'directional',
+        color: col('ffefd5'),
+        intensity: 1.55,
+        castShadows: false,
+        layers: [layer.id]
+    });
+    fill.setEulerAngles(56, 28, 0);
+    const reflection = new pc.Texture(app.graphicsDevice, {
+        name: 'Coach reflection',
+        width: 512,
+        height: 288,
+        mipmaps: false,
+        addressU: pc.ADDRESS_CLAMP_TO_EDGE,
+        addressV: pc.ADDRESS_CLAMP_TO_EDGE,
+        format: pc.PIXELFORMAT_SRGBA8
+    });
+    const mirror = node('Coach reflection');
+    mirror.addComponent('camera', {
+        priority: -5,
+        layers: [layer.id],
+        renderTarget: new pc.RenderTarget({ colorBuffer: reflection, depth: true }),
+        farClip: 110,
+        nearClip: 0.1,
+        clearColor: col('a9d8fa'),
+        aspectRatioMode: pc.ASPECT_MANUAL
+    });
+    const panes = ['CoachGlass', 'CoachDoorGlass'].map(
+        (name) => app.root.findByName(name).render.meshInstances[0].material
+    );
+    for (const glass of panes) {
+        glass.shaderChunksVersion = '2.25';
+        glass.getShaderChunks().set(
+            'emissivePS',
+            `
+        uniform sampler2D windowReflection;
+        uniform float paneX;
+        void getEmission() {
+            vec4 clip = matrix_viewProjection * vec4(vPositionW,1.0);
+            vec2 uv = 0.5 + vec2(-0.5,0.5) * clip.xy / clip.w;
+            vec3 reflected = texture2D(windowReflection,uv).rgb;
+            float facing = abs(normalize(view_position - vPositionW).x);
+            float strength = 0.38 + 0.59 * pow(1.0-facing,3.0);
+            // Moving doors leave the shared mirror plane and retain sky reflections.
+            float side = (1.0-smoothstep(0.01,0.2,abs(vPositionW.x-paneX))) * smoothstep(0.95,1.0,abs(vNormalW.x));
+            dEmission = reflected * strength * side * abs(vNormalW.x);
+        }
+    `
+        );
+        glass.setParameter('windowReflection', reflection);
+        glass.update();
+    }
+
+    let normalSign, distance;
+    // Replace the near plane with the glass plane. This clips the opposite
+    // platform and the scenery behind the mirror camera's view of the glass.
+    const lens = mirror.camera;
+    lens.calculateProjection = (projection) => {
+        projection.setPerspective(lens.fov, lens.aspectRatio, lens.nearClip, lens.farClip);
+        const m = projection.data;
+        const x = normalSign * mirror.right.x;
+        const y = normalSign * mirror.up.x;
+        const z = -normalSign * mirror.forward.x;
+        const dot = Math.abs(x) / m[0] + Math.abs(y) / m[5] - z - distance / lens.farClip;
+        if (dot < 0.001) return;
+        const k = 2 / dot;
+        m[2] = x * k;
+        m[6] = y * k;
+        m[10] = z * k + 1;
+        m[14] = -distance * k;
+    };
+    return (t, p) => {
+        const eye = camera.getPosition();
+        const forward = camera.forward;
+        normalSign = Math.sign(eye.x - p.cx);
+        const x = p.cx + 1.489 * normalSign;
+        distance = Math.abs(eye.x - p.cx) - 1.489;
+        mirror.enabled =
+            ((t >= 44.41 && t < 64.25) || t >= 113.6) &&
+            distance > 0.02 &&
+            Math.abs(eye.z - p.cz) < 94 &&
+            normalSign * forward.x < 0.8;
+        for (const glass of panes) glass.setParameter('paneX', mirror.enabled ? x : -100);
+        if (!mirror.enabled) return;
+        const eyeX = 2 * x - eye.x;
+        mirror.setPosition(eyeX, eye.y, eye.z);
+        mirror.lookAt(eyeX - forward.x, eye.y + forward.y, eye.z + forward.z);
+        lens.fov = camera.camera.fov;
+        lens.aspectRatio = app.graphicsDevice.width / app.graphicsDevice.height;
+    };
+}

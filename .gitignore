@@ -1,0 +1,12 @@
+/node_modules/
+/dist/
+/.work/
+/previews/
+/Thomas and Gordon.html
+__pycache__/
+*.blend[0-9]*
+*.log
+.env
+.env.*
+.DS_Store
+Thumbs.db

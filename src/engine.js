@@ -1,0 +1,405 @@
+import * as pc from 'playcanvas';
+import { engineFinish } from './livery.js';
+import { loadProbes } from './reflections.js';
+import { wheelShade } from './wheel-shade.js';
+
+export const { PI, sin, cos, sqrt, abs, min, max, floor } = Math;
+export const clamp = (x) => Math.max(0, Math.min(1, x));
+export const mix = (a, b, t) => a + (b - a) * t;
+export const smooth = (t) => ((t = clamp(t)), t * t * (3 - 2 * t));
+export const range = (t, a, b) => smooth((t - a) / (b - a));
+// Preserve the layout after moving the ballast to its own random stream.
+let seed = 2898400048;
+export const random = (a = 0, b = 1) => mix(a, b, (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
+export const col = (h) => new pc.Color().fromString('#' + h);
+export const canvas = document.querySelector('#film');
+export const app = new pc.Application(canvas, {
+    graphicsDeviceOptions: { antialias: true, alpha: false, powerPreference: 'high-performance' }
+});
+export function node(name, parent = app.root, x = 0, y = 0, z = 0) {
+    const obj = new pc.Entity(name);
+    parent.addChild(obj);
+    obj.setLocalPosition(x, y, z);
+    return obj;
+}
+export function paint(options = {}) {
+    const m = Object.assign(
+        new pc.StandardMaterial(),
+        {
+            diffuseVertexColor: true,
+            vertexColorGamma: true,
+            occludeSpecular: pc.SPECOCC_AO,
+            useMetalness: true,
+            metalness: 0,
+            gloss: 0.19
+        },
+        options
+    );
+    m.update();
+    return m;
+}
+export function texture(size, draw, height = size) {
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = height;
+    draw(c.getContext('2d'), size, height);
+    const tex = new pc.Texture(app.graphicsDevice, {
+        width: size,
+        height,
+        format: pc.PIXELFORMAT_SRGBA8,
+        mipmaps: true,
+        anisotropy: 8
+    });
+    tex.setSource(c);
+    return tex;
+}
+export const camera = node('Camera');
+camera.addComponent('camera', {
+    nearClip: 0.85,
+    farClip: 212,
+    clearColor: col('c5e0ed'),
+    toneMapping: pc.TONEMAP_LINEAR
+});
+export const frame = new pc.CameraFrame(app, camera.camera);
+frame.rendering.samples = 4;
+frame.rendering.toneMapping = pc.TONEMAP_LINEAR;
+// Full-size blur output keeps slow pans off the quarter-resolution sampling
+// grid. PlayCanvas already scales this radius with the render height.
+Object.assign(frame.dof, {
+    enabled: true,
+    nearBlur: false,
+    highQuality: true,
+    blurRings: 5,
+    blurRingPoints: 6,
+    blurRadius: 4.5
+});
+Object.assign(frame.grading, { enabled: true, saturation: 1.09, contrast: 1.028, brightness: 1.03 });
+Object.assign(frame.bloom, { intensity: 0.049, threshold: 0.676, blurLevel: 4 });
+app.scene.fog.type = pc.FOG_EXP2;
+app.scene.fog.density = 0.0103;
+app.scene.skyboxIntensity = 0.53;
+app.scene.fog.color = col('c3d6da');
+export const sun = node('Late morning');
+sun.addComponent('light', {
+    type: 'directional',
+    color: col('fff0d9'),
+    intensity: 1.27,
+    castShadows: true,
+    shadowResolution: 2048,
+    shadowDistance: 54,
+    shadowBias: 0.18,
+    normalOffsetBias: 0.035,
+    shadowType: pc.SHADOW_PCF5_32F,
+    numCascades: 2,
+    cascadeDistribution: 0.58
+});
+
+const bounce = node('Bounce');
+bounce.addComponent('light', { type: 'directional', color: col('cadfff'), intensity: 0.66 });
+bounce.setEulerAngles(68, 142, 0);
+function resize() {
+    const w = canvas.clientWidth,
+        h = canvas.clientHeight;
+    const dpr = min(window.devicePixelRatio, 1920 / w, 1200 / h);
+    app.graphicsDevice.resizeCanvas(Math.round(w * dpr), Math.round(h * dpr));
+    app.renderNextFrame = true;
+}
+new ResizeObserver(resize).observe(canvas);
+resize();
+
+// Drive cloud drift from the recording so replay, pause and seeking agree.
+class RailwaySky extends pc.DynamicSkyEffect {
+    seconds = 0;
+    previous = 0;
+
+    frameUpdate(frameInfo) {
+        const elapsed = this.seconds - this.previous;
+        this.previous = this.seconds;
+        this.windSpeed = elapsed < 0 ? -10 : 10;
+        super.frameUpdate({
+            dt: abs(elapsed),
+            renderWidth: frameInfo.renderWidth,
+            renderHeight: frameInfo.renderHeight
+        });
+    }
+}
+export const sky = new RailwaySky(app.graphicsDevice);
+Object.assign(sky, {
+    light: sun.light,
+    elevation: 42,
+    azimuth: -34,
+    sunIntensity: 1.53,
+    luminance: 0.82,
+    rayleigh: 1.55,
+    turbidity: 2.1,
+    cloudType: pc.CLOUDTYPE_VOLUMETRIC,
+    cloudCoverage: 0.43,
+    cloudResolution: 0.5,
+    cloudQuality: 0.46,
+    cloudBrightness: 0.65,
+    cloudSunDimming: 0.39,
+    cloudHeight: 1650,
+    cloudSize: 5350,
+    cloudThickness: 1450,
+    windDirection: 32,
+    lighting: true
+});
+frame.addEffect(sky);
+frame.update();
+
+const meshes = new Map();
+async function loadLibrary() {
+    const response = await fetch(window.railwayURL || './media/railway.glb.gz');
+    if (!response.ok) throw new Error('Railway download failed (' + response.status + ')');
+    // Some hosts serve .gz with Content-Encoding and the browser has
+    // already expanded it. Both paths yield the same packed glTF scene.
+    const file = await response.blob();
+    const model = (await file.slice(0, 4).text()) === 'glTF'
+        ? file
+        : await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+    const url = URL.createObjectURL(model);
+    try {
+        return await new Promise((resolve, reject) => {
+            app.assets.loadFromUrlAndFilename(url, 'railway.glb', 'container', (err, asset) =>
+                err ? reject(err) : resolve(asset.resource)
+            );
+        });
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+}
+export async function loadModels() {
+    const [resource, probes] = await Promise.all([loadLibrary(), loadProbes(app.graphicsDevice)]);
+    const template = resource.instantiateRenderEntity();
+    const shadeTyre = wheelShade(app.graphicsDevice);
+    for (const render of template.findComponents('render')) {
+        const t = render.entity;
+        const { mesh, material } = render.meshInstances[0];
+        const map = material.aoMap;
+        if (!map) throw new Error('Missing AO texture on ' + t.name);
+        map.anisotropy = 4;
+        const liveried = mesh.vertexBuffer.format.elements.some((e) => e.name === pc.SEMANTIC_TEXCOORD1);
+        const finish = (liveried ? enamel : surface(t.name)).clone();
+        if (liveried) {
+            finish.setParameter('sceneryAtlas', probes);
+            finish.setParameter('sceneryStrength', 1);
+        }
+        finish.aoMap = map;
+        finish.aoMapChannel = 'r';
+        finish.aoMapUv = 0;
+        if (t.name.startsWith('Tyre')) shadeTyre(finish, t.name, t.getLocalPosition().x);
+        finish.update();
+        meshes.set(t.name, { mesh, pivot: t.getLocalPosition().clone(), material: finish });
+    }
+    template.destroy();
+}
+export const matte = paint();
+const enamel = engineFinish(
+    app.graphicsDevice,
+    paint({ gloss: 0.755, clearCoat: 0.31, clearCoatGloss: 0.835, reflectivity: 1.65 })
+);
+const brightwork = paint({ gloss: 0.61, metalness: 0.48 });
+const turnedSteel = paint({ gloss: 0.892, metalness: 0.96 });
+// DynamicSky supplies the upper hemisphere. Close to the track, a plain
+// sky probe misses the contrast between the bright horizon, the underframe
+// and the rail head. Approximate that part of the reflection in world space.
+// The rounded, turned profile carries the highlights as the view changes.
+turnedSteel.shaderChunksVersion = '2.25';
+turnedSteel.getShaderChunks().set(
+    'reflectionEnvPS',
+    `
+    #define addReflection addSkyReflection
+    ${pc.ShaderChunks.get(app.graphicsDevice).get('reflectionEnvPS')}
+    #undef addReflection
+    void addReflection(vec3 ray, float gloss) {
+        vec3 sky = calcReflection(ray, gloss);
+        float h = ray.y;
+        float blur = max(0.055, fwidth(h) * 0.52);
+        float horizon = smoothstep(-0.02-blur, 0.02+blur, h);
+        float skyLight = 1.0 - smoothstep(0.01, 0.26+blur, abs(h-0.18));
+        float rail = 1.0 - smoothstep(0.016, 0.104+blur, abs(h+0.69));
+        float groundLight = smoothstep(-0.16, 0.68, -h);
+        vec3 ground = mix(vec3(0.038,0.044,0.056), vec3(0.31,0.305,0.30), groundLight);
+        ground += vec3(0.79,0.81,0.85) * rail;
+        vec3 upper = sky * 1.15 + vec3(0.11,0.13,0.16) + vec3(0.82) * skyLight;
+        vec3 reflected = mix(ground, upper, horizon);
+        #ifdef POLISHED_MOTION
+            // The broad faces of the rods cross the horizon together. A
+            // softer reflection here keeps the whole linkage from flashing.
+            float face = smoothstep(0.74, 0.97, abs(vNormalW.x));
+            float band = 1.0 - smoothstep(0.0, 0.19+blur, abs(ray.z - 0.48*h - 0.19));
+            vec3 soft = mix(vec3(0.23,0.27,0.32), vec3(0.72,0.78,0.84), smoothstep(-0.25,0.10,h));
+            reflected = mix(reflected, soft + 0.46*band, 0.78*face);
+        #endif
+        // Roll off bright reflections before the player's linear tone map.
+        vec3 peak = max(reflected - 0.54, vec3(0.0));
+        reflected += peak / (1.0 + 1.28 * peak) - peak;
+        dReflection += vec4(reflected, material_reflectivity);
+    }
+`
+);
+turnedSteel.update();
+const motionSteel = turnedSteel.clone();
+motionSteel.setDefine('POLISHED_MOTION', true);
+motionSteel.gloss = 0.855;
+motionSteel.update();
+const polishedBrass = paint({ gloss: 0.84, metalness: 0.9 });
+const china = paint({ gloss: 0.391 });
+const eyes = paint({ gloss: 0.74 });
+// Gordon's moulded face has a satin finish. His eyes have a tiny painted
+// catchlight, so keep the broad daylight highlight from competing with it.
+const gordonFace = paint({
+    gloss: 0.35,
+    useMetalnessSpecularColor: true,
+    specular: pc.Color.WHITE.clone(),
+    specularityFactor: 0.44
+});
+const gordonEyes = paint({
+    gloss: 0.62,
+    useMetalnessSpecularColor: true,
+    specular: pc.Color.WHITE.clone(),
+    specularityFactor: 0.08
+});
+const lacquer = paint({ gloss: 0.57, metalness: 0.075 });
+// A single sheet per aperture. Preserve the environment highlights as
+// the passengers' view through the glass becomes more transparent.
+const glazing = paint({
+    diffuseVertexColor: false,
+    diffuse: col('608894'),
+    gloss: 0.967,
+    metalness: 0.18,
+    opacity: 0.29,
+    opacityFadesSpecular: false,
+    blendType: pc.BLEND_NORMAL,
+    depthWrite: false,
+    cull: pc.CULLFACE_NONE,
+    twoSidedLighting: true
+});
+const cabGlass = glazing.clone();
+cabGlass.diffuse = col('354e63');
+cabGlass.opacity = 0.64;
+cabGlass.update();
+// Compare the baked and unoccluded views without recompiling the shaders.
+export function setBakedAO(enabled) {
+    for (const { material } of meshes.values()) {
+        material.aoIntensity = enabled ? 1 : 0;
+        material.update();
+    }
+    app.renderNextFrame = true;
+}
+export function setSceneryReflections(enabled) {
+    for (const { material } of meshes.values()) {
+        if (material.getParameter('sceneryAtlas')) material.setParameter('sceneryStrength', enabled ? 1 : 0);
+    }
+    app.renderNextFrame = true;
+}
+export function draw(name, mesh, material, parent, x, y, z, shadows = true) {
+    const e = node(name, parent, x, y, z);
+    const mi = new pc.MeshInstance(mesh, material, e);
+    e.addComponent('render', { meshInstances: [mi], castShadows: shadows });
+    return e;
+}
+function surface(name) {
+    if (name.endsWith('Whistle')) return polishedBrass;
+    if (name.startsWith('Tyre')) return turnedSteel;
+    if (name === 'GordonGlass') return cabGlass;
+    if (name.endsWith('Buffer')) return brightwork;
+    if (name === 'CoachGlass' || name === 'CoachDoorGlass') return glazing;
+    if (name.startsWith('Gear')) return motionSteel;
+    if (name.startsWith('Coach')) return lacquer;
+    if (name === 'GeyeL' || name === 'GeyeR') return gordonEyes;
+    if (/^G(grin|smug|sour|tired|gasp|doze)$/.test(name)) return gordonFace;
+    if (name.includes('eye')) return eyes;
+    return /^[GT][a-z]+$/.test(name) && !['Guard', 'Tank'].includes(name) ? china : matte;
+}
+export function part(name, parent, x = 0, y = 0, z = 0, rot = 0) {
+    const { mesh, pivot, material } = meshes.get(name);
+    const e = draw(name, mesh, material, parent, x + pivot.x, y + pivot.y, z + pivot.z, !name.endsWith('Glass'));
+    if (rot) e.setLocalEulerAngles(0, rot, 0);
+    return e;
+}
+
+// Small static batches keep the CPU cost independent of the number of sleepers,
+// leaves and fence posts in a shot. The positions are local to a scenery tile.
+export class Batch {
+    p = [];
+    n = [];
+    c = [];
+    f = [];
+    uv = [];
+    vertex(x, y, z, nx, ny, nz, c, k = 1, u = 0, v = 0) {
+        this.p.push(x, y, z);
+        this.n.push(nx, ny, nz);
+        this.c.push(min(255, (c >> 16) * k), min(255, ((c >> 8) & 255) * k), min(255, (c & 255) * k), 255);
+        this.uv.push(u, v);
+    }
+    box(x, y, z, w, h, d, c) {
+        const half = [w / 2, h / 2, d / 2];
+        for (let a = 0; a < 3; a++)
+            for (let s = -1; s <= 1; s += 2) {
+                const b = (a + 1) % 3,
+                    l = (a + 2) % 3;
+                const n = [0, 0, 0];
+                n[a] = s;
+                const k = this.p.length / 3;
+                for (const sign of [
+                    [-1, -1],
+                    [1, -1],
+                    [1, 1],
+                    [-1, 1]
+                ]) {
+                    const p = [x, y, z];
+                    p[a] += s * half[a];
+                    p[b] += s * sign[0] * half[b];
+                    p[l] += sign[1] * half[l];
+                    this.vertex(...p, ...n, c, 1, p[a === 0 ? 1 : 0] / 4, p[a === 2 ? 1 : 2] / 4);
+                }
+                this.f.push(k, k + 1, k + 2, k, k + 2, k + 3);
+            }
+    }
+    blob(x, y, z, w, h, d, c, rough = 0.15, rings = 6, segments = 10, contrast = 0.16) {
+        const base = this.p.length / 3;
+        for (let i = 0; i <= rings; i++) {
+            const a = (i * PI) / rings,
+                b = sin(a),
+                ny = cos(a);
+            for (let j = 0; j < segments; j++) {
+                const t = ((j + i * 0.5) * 2 * PI) / segments,
+                    nx = b * cos(t),
+                    nz = b * sin(t),
+                    r = 1 + random(-rough, rough) * b;
+                const f = 1 / Math.hypot(nx / w, ny / h, nz / d);
+                this.vertex(
+                    x + w * nx * r,
+                    y + h * ny * r,
+                    z + d * nz * r,
+                    (nx * f) / w,
+                    (ny * f) / h,
+                    (nz * f) / d,
+                    c,
+                    0.92 + ny * contrast + random(-rough, rough)
+                );
+                if (i) {
+                    const p = base + i * segments + j,
+                        q = base + i * segments + ((j + 1) % segments);
+                    this.f.push(p - segments, q - segments, p, q - segments, q, p);
+                }
+            }
+        }
+    }
+    mesh(tangents = false) {
+        const mesh = new pc.Mesh(app.graphicsDevice);
+        mesh.setPositions(this.p);
+        mesh.setNormals(this.n);
+        mesh.setColors32(new Uint8Array(this.c));
+        mesh.setUvs(0, this.uv);
+        if (tangents)
+            mesh.setVertexStream(pc.SEMANTIC_TANGENT, pc.calculateTangents(this.p, this.n, this.uv, this.f), 4);
+        mesh.setIndices(this.f);
+        mesh.update();
+        return mesh;
+    }
+    add(parent, mat = matte, shadow = true) {
+        return draw('Scenery', this.mesh(), mat, parent, 0, 0, 0, shadow);
+    }
+}

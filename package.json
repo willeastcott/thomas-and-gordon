@@ -1,0 +1,29 @@
+{
+  "name": "thomas-and-gordon",
+  "version": "1.0.0",
+  "description": "A real-time miniature railway story built with PlayCanvas and Blender",
+  "homepage": "https://willeastcott.github.io/thomas-and-gordon/",
+  "repository": "github:willeastcott/thomas-and-gordon",
+  "scripts": {
+    "test": "node tools/test.mjs",
+    "test:station": "node tools/test-station.mjs",
+    "test:life": "node tools/test-life.mjs",
+    "test:wheel-shade": "node tools/test-wheel-shade.mjs",
+    "test:depth": "node tools/test-depth.mjs",
+    "test:dof": "node tools/test-dof.mjs",
+    "bake:probes": "node tools/bake-probes.mjs",
+    "dev": "vite",
+    "build": "node tools/package.mjs",
+    "preview": "vite preview",
+    "storyboard": "node tools/storyboard.mjs"
+  },
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "playcanvas": "^2.25.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "vite": "^8.4.6"
+  }
+}

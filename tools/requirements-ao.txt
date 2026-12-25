@@ -1,0 +1,6 @@
+numpy==2.5.5
+pillow==13.0.0
+scipy==1.18.1
+shapely==2.2.0
+warp-lang==1.7.2
+xatlas==0.0.11
