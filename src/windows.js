@@ -14,6 +14,7 @@ export function coachReflections() {
         'House',
         'SignalBox',
         'Signal',
+        'Arm',
         'Clock',
         'Hour',
         'Minute',

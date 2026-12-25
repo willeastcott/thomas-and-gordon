@@ -190,9 +190,31 @@ try {
             return plates.every((e) => parts(tag + e)[0].node.enabled === (e === mood)) &&
                 ['eyeL', 'eyeR'].every((e) => parts(tag + e)[0].node.enabled === (mood !== 'doze'));
         });
-        delete audio.currentTime;
         const ramps = parts('Ramp');
         const rampEnd = Math.max(...ramps.filter((r) => r.node.getPosition().z < 100).map((r) => r.aabb.getMax().z));
+        const [post] = parts('Signal');
+        const [arm] = parts('Arm');
+        const ground = parts('Grass')[0].aabb.getMax().y;
+        if (post.aabb.getMin().z <= rampEnd || post.aabb.getMin().y > ground) {
+            throw Error('The starter must stand on the ground beyond the platform ramp');
+        }
+        // Check the blade in world space, including its initial bounce and a reverse seek.
+        const tip = arm.mesh.aabb.getMin().clone();
+        tip.set(tip.x, 0, 0);
+        const blade = [195, 195.89, 231, 244, 249, 196].map((t) => {
+            pose(t);
+            const end = arm.node.getWorldTransform().transformPoint(tip);
+            const pivot = arm.node.getPosition();
+            const trackX = positions(t).gx;
+            if (Math.abs(end.x - trackX) >= Math.abs(pivot.x - trackX)) {
+                throw Error('The starter must point towards the express line at ' + t);
+            }
+            if (arm.aabb.getMin().y <= Math.max(...train.map((m) => m.aabb.getMax().y))) {
+                throw Error('The lowered blade must clear the train at ' + t);
+            }
+            return end.y < pivot.y - 1;
+        });
+        delete audio.currentTime;
         const wagons = parts('Mineral');
         const firstWagon = Math.min(...wagons.map((w) => w.aabb.getMin().z));
         const glass = [...parts('CoachGlass'), ...parts('CoachDoorGlass')];
@@ -235,7 +257,7 @@ try {
         return {
             shadows, branch, slip, stopped, departure,
             faces,
-            clockAngles,
+            clockAngles, blade,
             steam,
             trail,
             forward,
@@ -337,6 +359,8 @@ try {
     assert(result.release > 5, 'Thomas must be released at the later stop');
     assert.deepEqual(result.flow, [false, true, true, true, false, false, true]);
     assert.equal(result.sky, 'volumetric');
+    assert.deepEqual(result.blade, [false, true, true, true, false, true]);
+    console.log('Verified the starter beyond the ramp, blade direction, drop, train clearance and reset.');
     assert.deepEqual(result.track, {
         paint: true,
         tyres: 15,

@@ -337,8 +337,17 @@ export function buildRailway() {
     part('Clock', town, -2.51, 5, 32.15);
     const hour = part('Hour', town, -2.51, 5, 32.15);
     const minute = part('Minute', town, -2.51, 5, 32.15);
-    part('Signal', town, -2.508, 0, 57.03);
-    const arm = part('Arm', town, -2.508, 0, 57.03);
+    // Beyond the ramp, between the express road and the goods siding.
+    // Mirror the whole mechanism so the blade lowers towards the express.
+    const starter = node('Knapford starter', town, -2.8, -0.366, 63.6);
+    starter.setLocalScale(-1, 1, 1);
+    const post = part('Signal', starter);
+    const arm = part('Arm', starter);
+    // Raise the pivot with the post to clear Gordon's cab, keeping the
+    // blade and spectacle lenses rigid throughout the swing.
+    post.setLocalScale(1, 1.2, 1);
+    const pivot = arm.getLocalPosition();
+    arm.setLocalPosition(pivot.x, pivot.y * post.getLocalScale().y, pivot.z);
     part('SignalBox', town, -10.62, -0.321, 61);
     part('SignalBox', town, 17.803, -0.321, 72);
     for (let i = 0; i < 3; i++) {
