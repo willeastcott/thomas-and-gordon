@@ -96,7 +96,9 @@ export function boarding(coaches, contact, berth) {
             const door = part('CoachDoor', coach, 0, 0, z);
             // Both meshes have the same origin at the hinge.
             part('CoachDoorGlass', door).setLocalPosition(0, 0, 0);
-            const lady = [0, 3, 5, 8, 11, 12, 14].includes(index);
+            // Both the waiting shot and the boarding shot frame neighbouring
+            // doors of the middle coach. Keep each pair visually distinct.
+            const lady = [0, 3, 5, 7, 9, 11, 12, 14].includes(index);
             const { body, limbs } = figure(lady ? 'Lady' : 'Man', app.root, 0, 0, 0, 90);
             const size = (lady ? 0.922 : 0.983) + 0.029 * sin(index * 3.85);
             body.setLocalScale(size, size, size);

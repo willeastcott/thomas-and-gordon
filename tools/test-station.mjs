@@ -63,6 +63,14 @@ try {
         };
         const coaches = parts('Coach').map((m) => m.node);
         const doors = parts('CoachDoor').map((m) => m.node);
+        pose(121);
+        const waitingPair = app.root.children.filter(
+            (e) => ['Man', 'Lady'].includes(e.name) && Math.abs(e.getPosition().z - 14) < 2
+        );
+        const waitingModels = new Set(waitingPair.map((e) => e.render.meshInstances[0].mesh));
+        pose(194.85);
+        const distinctPair =
+            waitingPair.length === 2 && waitingModels.size === 2 && waitingPair.every((e) => e.parent === coaches[1]);
         const seated = () =>
             coaches.reduce((n, c) => n + c.children.filter((e) => e.name === 'Man' || e.name === 'Lady').length, 0);
         const closed = () => doors.every((d) => d.forward.z < -0.99999);
@@ -178,6 +186,7 @@ try {
             steam,
             forward,
             phases,
+            distinctPair,
             closureClear,
             impacts,
             track,
@@ -203,6 +212,7 @@ try {
     assert(result.forward, 'The steam must start below the cylinders and travel forward');
     console.log('Verified the cylinder drain cue, position, shutoff and reverse seek.');
     assert(result.lift > 0.5, 'The guard must raise his flag');
+    assert(result.distinctPair, 'The two different passengers in the waiting shot must board the middle coach');
     assert.deepEqual(result.phases, [
         [true, 0, 0],
         [false, 15, 0],
