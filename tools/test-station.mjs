@@ -94,7 +94,7 @@ try {
         }
         pose(94);
         if (tank.getPosition().x !== 0 || positions(89).z >= positions(94).z ||
-            Math.abs(parts('Tsmug')[0].aabb.getMax().z - parts('Ggasp')[0].aabb.getMax().z) > 1)
+            Math.abs(parts('Tface')[0].aabb.getMax().z - parts('Gface')[0].aabb.getMax().z) > 1)
             throw Error('Thomas must draw level on the centre road at the whistle');
 
         const tiles = app.root.children.filter((e) => e.name.startsWith('Lineside '));
@@ -207,7 +207,7 @@ try {
         const rolling = positions(alongside);
         const pair = positions(alongside + 1);
         pose(alongside + 1);
-        const faceGap = parts('Ggrin')[0].aabb.center.z - parts('Texhausted')[0].aabb.center.z;
+        const faceGap = parts('Gface')[0].aabb.center.z - parts('Tface')[0].aabb.center.z;
         if (positions(alongside - 0.01).z >= rolling.cz || pair.z - rolling.z < 1 ||
             Math.abs(faceGap) > 0.3 || positions(332).z !== pair.z)
             throw Error('Thomas must roll to a stop level with Gordon and wait there');
@@ -284,7 +284,7 @@ try {
             coaches.reduce((n, c) => n + c.children.filter((e) => e.name === 'Man' || e.name === 'Lady').length, 0);
         const closed = () => doors.every((d) => d.forward.z < -0.99999);
         const phases = [];
-        for (const t of [190.22, 192.05, 194.85, 248, 190.22, 194.85]) {
+        for (const t of [191.87, 192.96, 194.85, 248, 191.87, 194.85]) {
             pose(t);
             phases.push([closed(), doors.filter((d) => d.forward.z > 0).length, seated()]);
         }
@@ -363,7 +363,7 @@ try {
             pose(t);
             return chimney.reduce((sum, p) => sum + (p.node.enabled ? p.material.opacity : 0), 0);
         });
-        // The close-up must keep moving smoothly through the change of faceplate.
+        // The close-up must keep moving smoothly as Gordon drifts off.
         pose(80.02);
         const previous = camera.getPosition().clone();
         let fov = camera.camera.fov;
@@ -376,34 +376,124 @@ try {
             previous.copy(camera.getPosition());
             fov = camera.camera.fov;
         }
-        // A sleeping faceplate replaces both eyes. Verify the swaps in
-        // playback order and after scrubbing backwards across each cue.
-        const faceChanges = [
-            ['T', 73.64, 'smug'], ['G', 75.2, 'tired'], ['G', 85.79, 'tired'],
-            ['G', 85.81, 'doze'], ['G', 93.43, 'gasp'], ['G', 86.9, 'doze'],
-            ['T', 123.88, 'doze'], ['T', 123.9, 'yawn'], ['T', 131.08, 'yawn'],
-            ['T', 131.83, 'sour'], ['T', 128.36, 'yawn'], ['T', 115, 'doze'],
-            ['T', 295, 'tired'], ['T', 303.12, 'exhausted'], ['T', 311, 'exhausted'],
-            ['T', 331.6, 'exhausted'], ['T', 347.2, 'doze'], ['T', 348.2, 'grin'],
-            ['T', 339.99, 'exhausted'], ['T', 303.11, 'tired']
+        // Both modes must keep the original mesh, morph instance and eye spheres.
+        const { animated, setAnimated } = await import('/src/reply.js');
+        if (!animated) throw Error('A new viewer should see animated faces');
+        const rigs = ['T', 'G'].map((tag) => {
+            const [face] = parts(tag + 'face');
+            return { tag, face, instance: face.morphInstance, base: app.root.findByName(tag),
+                eyes: ['eyeL', 'eyeR'].map((eye) => parts(tag + eye)[0].node) };
+        });
+        function checkRig(rig, t) {
+            if (!rig.face.node.enabled || rig.face.morphInstance !== rig.instance ||
+                rig.eyes.some((node) => !node.enabled)) throw Error('Replaced face or eyes on ' + rig.tag + ' at ' + t);
+        }
+        // Check all fixed poses including both sides of the cuts and a
+        // reverse seek. No weight from a spoken line may survive the switch.
+        const fixed = [
+            ['T', 16, 'Grin'], ['T', 73.64, 'Cheeky'], ['G', 75.2, 'Heavy'], ['G', 85.79, 'Heavy'],
+            ['G', 85.81, 'Sleeping'], ['G', 93.43, 'Gasp'], ['G', 96.2, null], ['G', 111, 'Smirk'],
+            ['T', 123.88, 'Sleeping'], ['T', 123.9, 'Yawn'], ['T', 131.08, 'Yawn'],
+            ['T', 131.83, null], ['T', 142, 'Gasp'], ['T', 153.31, 'Weary'], ['G', 170.188, null],
+            ['T', 174.509, null], ['G', 189.4, 'Grin'], ['T', 295, 'Weary'], ['T', 303.12, 'Spent'],
+            ['T', 311, 'Spent'], ['T', 331.6, 'Spent'], ['T', 347.2, 'Sleeping'], ['T', 348.2, 'Grin'],
+            ['T', 339.99, 'Spent'], ['T', 303.11, 'Weary']
         ];
-        const expressions = ['grin', 'smug', 'sour', 'gasp', 'tired', 'doze'];
-        const faces = faceChanges.every(([tag, t, mood]) => {
+        const snapshots = new Map();
+        setAnimated(false);
+        for (const [tag, t, key] of [...fixed, ...fixed.toReversed()]) {
+            const rig = rigs.find((r) => r.tag === tag);
+            const weights = () => rig.instance.morph.targets.map((_, i) => rig.instance.getWeight(i));
             pose(t);
-            const plates = tag === 'T' ? [...expressions, 'exhausted', 'yawn'] : expressions;
-            if (mood === 'yawn') {
-                // Project the pupil onto the eye sphere in face radii, as in faces.py.
-                for (const eye of ['TeyeL', 'TeyeR']) {
-                    const { x, y } = parts(eye)[0].node.getLocalEulerAngles();
+            checkRig(rig, t);
+            const expected = weights();
+            const id = tag + key;
+            if ((key ? rig.instance.getWeight(key) !== 1 : expected.some(Boolean)) ||
+                (snapshots.has(id) && expected.some((w, i) => w !== snapshots.get(id)[i])))
+                throw Error('Wrong fixed pose for ' + tag + ' at ' + t);
+            snapshots.set(id, expected);
+            if (key === 'Yawn') {
+                if (rig.instance.getWeight('Waking') !== 1) throw Error('Missing half-open lids at ' + t);
+                for (const eye of rig.eyes) {
+                    const { x, y } = eye.getLocalEulerAngles();
                     const pupil = 0.217 - 0.256 * Math.sin(x * Math.PI / 180);
-                    if (Math.abs(pupil - (0.397 + 0.248) / 2) > 0.001 || Math.abs(y) > 0.01) {
-                        throw Error(eye + ' must stay centred between the lids during the yawn at ' + t);
-                    }
+                    if (Math.abs(pupil - 0.232) > 0.01 || Math.abs(y) > 0.01)
+                        throw Error(eye.name + ' must be half covered by the upper lid during the yawn at ' + t);
                 }
             }
-            return plates.every((e) => parts(tag + e)[0].node.enabled === (e === mood)) &&
-                ['eyeL', 'eyeR'].every((e) => parts(tag + e)[0].node.enabled === (mood !== 'doze'));
-        });
+            setAnimated(true);
+            pose(t);
+            setAnimated(false);
+            pose(t);
+            checkRig(rig, t);
+            if (weights().some((w, i) => w !== expected[i])) throw Error('Failed to restore fixed pose at ' + t);
+        }
+        setAnimated(true);
+        // Opening after the drink is one gesture. The intermediate sculpts
+        // constrain the arc but should never bring the lid to a standstill.
+        const lids = rigs[0].instance;
+        let lastOpening = 0;
+        for (let frame = 0; frame <= 60; frame++) {
+            const t = 347.54 + 1.08 * frame / 60;
+            pose(t);
+            const opening = 1 - lids.getWeight('Sleeping') - 0.84 * lids.getWeight('Stir')
+                - 0.60 * lids.getWeight('Waking') - 0.26 * lids.getWeight('Rousing')
+                - 0.09 * lids.getWeight('Retract');
+            if (frame > 0 && (opening <= lastOpening || opening - lastOpening > 0.026 ||
+                (frame > 10 && frame < 50 && opening - lastOpening < 0.012)))
+                throw Error('Discontinuous lid travel at ' + t);
+            lastOpening = opening;
+        }
+        if (lastOpening < 0.999) throw Error('Thomas must finish opening both eyes');
+        // Sample contact, then seek through the blink in both directions.
+        // A blink must preserve the expression, even on Gordon's tired face.
+        for (const [rig, t, brow] of [[rigs[0],66.42,'Impish'], [rigs[1],81.96,'BrowHeavy'], [rigs[1],176.88,null]]) {
+            const weight = name => rig.instance.getWeight(name);
+            for (const time of [t, t+.35, t-.2, t]) {
+                pose(time);
+                if (weight('Sleeping') !== Number(time === t) || weight('BrowSleeping') !== 0 ||
+                    (brow && weight(brow) !== 1)) throw Error('Incorrect blink on ' + rig.tag + ' at ' + time);
+            }
+            setAnimated(false);
+            pose(t);
+            if (weight('Sleeping') || weight('BrowSleeping')) throw Error('Blink in fixed mode at ' + t);
+            setAnimated(true);
+            pose(t);
+            if (weight('Sleeping') !== 1) throw Error('Failed to restore blink at ' + t);
+        }
+        const lines = [
+            ['T', 16, 'Grin'], ['T', 34, 'Grin'], ['G', 84, 'Heavy'], ['G', 87.6, 'Sleeping'],
+            ['G', 94, 'Surprise'], ['T', 123.6, 'Sleeping'], ['T', 125.23, 'Waking'],
+            ['T', 95.62, 'Laugh'], ['T', 128.546, 'Yawn'], ['T', 153.314, 'Press'],
+            ['G', 170.188, 'You'], ['T', 174.509, 'Self'], ['G', 178.411, 'Finish'],
+            ['G', 191.277, 'Will'], ['G', 236.49, 'Heave'], ['T', 245.174, 'Laugh'],
+            ['T', 261.359, 'Shout'], ['G', 264.22, 'Laugh'], ['G', 269.234, 'Laugh'],
+            ['T', 302.551, 'Shout'], ['T', 313.062, 'Spent'], ['G', 327.542, 'Hum'],
+            ['T', 131.459, 'Retract'], ['T', 347.2, 'Sleeping'], ['T', 348.420, 'Retract'], ['T', 351, 'Grin']
+        ];
+        const samples = new Map();
+        for (const t of [66.37, 82.11, 85.83, 93.49, 124.55, 128.43, 174.02, 176.96, 295, 303.12, 340, 348.31]) {
+            lines.push([null, t]);
+        }
+        for (const [tag, t, key] of [...lines, ...lines.toReversed()]) {
+            pose(t);
+            for (const rig of rigs) {
+                if (tag === rig.tag && (!rig.base.enabled || !(rig.instance.getWeight(key) > 0.96)))
+                    throw Error('Expected ' + tag + ' ' + key + ' at ' + t);
+                if (!rig.base.enabled) continue;
+                checkRig(rig, t);
+                const id = rig.tag + t;
+                const weights = rig.instance.morph.targets.map((_, i) => rig.instance.getWeight(i));
+                if (weights.some((w, i) => !Number.isFinite(w) || (samples.has(id) && samples.get(id)[i] !== w)))
+                    throw Error('Inconsistent pose for ' + id);
+                samples.set(id, weights);
+            }
+        }
+        for (const t of [153.31, 174.5, 245.17, 261.35, 296, 302.55, 313.06]) {
+            pose(t);
+            if (coaches.some((coach) => !coach.enabled) || Math.abs(thomas.aabb.getMax().z - rear.aabb.getMin().z) > 0.01)
+                throw Error('Thomas must remain visibly coupled during his close-up at ' + t);
+        }
         const ramps = parts('Ramp');
         // Check the rendered picket tops against the back of each ramp.
         // The entire fence mesh is in its station's local coordinates.
@@ -500,7 +590,7 @@ try {
         };
         return {
             shadows, branch, slip, stopped, departure,
-            faces, formats, wheelError,
+            faces: snapshots.size, formats, wheelError,
             clockAngles, blade,
             steam,
             trail,
@@ -524,7 +614,7 @@ try {
     assert(result.departure, 'The coaches must start in the yard and Thomas must reach the ramp on the arrival cue');
     assert(result.wheelError < 0.03, 'A driving tyre is off centre on the turnout by ' + result.wheelError);
     console.log('Checked both branch coach faces, end lights, buffer contact, wheel rotation and the stop at Ffarquhar.');
-    assert(result.faces, 'Only the current faceplate should show, with both eyes hidden during sleep');
+    assert.equal(result.faces, 14, 'Expected eight Thomas and six Gordon presets on the shared rigs');
     assert.equal(result.formats.length, 1);
     const [format] = result.formats;
     assert(isCompressedPixelFormat(format) || format === PIXELFORMAT_RGB565, 'Expected a Basis transcode target');

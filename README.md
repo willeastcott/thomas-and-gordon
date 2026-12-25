@@ -20,10 +20,11 @@ Use a WebGL 2 browser with AAC playback support. The gold bar tracks preparation
 | Phone button on supported devices | Enable tilt relative to the current orientation |
 | Timeline or left and right arrows | Seek or skip five seconds |
 | C or the CC button | Toggle English captions, including sound cues |
+| V or the face button | Switch between fixed expressions and animated faces, even while paused |
 | M / F | Toggle sound / fullscreen |
 | Hold A / R | Compare the scene without baked shadows / scenery reflections |
 
-Camera parallax starts disabled if the device requests reduced motion. Tilt is optional and may require sensor permission.
+Animated faces are on by default. Fixed mode snaps the same face meshes into set expressions and keeps the eyes moving. Watch Gordon’s eyelids at **1:25** or Thomas waking up at **2:03**. The player remembers your choice when browser storage is available. Camera parallax starts disabled if the device requests reduced motion. Tilt is optional and may require sensor permission.
 
 Try pausing on Gordon at **1:23** and looking from side to side. Around **2:00** a porter wheels luggage behind the passengers. At **4:31** watch the fence as the express approaches the bridge. The wind, passing shadows, glances and gulls vary a little on each replay.
 
@@ -45,7 +46,7 @@ npm run dev
 | [src](src/) | PlayCanvas scene, camera, animation, lighting and controls |
 | [public/basis](public/basis/) | Basis Universal WebAssembly transcoder and license for the compressed AO maps |
 | [public/media](public/media/) | Cover, reflection atlas, narration and WebVTT captions, plus generated opening and story models |
-| [models](models/) | Editable Blender scene, full-precision glTF export and checksums for the 138 packed ambient occlusion maps |
+| [models](models/) | Editable Blender scene, full-precision glTF export, shared face rigs and checksums for the 138 master ambient occlusion maps |
 | [tools](tools/) | Blender model generation, lighting bakes, packaging, captures and tests |
 | [docs](docs/) | Storyboard and production notes |
 

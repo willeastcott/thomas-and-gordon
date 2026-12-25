@@ -23,6 +23,9 @@ try {
     const current = () => page.locator('audio').evaluate((el) => el.currentTime);
     await page.waitForSelector('#stage[data-story="ready"]');
     await page.waitForSelector('#start:enabled');
+    const faces = page.locator('#faces');
+    assert.equal(await faces.getAttribute('aria-pressed'), 'true', 'Animated faces should be the default');
+    assert(await page.locator('#comparison').isHidden());
     assert.equal(await current(), 0, 'Warming the renderer must leave the narration at the start');
     assert.equal(await page.locator('#progress').evaluate((el) => el.value), 100);
     assert(await page.locator('#poster').evaluate((el) => el.naturalWidth > 0));
@@ -32,6 +35,12 @@ try {
     const pos = await current();
     await page.waitForTimeout(140);
     assert.equal(await current(), pos);
+    await page.keyboard.press('v');
+    assert.equal(await faces.getAttribute('aria-pressed'), 'false');
+    await faces.click();
+    assert.equal(await faces.getAttribute('aria-pressed'), 'true');
+    assert.equal(await current(), pos, 'Switching faces should leave playback paused');
+    await faces.blur();
     await page.keyboard.press('ArrowRight');
     assert(Math.abs((await current()) - pos - 5) < 0.05);
     await page.keyboard.press('m');
@@ -130,7 +139,8 @@ try {
     };
     await compare(227, 'a', { x: 150, y: 170, width: 920, height: 370 }, 'wheel AO');
     await compare(148, 'r', { x: 600, y: 245, width: 430, height: 220 }, 'Thomas yard reflections');
-    await compare(269, 'r', { x: 480, y: 130, width: 500, height: 165 }, 'Gordon countryside reflections');
+    // Sample the tracking shot along the boiler before the cut back to "Faster!"
+    await compare(268.05, 'r', { x: 480, y: 130, width: 500, height: 165 }, 'Gordon countryside reflections');
     await compare(176.1, 'r', { x: 500, y: 255, width: 38, height: 23 }, 'Gordon eye reflections');
     await compare(348.6, 'r', { x: 704, y: 296, width: 42, height: 38 }, 'Thomas eye reflections');
     await setTime(267);

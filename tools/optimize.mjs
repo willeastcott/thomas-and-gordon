@@ -7,15 +7,15 @@ import { gunzipSync } from 'node:zlib';
 import { NodeIO } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization, KHRTextureBasisu } from '@gltf-transform/extensions';
 import basis from '@gpu-tex-enc/basis/package.json' with { type: 'json' };
-import { prune, quantize, reorder } from '@gltf-transform/functions';
-import { MeshoptEncoder } from 'meshoptimizer/encoder';
+import { copyToDocument, prune, quantize, reorder, unpartition } from '@gltf-transform/functions';
+import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 
 // Keep the full-precision export available for Blender and geometry checks.
 // Shared models live in the opening library and stay resident for the story.
 const input = readFileSync(new URL('../models/railway.glb.gz', import.meta.url));
 const source = gunzipSync(input);
 const intro = new Set([
-    'Thomas', 'TWhistle', 'TLid', 'TBuffer', 'Tr0', 'Tr1', 'TeyeL', 'TeyeR', 'Tgrin',
+    'Thomas', 'TWhistle', 'TLid', 'TBuffer', 'Tr0', 'Tr1', 'TeyeL', 'TeyeR', 'Tsour',
     'TeakCoach', 'TeakCoachGlass', 'TeakAxle', 'Annie', 'Clarabel',
     'SignalBox', 'Bench', 'Driver', 'Lady', 'LadyArm', 'LadyLeg'
 ]);
@@ -54,14 +54,30 @@ function encodeOcclusion(model) {
     }
 }
 
-await MeshoptEncoder.ready;
+await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
 const io = new NodeIO()
     .registerExtensions([EXTMeshoptCompression, KHRMeshQuantization, KHRTextureBasisu])
-    .registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
+    .registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
+const faces = await io.readBinary(readFileSync(new URL('../models/faces.glb', import.meta.url)));
+
+// Each rig was unwrapped against its sour casting. Retain the pivot and
+// baked material, but replace the actual geometry, including the brows.
+function fitFace(model, tag) {
+    const node = model.getRoot().listNodes().find((n) => n.getName() === tag + 'sour');
+    const sourceMesh = faces.getRoot().listNodes().find((n) => n.getName() === tag + 'reply').getMesh();
+    const mesh = copyToDocument(model, faces, [sourceMesh]).get(sourceMesh);
+    const material = node.getMesh().listPrimitives()[0].getMaterial();
+    mesh.listPrimitives()[0].setMaterial(material);
+    node.setMesh(mesh).setName(tag + 'face');
+}
+
 async function pack(name) {
     const model = await io.readBinary(source);
     for (const node of model.getRoot().listNodes()) {
-        if (intro.has(node.getName()) !== (name === 'intro')) node.dispose();
+        const id = node.getName();
+        if (/^[TG](grin|smug|tired|gasp|doze|exhausted|yawn)$/.test(id) || intro.has(id) !== (name === 'intro')) {
+            node.dispose();
+        }
     }
 
     // Position quantisation would change the pivot space used by the
@@ -71,6 +87,10 @@ async function pack(name) {
         reorder({ encoder: MeshoptEncoder, target: 'size' }),
         quantize({ pattern: /^(NORMAL|TEXCOORD_[01])$/, quantizeNormal: 16, quantizeTexcoord: 16 })
     );
+    // The rigs already have their own vertex ordering and normal precision.
+    // Attach them after quantization and prune away the last two static meshes.
+    fitFace(model, name === 'intro' ? 'T' : 'G');
+    await model.transform(unpartition(), prune({ keepAttributes: true, keepSolidTextures: true }));
     model.createExtension(KHRMeshQuantization).setRequired(true);
     model.createExtension(EXTMeshoptCompression).setRequired(true);
     encodeOcclusion(model);

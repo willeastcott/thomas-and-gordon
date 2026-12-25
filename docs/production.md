@@ -14,9 +14,9 @@ The player picks a new phase for the breeze on each replay. The scenery, steam a
 
 The canvas keeps its 16:9 layout in CSS pixels. PlayCanvas applies the device pixel ratio once, capped at 2. A 393 × 221 CSS pixel picture on a 3× phone renders at 786 × 442. Larger displays can render above 1080p.
 
-The browser preloads `intro.glb` alongside the [cover](../public/media/cover.webp) and requests the audio metadata. The player prepares the pond, bridge and station shots behind the cover with the recording at zero. These three shots need 32 parts (about 6.6 MB before HTTP compression), including Thomas, his smiling face and both branch coaches.
+The browser preloads `intro.glb` alongside the [cover](../public/media/cover.webp) and requests the audio metadata. The player prepares the pond, bridge and station shots behind the cover with the recording at zero. These three shots use 32 parts in `intro.glb` (8.34 MB before HTTP compression), including Thomas’s face. Thomas keeps the same mesh when the story starts.
 
-Once the opening is playable, the player loads the remaining 106 parts from `railway.glb` (about 15.6 MB before HTTP compression) and the scenery reflection atlas (1.6 MB) while reusing the opening models. The cover becomes a live view when both engines are ready. If the opening finishes first or the viewer seeks ahead, the player pauses the recording until it can render the requested shot. Pausing during the wait cancels automatic playback. The offline file embeds both libraries and follows the same sequence locally.
+Once the opening is playable, the player loads the remaining 94 parts, including Gordon’s face, from `railway.glb` (13.49 MB) alongside the scenery reflection atlas (1.6 MB). The cover becomes a live view when both engines are ready. If the opening finishes first or the viewer seeks ahead, the player pauses the recording until it can render the requested shot. Pausing during the wait cancels automatic playback. The offline file embeds both libraries and follows the same sequence locally.
 
 The [English captions](../public/media/story.vtt) follow the recording through a native text track. The player places the active cue above the controls, away from title cards, or below the picture in portrait. The offline build embeds the same WebVTT, cover and recording.
 
@@ -26,11 +26,12 @@ The [English captions](../public/media/story.vtt) follow the recording through a
 | 0:25 | The direction credit names Will Eastcott. |
 | 0:40 | A continuous move from Thomas’s boiler to his dome |
 | 1:15 | Gordon first appears in the story, resting alone on the goods siding. Thomas draws alongside on the main line. |
-| 1:33 and 2:03 | Gordon and Thomas wake up. Their eyes return as the faceplates change. |
+| 1:33 and 2:03 | Gordon wakes with a start. Thomas slowly opens his eyes and yawns. |
 | 1:57 | The clock shows five to eight. At 3:17 the hands reach eight. |
 | 2:21 and 3:05 | A damped spring compresses the buffers as each pair makes contact. |
 | 2:26 | Thomas starts pushing the coaches out of the yard. He reaches the platform ramp at 2:43. |
-| 3:10 | Fifteen coach doors swing open in staggered groups. Each closes after its passenger steps inside. |
+| 2:49 | Gordon tells Thomas to hurry up. Press V to compare the fixed and animated performances. |
+| 3:12 | Fifteen coach doors swing open in staggered groups. Each closes after its passenger steps inside. |
 | 3:21 | Both cylinder drains shoot steam forward before Gordon starts. The jets expand and roll up over the rails. |
 | 3:28 | Thomas looks down the line as the camera reveals the train. He stays coupled until the stop. |
 | 3:44 | The camera tracks Gordon’s valve gear as the express accelerates. |
@@ -56,7 +57,20 @@ The [express coaches](../tools/coaches.py) have a chocolate and cream body, two 
 
 The chimney puffs and low steam use camera-facing planes. Each puff starts at the engine’s position and orientation at its release time. It briefly carries the engine’s velocity before drifting with the breeze. Seeking reconstructs the same trail from the audio clock. Gordon’s starting jets use slices through a turbulent volume. Both fade at opaque surfaces by comparing the fragment depth with the linear scene depth already used for depth of field. The fade distance scales with the size of each puff or jet so the steam can emerge from a narrow opening.
 
-Thomas has eight interchangeable faceplates and Gordon has six. Each engine has two independently moving eyes. Thomas’s raised lower lids give him a sleepy look as he yawns. His upper lids droop when he runs out of breath. The sleeping faces cover the eyes completely. For close-ups the camera uses full-resolution depth of field with five blur rings. The focus distance and range follow the subject.
+Each engine has one face mesh. Thomas uses 41 Blender shape keys and Gordon uses 42. Fixed mode snaps to eight presets for Thomas and six for Gordon at the original expression cues. The face holds those weights until the next cue while the eye pivots follow the action. Press **V** to switch modes at the same instant, even while paused. Both modes use the same cameras. The reverse angles look past the last coach so it stays in shot when Thomas speaks. For close-ups the camera uses full-resolution depth of field with five blur rings. The focus distance and range follow the subject.
+
+In animated mode the [performance timeline](../src/reply.js) combines [dialogue cues](../src/dialogue.js) with silent reactions. It samples mouth, brows, lids and gaze from the recording time so a seek reproduces the pose without playing the preceding frames. Each mouth has a recessed interior, lips and an upper tooth edge. Thomas’s lids meet below the centre of each eye. The upper lid rolls up to the middle of the pupil as he wakes. A single easing curve carries both lids through the intermediate shapes. As the eyes open fully, the corners draw back first. The lower lid settles while the upper edge continues into the rim of the socket. Gordon’s lids wrap around his eyeballs behind the ledges of his cheeks.
+
+Only animated mode plays the blink cues. Each pair in the timeline gives the instant the lids meet and the duration of the entire blink, in seconds. The lids close quickly and reopen more slowly. Both rigs separate the brows from the lids, so a blink preserves the expression and the direction of the eyes. Gordon uses a separate set of intermediate shapes when alert to keep his raised forehead out of the blink.
+
+To edit the faces, rebuild the Blender shapes from [Thomas’s rig](../tools/reply.py) and [Gordon’s rig](../tools/gordon_reply.py). This reads the master castings in `models/Railway.blend`, writes a separate `previews/Expressions.blend` and exports the shape keys to `.work/reply.glb`. The second command compresses both rigs into [faces.glb](../models/faces.glb). The optimiser takes the pivot and baked shading map from each engine’s sour expression, attaches the rig and discards all 14 static face meshes from the player libraries. Once the scene libraries are built, timing or preset changes alone need only the last command. It also creates `previews/Expressions.html`, a comparison player with 15 scene loops and half-speed playback.
+
+```powershell
+& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' -b --factory-startup --python-exit-code 1 --python tools/reply.py
+node tools/pack-reply.mjs
+npm run optimize
+node tools/package.mjs --reply
+```
 
 The black pupil and white of each eye follow the same sphere. Their surface normals match at the boundary, so highlights move smoothly across it as the camera moves. Both engines reflect the sky and use the same trackside panoramas as the enamel. The opening shots use the sky alone.
 
@@ -68,7 +82,7 @@ The [DynamicSkyEffect](https://api.playcanvas.com/engine/classes/DynamicSkyEffec
 
 Blender evaluates the moving parts individually. The exporter trims overlaps between coplanar faces, xatlas unwraps the surfaces and Warp traces 128 rays per covered texel. The Blender file and full-precision glTF export keep all 138 lossless grayscale PNGs. The paint uses vertex RGB and the ambient occlusion uses the first UV set. Each engine has a 2048 × 2048 body map.
 
-The cover and probe atlas use WebP. The web and offline players use KTX2 ambient occlusion maps encoded with Basis Universal ETC1S at quality 192. Two workers transcode the linear mipmaps to a texture format supported by the device. Shaders read visibility from the red channel. With BC1, the 138 maps occupy 29.85 MB on the GPU including mipmaps, compared with 59.70 MB for the original R8 uploads. Other devices can select different formats. The player generates other surfaces such as ballast and grass procedurally.
+The cover and probe atlas use WebP. The web and offline players use KTX2 ambient occlusion maps encoded with Basis Universal ETC1S at quality 192. Two workers transcode the linear mipmaps to a texture format supported by the device. Shaders read visibility from the red channel. With BC1, the 126 runtime maps occupy 27.76 MB on the GPU including mipmaps. Other devices can select different formats. The player generates other surfaces such as ballast and grass procedurally.
 
 The wheel maps rotate with their own hubs and spokes. A separate 128 × 24 texture stores visibility beneath the fixed frames and near the rails. Each tyre samples a row by angle around its axle. Red, green and blue represent the outer face, tread and inner flange. The lookup approximates sleepers as a continuous surface and excludes the moving rods.
 

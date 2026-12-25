@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { NodeIO } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization, KHRTextureBasisu } from '@gltf-transform/extensions';
@@ -12,6 +12,9 @@ const io = new NodeIO()
     .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 const source = gunzipSync(readFileSync(new URL('../models/railway.glb.gz', import.meta.url)));
 const original = (await io.readBinary(source)).getRoot();
+const rigs = (await io.readBinary(readFileSync(new URL('../models/faces.glb', import.meta.url)))).getRoot();
+assert.deepEqual(readdirSync(new URL('../dist/media/', import.meta.url)).filter((file) => file.endsWith('.glb')).sort(),
+    ['intro.glb', 'railway.glb']);
 const offline = readFileSync(new URL('../Thomas and Gordon.html', import.meta.url), 'utf8');
 const nodes = new Map();
 let total = 0;
@@ -26,17 +29,26 @@ for (const name of ['intro', 'railway']) {
     const decoded = (await io.readBinary(packed)).getRoot();
     assert(decoded.listExtensionsRequired().some((e) => e.extensionName === 'KHR_texture_basisu'));
     assert.equal(decoded.listNodes().length, decoded.listTextures().length);
+    assert.equal(decoded.listMeshes().length, decoded.listNodes().length);
+    const faces = decoded.listNodes().filter((node) => node.getMesh().listPrimitives()[0].listTargets().length);
+    assert.deepEqual(faces.map((n) => n.getName()), [name === 'intro' ? 'Tface' : 'Gface']);
     for (const node of decoded.listNodes()) {
         assert(!nodes.has(node.getName()), 'Duplicate asset ' + node.getName());
         nodes.set(node.getName(), node);
     }
 }
 assert(total < source.length);
-assert.equal(nodes.size, original.listNodes().length);
+// The 14 master sculpts are replaced by two rigs. Only the sour maps remain.
+assert.equal(nodes.size, original.listNodes().length - 14 + 2);
 
 for (const node of original.listNodes()) {
     const name = node.getName();
-    const copy = nodes.get(name);
+    const plate = /^[TG](grin|smug|sour|tired|gasp|doze|exhausted|yawn)$/.test(name);
+    if (plate) {
+        assert(!nodes.has(name), 'Legacy face still shipped: ' + name);
+        if (!name.endsWith('sour')) continue;
+    }
+    const copy = nodes.get(plate ? name[0] + 'face' : name);
     const matrix = node.getMatrix();
     assert(copy.getMatrix().every((value, i) => value === matrix[i]), name + ' pivot');
     const [a] = node.getMesh().listPrimitives();
@@ -54,6 +66,21 @@ for (const node of original.listNodes()) {
     assert.equal(map.dataFormatDescriptor[0].transferFunction, KHR_DF_TRANSFER_LINEAR, name);
     assert.equal(map.levels.length, 1 + Math.floor(Math.log2(Math.max(map.pixelWidth, map.pixelHeight))), name);
     assert(map.levels.every((level) => level.levelData.length > 0), name);
+    if (plate) {
+        // The prepacked rig is already quantized. No second pass should
+        // change its base geometry, target order or facial deltas.
+        const mesh = rigs.listNodes().find((n) => n.getName() === name[0] + 'reply').getMesh();
+        const [rig] = mesh.listPrimitives();
+        assert.deepEqual(copy.getMesh().getExtras().targetNames, mesh.getExtras().targetNames);
+        assert.equal(b.listTargets().length, rig.listTargets().length);
+        for (const [i, target] of [rig, ...rig.listTargets()].entries()) {
+            const packed = i === 0 ? b : b.listTargets()[i - 1];
+            for (const semantic of target.listSemantics()) {
+                assert.deepEqual(packed.getAttribute(semantic).getArray(), target.getAttribute(semantic).getArray());
+            }
+        }
+        continue;
+    }
     const indices = new Uint32Array(a.getIndices().getArray());
     const [remap] = MeshoptEncoder.reorderMesh(indices, true, true);
     const actual = b.getIndices().getArray();
@@ -83,4 +110,4 @@ for (const node of original.listNodes()) {
         }
     }
 }
-console.log('Verified MeshOpt geometry, pivots and linear ETC1S AO mipmaps on', nodes.size, 'parts.');
+console.log('Verified both shared face rigs, MeshOpt geometry, pivots and linear ETC1S AO mipmaps on', nodes.size, 'parts.');

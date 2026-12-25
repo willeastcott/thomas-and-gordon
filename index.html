@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <link id="intro-model" rel="preload" href="./media/intro.glb?v=etc1s-192" as="fetch" crossorigin>
+  <link id="intro-model" rel="preload" href="./media/intro.glb?v=shared-faces" as="fetch" crossorigin>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Thomas &amp; Gordon • The Railway Series</title>
@@ -55,12 +55,32 @@
     <div id="caption"><span></span></div>
     <div id="notice" role="status"></div>
     <div id="buffer" role="status"></div>
+    <section id="comparison" aria-label="Thomas and Gordon's expressions" hidden>
+      <div role="group" aria-label="Face performance">
+        <button id="still" aria-pressed="false" title="Fixed expressions (V)">Fixed</button>
+        <button id="speaking" aria-pressed="true" title="Animated performance (V)">Animated</button>
+      </div>
+      <div role="group" aria-label="Preview playback">
+        <label class="takes">
+          <select id="context" aria-label="Preview range" title="Repeat the highlights, isolate a scene or continue the story"></select>
+          <svg width="12" height="8" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5 11 1.5" stroke="currentColor" stroke-width="1.8" fill="none"/></svg>
+        </label>
+        <button id="speed" title="Change preview speed" aria-pressed="false">1×</button>
+      </div>
+    </section>
     <section id="controls" aria-label="Playback controls">
       <input id="seek" aria-label="Story position" type="range" min="0" max="357.29" value="0" step=".01">
       <div>
         <button id="play" aria-label="Play" title="Play or pause (space)"></button>
         <output>0:00 / 5:57</output>
         <span class="space"></span>
+        <button id="faces" aria-label="Animated faces" aria-pressed="true" title="Switch to fixed faces (V)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5"/><path d="M8.5 9v1m7-1v1"/>
+            <path class="fixed" d="M9 15h6"/><path class="animated" d="M8 14q4 5 8 0"/>
+          </svg>
+          <span>Animated faces</span>
+        </button>
         <button id="cc" aria-label="English captions" aria-pressed="false" title="English captions (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="1.75" y="4.25" width="20.5" height="15.5" rx="2.5"/><path d="M10.4 10.1a2.8 3.5 0 1 0 0 3.8m8-3.8a2.8 3.5 0 1 0 0 3.8"/></svg></button>
         <button id="parallax" aria-label="Camera parallax" aria-pressed="true" title="Camera parallax (P) · Move the pointer or drag the picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></button>
         <button id="tilt" hidden aria-label="Tilt to look around" aria-pressed="false" title="Tilt to look around"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="3" width="10" height="18" rx="2" transform="rotate(18 12 12)"/><path d="M3 10a10 10 0 0 1 4-6M21 14a10 10 0 0 1-4 6"/></svg></button>

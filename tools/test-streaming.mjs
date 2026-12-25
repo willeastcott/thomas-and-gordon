@@ -105,7 +105,10 @@ try {
     await playing(31.85);
     assert.equal(await page.locator('#film').evaluate((el) => el.getContext('webgl2').getError()), 0);
     assert.equal(attempts, 2);
-    for (const file of ['intro.glb', 'scenery-probes.webp', 'basis.wasm.js', 'basis.wasm.wasm']) {
+    // Both face rigs ride with the engines, including when the story retries.
+    assert.deepEqual(requests.filter((path) => path.endsWith('.glb')).map((path) => path.split('/').pop()),
+        ['intro.glb', 'railway.glb', 'railway.glb']);
+    for (const file of ['scenery-probes.webp', 'basis.wasm.js', 'basis.wasm.wasm']) {
         assert.equal(requests.filter((path) => path.endsWith('/' + file)).length, 1, file);
     }
     assert.deepEqual(errors, []);

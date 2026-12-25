@@ -289,13 +289,14 @@ function registerModels(resource, probes) {
 const skyOnly = texture(1, () => {});
 export async function loadIntro(progress) {
     const url = window.introURL || document.querySelector('#intro-model').href;
-    registerModels(await loadLibrary('Intro', url, progress), skyOnly);
+    const opening = await loadLibrary('Intro', url, progress);
+    registerModels(opening, skyOnly);
 }
 
 // Keep a successful download if the other request needs retrying.
 let railway, atlas;
 export async function loadStory(progress) {
-    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb?v=etc1s-192', progress)
+    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb?v=shared-faces', progress)
         .catch((error) => { railway = null; throw error; });
     atlas ??= loadProbes(app.graphicsDevice).catch((error) => { atlas = null; throw error; });
     const [resource, probes] = await Promise.all([railway, atlas]);
@@ -411,6 +412,7 @@ export function setSceneryReflections(enabled) {
 export function draw(name, mesh, material, parent, x, y, z, shadows = true) {
     const e = node(name, parent, x, y, z);
     const mi = new pc.MeshInstance(mesh, material, e);
+    if (mesh.morph) mi.morphInstance = new pc.MorphInstance(mesh.morph);
     e.addComponent('render', { meshInstances: [mi], castShadows: shadows });
     return e;
 }
@@ -422,7 +424,7 @@ function surface(name) {
     if (name.endsWith('Glass')) return glazing;
     if (name.startsWith('Gear')) return motionSteel;
     if (name.startsWith('Coach') || ['TeakCoach', 'Annie', 'Clarabel'].includes(name)) return lacquer;
-    if (/^G(grin|smug|sour|tired|gasp|doze)$/.test(name)) return gordonFace;
+    if (name === 'Gface') return gordonFace;
     if (name.includes('eye')) return eyes;
     return /^[GT][a-z]+$/.test(name) && !['Guard', 'Tank'].includes(name) ? china : matte;
 }

@@ -1,5 +1,6 @@
 * text=auto eol=lf
 *.blend binary
+*.glb binary
 *.gz binary
 *.wasm binary
 public/basis/basis.wasm.js binary

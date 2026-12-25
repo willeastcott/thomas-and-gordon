@@ -3,6 +3,7 @@ import { lidAngle } from './water.js';
 import { cylinderSteam, steamDepth } from './drains.js';
 import { opening, reveal, runUp, nextMorning, onSiding, alongside } from './direction.js';
 import { boarding } from './boarding.js';
+import { performanceFor } from './reply.js';
 import { breezeTime, gust } from './weather.js';
 import { approach, bump, coupling, pickupZ, thomasStroke, tenderStroke } from './buffers.js';
 import { chassis, curveTravel, drinkZ, pointsZ, clearTime, forwardTime } from './siding.js';
@@ -253,12 +254,8 @@ function locomotive(tag) {
     const rods = big ? [] : [0, 1].map((i) => part('Tr' + i, base));
     const motion = big ? outsideMotion(base) : null;
     const eyes = ['L', 'R'].map((id) => part(tag + 'eye' + id, body));
-    const masks = { grin: part(tag + 'grin', body) };
-    function addExpressions() {
-        const moods = ['tired', 'sour', 'smug', 'doze', 'gasp'];
-        if (!big) moods.push('exhausted', 'yawn');
-        for (const mood of moods) masks[mood] = part(tag + mood, body);
-    }
+    const face = part(tag + 'face', body);
+    const perform = performanceFor(face.render.meshInstances[0].morphInstance, big);
     contact(base, 0, 4.24, big ? 17 : 10.7);
     if (big) contact(base, -9.6, 4.38, 10.5);
     const chimney = exhaust(tag, body);
@@ -282,21 +279,22 @@ function locomotive(tag) {
                 dz = 0.331 * (cos(a) - cos(a + angle));
             rod.setLocalPosition(0, dy, dz);
         });
-        for (const [key, e] of Object.entries(masks)) e.enabled = key === mood;
+        const gaze = perform(t, mood);
         eyes.forEach((e, i) => {
-            e.enabled = mood !== 'doze';
-            if (mood === 'yawn') {
-                // The opening sits above the eye pivot. Hold both pupils at
-                // the midpoint between the raised lower lid and upper arch.
-                e.setLocalEulerAngles(-24.3, 0, 0);
+            if (!gaze && (mood === 'yawn' || mood === 'doze')) {
+                // Thomas's upper lid rests across the pupil in the yawn.
+                // Both modes close the lids over the working eye spheres.
+                e.setLocalEulerAngles(big ? -10 : -4, 0, 0);
                 return;
             }
             const glance = (range(t % 7, 3.54, 3.78) - range(t % 7, 5.08, 5.33)) * 5.2;
-            const aim = big ? 10.3 + lift + (mood === 'gasp' ? 6 : 0) : lift;
-            e.setLocalEulerAngles(-aim + sin(t * 0.72) * 1.84, look + glance + (i ? -0.92 : 0.92), 0);
+            const aim = gaze?.pitch ?? (big ? 10.3 + lift + (mood === 'gasp' ? 6 : 0) : lift);
+            const drift = gaze?.motion ?? 1;
+            e.setLocalEulerAngles(-aim + sin(t * 0.72) * 1.84 * drift,
+                (gaze?.look ?? look) + (glance + (i ? -0.92 : 0.92)) * drift, 0);
         });
     }
-    return { animate, addExpressions };
+    return { animate };
 }
 
 export const OFFSET = 3.85 + 13.41 * 3 + 13.425;
@@ -432,7 +430,7 @@ function expressions(t) {
                             ? 'doze'
                             : 'grin';
         G = t < 262 ? 'smug' : 'grin';
-        // Hold the panting casting from the stop to the water crane.
+        // Hold the panting pose from the stop to the water crane.
         // Follow Gordon, then let the gaze fall on “He had no breath.”
         ty = t < 303.12 ? 9 : -4;
         tx = -4;
@@ -476,7 +474,6 @@ export function cast() {
     const titles = titleCoaches();
     let express;
     function addStory() {
-        thomas.addExpressions();
         express = expressTrain();
     }
     function animate(t, p) {
@@ -496,7 +493,6 @@ export function cast() {
 
 function expressTrain() {
     const gordon = locomotive('G');
-    gordon.addExpressions();
     const coachBuffers = [];
     const coaches = Array.from({ length: 3 }, () => {
         const c = part('Coach', app.root);

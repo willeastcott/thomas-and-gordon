@@ -206,7 +206,9 @@ export function boarding(coaches, contact, berth) {
     let last,
         onPlatform = false;
     return (t) => {
-        const time = Math.max(190, Math.min(194.86, t));
+        // Hold the crowd for Gordon's "please", then fit the whole door
+        // and walking action between the cut to the platform and the signal.
+        const time = 190 + Math.max(0, Math.min(4.86, (t - 191.67) * 1.5));
         if (onPlatform && t >= 190) for (const pose of waiting) pose(t, 0);
         if (time !== last || (onPlatform && t >= 190)) for (const pose of groups) pose(time);
         onPlatform = t < 190;

@@ -242,6 +242,80 @@ main:not(.opening) #opening-credits.show {
     font-style: italic;
     line-height: 1;
 }
+#comparison {
+    position: absolute;
+    inset: 3.2% 2.5% auto;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+}
+.opening #comparison, .ending #comparison, #comparison[hidden] {
+    display: none;
+}
+#comparison div {
+    display: flex;
+    align-items: center;
+    padding: 4px;
+    gap: 2px;
+    border-radius: 32px;
+    background: #0a1e32de;
+    box-shadow: 0 2px 9px #0e162a30;
+    pointer-events: auto;
+}
+#comparison button, #comparison select {
+    width: auto;
+    height: clamp(32px, 2.8cqw, 46px);
+    padding: 0 clamp(12px, 1.18cqw, 23px);
+    border-radius: inherit;
+    font: 600 clamp(12px, 1.05cqw, 18px)/1 system-ui;
+}
+#comparison .takes {
+    position: relative;
+    border-radius: inherit;
+}
+#comparison .takes svg {
+    position: absolute;
+    right: .6em;
+    top: calc(50% - 4px);
+    pointer-events: none;
+}
+#comparison select {
+    width: clamp(8.7em, 15cqw, 15em);
+    text-overflow: ellipsis;
+    appearance: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    border: 0;
+    padding-right: 2.2em;
+    outline-offset: 3px;
+}
+#comparison option {
+    color: #0c243b;
+    background: #fff9e8;
+}
+@media (max-width: 370px) {
+    #comparison select {
+        width: 7.9em;
+    }
+    #comparison button, #comparison select {
+        padding-inline-start: 8px;
+    }
+    #comparison button {
+        padding-inline-end: 8px;
+    }
+}
+#comparison button:hover, #comparison select:hover {
+    background: #ffffff21;
+}
+#comparison button[aria-pressed=true] {
+    background: #ffda8b;
+    color: #0c243b;
+}
+#comparison #speed {
+    min-width: 4.7em;
+    font-variant-numeric: tabular-nums;
+}
 #controls {
     position: absolute;
     bottom: 0;
@@ -262,6 +336,24 @@ main:not(.opening) #opening-credits.show {
 #controls button:hover,
 #controls button[aria-pressed="true"] {
     color: #ffda8b;
+}
+#faces[aria-pressed=true] .fixed,
+#faces[aria-pressed=false] .animated {
+    display: none;
+}
+#faces span {
+    display: none;
+}
+@media (min-width: 780px) {
+    #controls #faces {
+        width: auto;
+        gap: 7px;
+        padding-inline: 8px;
+    }
+    #faces span {
+        display: block;
+        font: 500 14px/1 system-ui, sans-serif;
+    }
 }
 output {
     font: 500 14px/1 system-ui;
@@ -353,7 +445,7 @@ main.hide:not(:has(#controls :focus-visible, #seek:active)) #controls {
     }
     #controls button {
         height: 42px;
-        width: min(10.3cqw, 42px);
+        width: min(9.7cqw, 42px);
     }
     #controls svg {
         height: 18px;
@@ -367,6 +459,9 @@ main.hide:not(:has(#controls :focus-visible, #seek:active)) #controls {
     }
 }
 @media (max-aspect-ratio: 1/1) {
+    #comparison {
+        inset-block: auto calc(100% + 16px);
+    }
     body {
         background: #080f18;
     }

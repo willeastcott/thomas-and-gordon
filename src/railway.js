@@ -98,6 +98,9 @@ function telegraph() {
     return b.mesh();
 }
 export function buildRailway() {
+    // The opening already uses the eye and enamel shaders, before the
+    // story has loaded the station that normally supplies this uniform.
+    app.graphicsDevice.scope.resolve('restingOnSiding').setValue(0);
     const breeze = weather();
     const [ties, steel] = tracks(),
         hedge = bank();

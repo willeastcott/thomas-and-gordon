@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { build } from 'vite';
 
@@ -51,6 +51,10 @@ html = html.replace(
         'window.railwayURL="data:application/gzip;base64,' + model + '";\n</script></body>'
 );
 if (/(?:src|href)="(?:\.\/|\/)assets\//.test(html)) throw new Error('Unexpected external assets');
+if (process.argv.includes('--reply')) {
+    mkdirSync('previews', { recursive: true });
+    writeFileSync('previews/Expressions.html', html.replace('<body>', '<body data-reply-preview>'));
+}
 const title = 'Thomas and Gordon.html';
 writeFileSync(title, html);
 console.log(title, (Buffer.byteLength(html) / 1048576).toFixed(1) + ' MiB');

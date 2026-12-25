@@ -5,6 +5,7 @@ import { direct, opening as intro } from './direction.js';
 import { coachReflections } from './windows.js';
 import { parallax } from './parallax.js';
 import { newBreeze } from './weather.js';
+import { animated, setAnimated } from './reply.js';
 
 const $ = (q) => document.querySelector(q);
 const audio = $('audio'),
@@ -15,6 +16,8 @@ const audio = $('audio'),
     start = $('#start');
 const view = parallax(canvas, stage);
 const controls = $('#controls');
+const preview = document.body.hasAttribute('data-reply-preview') || new URLSearchParams(location.search).has('reply');
+let playlist, loop = null;
 const buffer = $('#buffer');
 const cc = $('#cc');
 const track = $('track').track;
@@ -85,6 +88,30 @@ function reveal() {
     clearTimeout(timer);
     if (!audio.paused) timer = setTimeout(() => stage.classList.add('hide'), 2400);
 }
+const preference = 'thomas-and-gordon.faces';
+function chooseFace(on, initial = false) {
+    setAnimated(on);
+    $('#faces').ariaPressed = $('#speaking').ariaPressed = String(on);
+    $('#still').ariaPressed = String(!on);
+    const label = on ? 'Animated faces' : 'Fixed faces';
+    $('#faces span').textContent = label;
+    $('#faces').title = on ? 'Switch to fixed faces (V)' : 'Switch to animated faces (V)';
+    app.renderNextFrame = true;
+    if (!preview && !initial) {
+        notify(label);
+        try {
+            localStorage.setItem(preference, on ? 'animated' : 'fixed');
+        } catch { /* The control still works without browser storage. */ }
+    }
+}
+if (!preview) {
+    try {
+        if (localStorage.getItem(preference) === 'fixed') chooseFace(false, true);
+    } catch { /* Private or local-file playback can deny storage. */ }
+}
+$('#faces').onclick = () => chooseFace(!animated);
+$('#still').onclick = () => chooseFace(false);
+$('#speaking').onclick = () => chooseFace(true);
 function icons() {
     const paused = audio.paused && !resume;
     play.innerHTML = icon(paused ? 'M5 3 21 12 5 21Z' : 'M5 3h5v18H5zm9 0h5v18h-5z');
@@ -144,12 +171,46 @@ const seek = (t) => {
     opening = false;
     stage.classList.remove('opening');
     t = Math.max(0, Math.min(audio.duration, t));
+    if (loop && (t < loop[0] || t >= loop[1])) {
+        loop = playlist = null;
+        $('#context').value = 'story';
+    }
     const blocked = waitForStory(t);
     audio.currentTime = t;
     if (!blocked) releaseWait();
     reveal();
 };
 start.onclick = play.onclick = toggle;
+if (preview) {
+    $('#comparison').hidden = false;
+    $('#faces').hidden = true;
+    start.querySelector('span').textContent = 'Play expressions';
+    const context = $('#context');
+    const scenes = [
+        [80.02,87.75,'Dozing off'], [92.11,104.54,'Wake up!'], [107.34,113.32,'A plan'],
+        [123.16,131.97,'The yawn'], [151.62,155.85,'Dawdling'],
+        [167.10,178.94,'Hurry up!'], [188.95,192.05,'Get in!'], [235.49,240.28,'Come on!'],
+        [240.38,247.05,'Pull harder!'], [258.05,262.13,'Stop!'], [263.87,271.09,'Faster!'],
+        [291.52,305.27,'My wheels'], [310.14,313.96,'Oh dear!'], [321.31,332.77,'Thomas…'],
+        [345.36,348.63,'Relief']
+    ];
+    context.add(new Option('All scenes','all'));
+    for (const [i,[,,label]] of scenes.entries()) context.add(new Option(label,String(i)));
+    context.add(new Option('In context','story'));
+    function audition() {
+        playlist = context.value === 'all' ? scenes : null;
+        loop = playlist ? scenes[0] : scenes[context.value] ?? null;
+        seek(loop ? loop[0] : audio.currentTime);
+        if (audio.paused && !resume) toggle();
+    }
+    start.onclick = $('#context').onchange = audition;
+    $('#speed').onclick = () => {
+        const slow = audio.playbackRate === 1;
+        audio.playbackRate = slow ? .5 : 1;
+        $('#speed').textContent = slow ? '0.5×' : '1×';
+        $('#speed').ariaPressed = String(slow);
+    };
+}
 canvas.onclick = () => {
     if (!view.dragged) toggle();
 };
@@ -168,7 +229,8 @@ audio.onended = () => {
         opening = true;
         stage.classList.remove('hide');
         stage.classList.add('opening');
-        start.querySelector('span').textContent = 'Play again';
+        start.querySelector('span').textContent = preview ? 'Play expressions' : 'Play again';
+        if (preview) $('#context').value = 'all';
         $('#hint').textContent = '';
         stopEnding();
         ending = stage.animate({ opacity: [0, 1] }, { duration: fade, easing: 'ease-out' });
@@ -184,6 +246,7 @@ controls.addEventListener('focusin', reveal);
 controls.addEventListener('pointerdown', reveal);
 document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey || !ready || stage.classList.contains('failed')) return;
+    if (e.target instanceof HTMLSelectElement && e.code !== 'KeyV') return;
     if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return;
     switch (e.code) {
         case 'Space':
@@ -201,6 +264,9 @@ document.addEventListener('keydown', (e) => {
             break;
         case 'KeyC':
             if (!e.repeat) cc.click();
+            break;
+        case 'KeyV':
+            if (!e.repeat) chooseFace(!animated);
             break;
         case 'KeyP':
             if (!e.repeat) $('#parallax').click();
@@ -295,6 +361,10 @@ export async function init(progress, failed) {
     audio.ontimeupdate = checkBoundary;
     app.on('update', (dt) => {
         checkBoundary();
+        if (loop && !waiting && !audio.paused && audio.currentTime >= loop[1]) {
+            if (playlist) loop = playlist[(playlist.indexOf(loop) + 1) % playlist.length];
+            audio.currentTime = loop[0];
+        }
         const t = opening ? 0 : audio.currentTime;
         const pose = opening ? (storyReady ? -1 : 0) : waiting ? intro.end - 0.01 : t;
         if (view.update(dt) || pose !== last || app.renderNextFrame) {
@@ -355,7 +425,7 @@ export async function init(progress, failed) {
         // until every shader had finished. Restore the live pose immediately.
         if (app.precompileScene && app.graphicsDevice.extParallelShaderCompile) {
             // The 317 s view includes the moving blades and non-instanced turnout steel.
-            for (const sample of [32, 44.8, 55.2, 77, 202, 317, 341.7]) {
+            for (const sample of [32, 44.8, 55.2, 77, 173.64, 202, 317, 341.7]) {
                 await new Promise(requestAnimationFrame);
                 render(sample);
                 try {
