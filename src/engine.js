@@ -16,6 +16,7 @@ export const canvas = document.querySelector('#film');
 export const app = new pc.Application(canvas, {
     graphicsDeviceOptions: { antialias: true, alpha: false, powerPreference: 'high-performance' }
 });
+app.graphicsDevice.maxPixelRatio = 2;
 export function node(name, parent = app.root, x = 0, y = 0, z = 0) {
     const obj = new pc.Entity(name);
     parent.addChild(obj);
@@ -97,15 +98,18 @@ sun.addComponent('light', {
 const bounce = node('Bounce');
 bounce.addComponent('light', { type: 'directional', color: col('cadfff'), intensity: 0.66 });
 bounce.setEulerAngles(68, 142, 0);
+let displayRatio;
 function resize() {
-    const w = canvas.clientWidth,
-        h = canvas.clientHeight;
-    const dpr = min(window.devicePixelRatio, 1920 / w, 1200 / h);
-    app.graphicsDevice.resizeCanvas(Math.round(w * dpr), Math.round(h * dpr));
+    displayRatio = window.devicePixelRatio;
+    app.graphicsDevice.resizeCanvas(canvas.clientWidth, canvas.clientHeight);
     app.renderNextFrame = true;
 }
 new ResizeObserver(resize).observe(canvas);
 resize();
+// Moving between displays can change DPR without changing the CSS box.
+app.on('update', () => {
+    if (window.devicePixelRatio !== displayRatio) resize();
+});
 
 // Drive cloud drift from the recording so replay, pause and seeking agree.
 class RailwaySky extends pc.DynamicSkyEffect {

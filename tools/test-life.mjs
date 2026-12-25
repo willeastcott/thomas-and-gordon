@@ -7,13 +7,44 @@ let browser;
 try {
     await server.listen();
     browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] });
-    const page = await browser.newPage({ viewport: { width: 960, height: 540 }, hasTouch: true });
+    const page = await browser.newPage({
+        viewport: { width: 393, height: 852 },
+        deviceScaleFactor: 3,
+        hasTouch: true
+    });
     const errors = [];
     page.on('pageerror', (err) => errors.push(err.message));
     page.on('console', (msg) => {
         if (msg.type() === 'error') errors.push(msg.text());
     });
     await page.goto(server.resolvedUrls.local[0]);
+    await page.waitForSelector('#start:enabled');
+    const checkResolution = async (width, height) => {
+        await page.waitForFunction(
+            ([w, h]) => {
+                const canvas = document.querySelector('#film');
+                return canvas.width === w && canvas.height === h;
+            },
+            [width, height]
+        );
+    };
+    await checkResolution(786, 442);
+    await page.setViewportSize({ width: 852, height: 393 });
+    await checkResolution(1398, 786);
+    await page.setViewportSize({ width: 960, height: 540 });
+    await checkResolution(1920, 1080);
+    const touch = await page.context().newCDPSession(page);
+    for (const deviceScaleFactor of [1, 1.5, 3]) {
+        await touch.send('Emulation.setDeviceMetricsOverride', {
+            width: 960,
+            height: 540,
+            mobile: false,
+            deviceScaleFactor
+        });
+        const ratio = Math.min(2, deviceScaleFactor);
+        await checkResolution(960 * ratio, 540 * ratio);
+    }
+    console.log('Verified the 2× cap, portrait, landscape and changes of pixel ratio at fixed CSS dimensions.');
     await page.locator('#start').click();
     await page.evaluate(async () => {
         const audio = document.querySelector('audio');
@@ -42,7 +73,6 @@ try {
     await page.waitForTimeout(300);
     assert.deepEqual(await pose(), centre);
     await page.keyboard.press('p');
-    const touch = await page.context().newCDPSession(page);
     const send = (type, x, y) =>
         touch.send('Input.dispatchTouchEvent', {
             type,
