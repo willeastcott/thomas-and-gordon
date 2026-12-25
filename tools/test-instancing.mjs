@@ -17,10 +17,20 @@ async function capture(instanced) {
     }
     await page.goto(server.resolvedUrls.local[0]);
     await page.locator('#start').click();
-    const frames = await page.evaluate(async () => {
+    const frames = await page.evaluate(async (instanced) => {
         const { app } = await import('/src/engine.js');
         const { shots } = await import('/src/direction.js');
         const { newBreeze } = await import('/src/weather.js');
+        if (!instanced) {
+            const renders = app.root.findComponents('render');
+            const locations = (name) => renders.filter((c) => c.entity.name === name)
+                .map((c) => c.entity.getPosition().z).sort((a, b) => a - b);
+            const centres = locations('Station');
+            const braces = locations('BayBraces');
+            if (braces.length !== centres.length - 1 || braces.some((z, i) => z !== centres[i])) {
+                throw Error('Each pair of bays must share braces, with none outside the canopy');
+            }
+        }
         const audio = document.querySelector('audio');
         audio.pause();
         const random = Math.random;
@@ -58,7 +68,7 @@ async function capture(instanced) {
             frames.push(frame);
         }
         return frames;
-    });
+    }, instanced);
     await page.close();
     assert.deepEqual(errors, []);
     return frames;

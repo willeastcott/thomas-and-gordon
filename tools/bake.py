@@ -95,7 +95,7 @@ def resolution(name):
     if name in ('Coach','TeakCoach','Gframe','Station','Bridge','Shed','SignalBox','House','Mineral'): return 1024
     if name.startswith(('Gear','Tr')) or name.endswith('Whistle'): return 256
     if name.startswith(('Gcarry','Gw','Tw')) or name[1:] in expressions: return 512
-    if name in ('Hour','Minute','Flag','Arm') or 'eye' in name: return 128
+    if name in ('Hour','Minute','Flag','Arm','BayBraces') or 'eye' in name: return 128
     return 512
 
 def bake(name):
@@ -105,6 +105,7 @@ def bake(name):
     # Window frames shade the edge of each pane. Transparent glass should
     # not block light reaching the wooden seats or the saloon.
     if name.endswith('Glass'): others=[source/(name.removesuffix('Glass')+'.npz')]
+    if name=='BayBraces': others=[source/'Station.npz']
     if name.startswith(('Gw','Gcarry','Tw')): others=[source/('Tyre'+name+'.npz')]
     if name.startswith('Tyre'): others=[source/(name[4:]+'.npz')]
     if name in ('Gordon','Thomas'): others=[source/(name[0]+'Whistle.npz')]

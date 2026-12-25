@@ -95,8 +95,7 @@ for s in (-1,1):
     for r,h,z,m in ((.198,5.498,3.786,iron),(.298,.914,1.541,green),(.283,.211,2.071,cream),(.321,.335,6.195,green)):
         cyl('Cast column',(s*8.6,-3.85,z),r,h,m,Z,0,12)
     box('Plate',(s*8.65,0,6.373),(.393,7.998,.357),green)
-    for k in (-1,1):
-        link('Brace',(s*8.6,-3.85,4.832),(s*8.6,-3.85+1.342*k,6.318),.068,iron,0,8)
+    link('Inward brace',(s*8.6,-3.85,4.832),(s*8.6,-3.85+1.342,6.318),.068,iron,0,8)
     box('Valance',(s*8.812,0,6.546),(.215,7.998,.697),plaster)
     box('Gutter',(s*8.928,0,6.802),(.214,7.997,.188),iron)
 def truss(t):
@@ -115,6 +114,11 @@ for x in (-5.346,5.346):
     cyl('Pendant',(x,-3.861,6.061),.042,1.017,iron)
     turn('Shade',(x,-3.861,5.504),[(.395,0),(.378,.071),(.11,.262)],iron,Z,16)
     sph('Glow',(x,-3.861,5.514),.155,lens,12)
+# Only an interior column has another roof bay to support on its far side.
+group('BayBraces')
+C['spare']=True
+for s in (-1,1):
+    link('Brace to next bay',(s*8.6,-3.85,4.832),(s*8.6,-3.85-1.342,6.318),.068,iron,0,8)
 # The trackside origin is at the end of the last level coping stone.
 # Reflect the same assembly across either track or end of the station.
 start('15   Platform ramp',(-13,-12,0))

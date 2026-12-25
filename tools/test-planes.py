@@ -81,7 +81,11 @@ for name in ('Clerk','Visitor','Porter'):
 check('wagons',[(name,[0,0,j*7.086],[1,1,1]) for j in range(2) for name in ('Mineral','MineralLoad')])
 check('platform ends',['Station',*[('Ramp',[s*4.6485,0,end*4],[s,1,end])
                                   for s in (-1,1) for end in (-1,1)]])
-check('bays',[('Station',[0,0,j*8],[1,1,1]) for j in range(2)])
+# The outer edge of the column capital is the limit for the end bracing.
+station=parts['Station'][0]
+columns=station[(np.abs(station[:,0])>8)&(station[:,1]>4.7)&(station[:,1]<6.4)]
+assert np.abs(columns[:,2]).max()<=3.85+.321+.001, 'A brace projects beyond the last column'
+check('bays',['Station','BayBraces',('Station',[0,0,8],[1,1,1])])
 check('wayside',['Platform',('Ramp',[0,0,-4],[1,1,-1]),('Ramp',[0,0,4],[1,1,1])])
 check('sheds',[('Shed',[x,0,0],[.73,1,1]) for x in [-5.6,0,5.6]])
 for pair in [('Flag','Guard'),('Mill','Sails'),('Clock','Hour','Minute'),('Signal','Arm')]:

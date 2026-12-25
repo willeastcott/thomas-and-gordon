@@ -8,7 +8,7 @@ const tileHeight = height + 2 * border;
 
 export async function loadProbes(device) {
     const image = new Image();
-    image.src = window.sceneryURL || './media/scenery-probes.webp?v=starter';
+    image.src = window.sceneryURL || './media/scenery-probes.webp?v=canopy';
     await image.decode();
     if (image.width !== tileWidth * columns || image.height !== tileHeight * rows) {
         throw Error('Rebake the scenery probes for the current layout');

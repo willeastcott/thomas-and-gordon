@@ -4,7 +4,7 @@ import { app, node, sun } from './engine.js';
 // Only fixed, opaque props. Foliage still bends in the vertex shader.
 const scenery = new Set([
     'Fence', 'Hedge', 'Elm', 'Post', 'House', 'Grass', 'Rails', 'Sleepers',
-    'Ballast', 'Loose stone', 'Station', 'Shed', 'Bench'
+    'Ballast', 'Loose stone', 'Station', 'BayBraces', 'Shed', 'Bench'
 ]);
 
 // PlayCanvas assumes uniform scale for instanced normals. Our elms, sheds

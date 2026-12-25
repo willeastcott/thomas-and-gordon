@@ -309,7 +309,10 @@ export function buildRailway() {
     const country = node('Wayside station');
     part('Sign', town, 10.05, 1.091, -28, -90);
     part('Sign', town, -4.96, 1.091, 46.56, 90);
-    for (let i = 0; i < 13; i++) part('Station', town, 2.8, 0, -48 + 8 * i);
+    for (let z = -48; z <= 48; z += 8) {
+        part('Station', town, 2.8, 0, z);
+        if (z < 48) part('BayBraces', town, 2.8, 0, z);
+    }
     for (const s of [-1, 1]) {
         for (const end of [-1, 1]) {
             part('Ramp', town, 2.8 + s * 4.6485, 0, end * 52).setLocalScale(s, 1, end);
