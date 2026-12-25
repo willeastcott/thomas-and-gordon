@@ -8,6 +8,7 @@ import { luggageBarrow } from './porter.js';
 import { waterStop } from './water.js';
 import { figure, waitingPose } from './boarding.js';
 import { contact } from './actors.js';
+import { shedZ } from './buffers.js';
 import {
     app,
     node,
@@ -157,18 +158,22 @@ function countryside() {
     for (let z = -144; z < 1500; z += 32) {
         const tile = node('Lineside ' + z, app.root, 0, 0, z);
         const town = z < 144 || z > 1190;
-        const yard = abs(z) >= 80 && abs(z) <= 112;
+        const yard = z <= -80 || (z >= 80 && z <= 112);
         const detail = node('Near track', tile);
         tiles.push({ tile, detail, z });
-        draw('Grass', land, grass, tile, 0, 0, 0, false);
-        plantGrass(detail, town, yard);
-        for (let x of yard ? [-5.6, 0, 5.6] : [0, 5.6]) {
-            // End the siding outside each ramp instead of running underneath it.
-            const offset = x < 0 ? -3.2 * Math.sign(z) : 0;
-            ballast(tile, detail, x, offset);
-            draw('Sleepers', ties, timber, tile, x, 0, offset, false);
-            draw('Rails', steel, polished, tile, x, 0, offset, false);
+        // Extend the three roads into the sheds, keeping the seeded
+        // landscape on the existing tiles in the same order.
+        const sections = z === -144 ? [-32, 0] : [0];
+        for (const dz of sections) {
+            draw('Grass', land, grass, tile, 0, 0, dz, false);
+            for (const x of yard ? [-5.6, 0, 5.6] : [0, 5.6]) {
+                const offset = dz + (x < 0 ? -3.2 * Math.sign(z) : 0);
+                ballast(tile, detail, x, offset);
+                draw('Sleepers', ties, timber, tile, x, 0, offset, false);
+                draw('Rails', steel, polished, tile, x, 0, offset, false);
+            }
         }
+        plantGrass(detail, town, yard);
         const hills = new Batch();
         const bushes = new Batch();
         for (const s of [-1, 1]) {
@@ -187,7 +192,17 @@ function countryside() {
                     14
                 );
             }
-            for (let j = 0; j < 4; j++) draw('Fence', town ? white : railing, matte, tile, edge, 0, j * 8 - 12);
+            for (const dz of sections) {
+                for (let j = 0; j < 4; j++) draw('Fence', town ? white : railing, matte, tile, edge, 0, dz + j * 8 - 12);
+                if (dz < 0) {
+                    for (const offset of [-8, 8]) draw('Hedge', hedge, leaf, tile, edge + 2.041 * s, 0, dz + offset);
+                    for (let j = 0; j < 4; j++) {
+                        const tree = draw('Elm', treeTypes[j], leaf, tile, edge + (6 + j % 2 * 4) * s, -0.32, dz + 7 * j - 13);
+                        const r = 0.79 + 0.27 * (j % 3);
+                        tree.setLocalScale(r, r, r);
+                    }
+                }
+            }
             for (let j = 0; j < 2; j++) {
                 if (!town || z > 38) draw('Hedge', hedge, leaf, tile, edge + 2.041 * s, 0, j * 16 - 8);
                 const x = town ? s * random(16, 28) : edge + s * random(9, 17);
@@ -301,7 +316,7 @@ export function buildRailway() {
         }
     }
     // Each bay fits inside its track spacing, including its roof overhang.
-    for (const x of [-5.6, 0, 5.6]) part('Shed', town, x, -0.2, -79).setLocalScale(0.73, 1, 1);
+    for (const x of [-5.6, 0, 5.6]) part('Shed', town, x, -0.2, shedZ).setLocalScale(0.73, 1, 1);
     for (const z of [-38, -13, 15, 37]) {
         part('Bench', town, -5.48, 1.098, z, 90);
         part('Bench', town, 10.43, 1.098, z, -90);

@@ -4,7 +4,7 @@ import { cylinderSteam } from './drains.js';
 import { opening } from './direction.js';
 import { boarding } from './boarding.js';
 import { gust } from './weather.js';
-import { approach, bump, coupling, thomasStroke, tenderStroke } from './buffers.js';
+import { approach, bump, coupling, pickupZ, thomasStroke, tenderStroke } from './buffers.js';
 import { carrying, gear, links, rest, drivingRadius } from './motion.js';
 import { app, camera, node, part, paint, texture, col, random, min, max, sin, cos, abs, PI, range } from './engine.js';
 
@@ -181,9 +181,9 @@ function locomotive(tag) {
     const rods = big ? [] : [0, 1].map((i) => part('Tr' + i, base));
     const motion = big ? outsideMotion(base) : null;
     const eyes = ['L', 'R'].map((id) => part(tag + 'eye' + id, body));
-    const masks = Object.fromEntries(
-        ['grin', 'tired', 'sour', 'smug', 'doze', 'gasp'].map((m) => [m, part(tag + m, body)])
-    );
+    const moods = ['grin', 'tired', 'sour', 'smug', 'doze', 'gasp'];
+    if (!big) moods.push('exhausted', 'yawn');
+    const masks = Object.fromEntries(moods.map((m) => [m, part(tag + m, body)]));
     contact(base, 0, 4.24, big ? 17 : 10.7);
     if (big) contact(base, -9.6, 4.38, 10.5);
     const chimney = exhaust(tag, body);
@@ -268,7 +268,9 @@ export function positions(t) {
         gx = 5.6;
         gz = 1;
         const push = 0.85 * (1 - (1 - min(1, max(0, (t - bump) / 1.78))) ** 3);
-        const rest = -27.9 + push + 18.55 * range(t, 145.01, 181.6);
+        // After the bump Thomas propels all three coaches out of the yard.
+        // His cab passes the platform ramp on “fussed into the station”.
+        const rest = pickupZ + push + (-8.5 - pickupZ - 0.85) * range(t, 145.67, 178);
         const compression = thomasStroke(t);
         z = rest - approach(t, 123.53, bump, 46, 2.7) + 0.55 * compression;
         cz = rest + 10.555 - 0.45 * compression;
@@ -312,9 +314,13 @@ function expressions(t) {
         ty = 7;
     }
     if (t >= 113.6 && t < 179) {
-        T = t < 123.89 ? 'doze' : t < 128 ? 'gasp' : t < 140.9 ? 'sour' : t < 145 ? 'gasp' : t < 169 ? 'tired' : 'sour';
+        T = t < 123.89 ? 'doze' : t < 131.83 ? 'yawn' : t < 140.9 ? 'sour' : t < 145 ? 'gasp' : t < 169 ? 'tired' : 'sour';
         tx = t > 162 ? 19 : -3;
         ty = t < 135 ? 1 : 6;
+        if (T === 'yawn') {
+            tx = -1;
+            ty = 3 + 5 * range(t, 127.14, 128.73) - 5 * range(t, 130.07, 131.22);
+        }
         G = 'sour';
         gx = -19;
     }
@@ -334,20 +340,24 @@ function expressions(t) {
                     ? 'sour'
                     : t < 289
                       ? 'gasp'
-                      : t < 306
+                      : t < 303.12
                         ? 'tired'
-                        : t < 313
-                          ? 'gasp'
-                          : t < 340
-                            ? 'tired'
-                            : t < 348.15
-                              ? 'doze'
-                              : 'grin';
+                        : t < 340
+                          ? 'exhausted'
+                          : t < 348.15
+                            ? 'doze'
+                            : 'grin';
         G = t < 262 ? 'smug' : 'grin';
-        ty = t < 304 ? 9 : -6;
-        tx = t > 318.5 && t < 329 ? 21 : -4;
+        // Hold the panting casting from the stop to the water crane.
+        // Follow Gordon, then let the gaze fall on “He had no breath.”
+        ty = t < 303.12 ? 9 : -4;
+        tx = -4;
         gx = -16;
-        if (t > 318.5 && t < 329) ty = 6;
+        if (T === 'exhausted') {
+            const follow = range(t, 318.56, 318.98) - range(t, 328.57, 329.34);
+            tx = -2 + 19 * follow;
+            ty = -3 + 5 * follow - 3 * range(t, 330.99, 331.66);
+        }
     }
     return { T, G, tx, gx, ty, gy };
 }

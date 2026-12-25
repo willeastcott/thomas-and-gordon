@@ -127,7 +127,7 @@ try {
         console.log('Chrome verified ' + name + ' bypass and restore at ' + seconds + 's.');
     };
     await compare(227, 'a', { x: 150, y: 170, width: 920, height: 370 }, 'wheel AO');
-    await compare(148, 'r', { x: 600, y: 245, width: 430, height: 220 }, 'Thomas station reflections');
+    await compare(148, 'r', { x: 600, y: 245, width: 430, height: 220 }, 'Thomas yard reflections');
     await compare(269, 'r', { x: 480, y: 130, width: 500, height: 165 }, 'Gordon countryside reflections');
     await setTime(267);
     await page.keyboard.press('Space');

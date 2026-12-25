@@ -153,7 +153,7 @@ frame.update();
 
 const meshes = new Map();
 async function loadLibrary(progress) {
-    const response = await fetch(window.railwayURL || './media/railway.glb.gz?v=teak');
+    const response = await fetch(window.railwayURL || './media/railway.glb.gz?v=exhausted');
     if (!response.ok) throw new Error('Railway download failed (' + response.status + ')');
     // Some hosts serve .gz with Content-Encoding and the browser has
     // already expanded it. Both paths yield the same packed glTF scene.

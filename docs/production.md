@@ -24,25 +24,27 @@ The [English captions](../public/media/story.vtt) follow the recording through a
 | 1:13 and 2:03 | Gordon and Thomas wake up. Their eyes return as the faceplates change. |
 | 1:57 | The clock shows five to eight. At 3:17 the hands reach eight. |
 | 2:21 and 3:05 | A damped spring compresses the buffers as each pair makes contact. |
+| 2:26 | Thomas starts pushing the coaches out of the yard. He reaches the platform ramp at 2:43. |
 | 3:10 | Fifteen coach doors swing open in staggered groups. Each closes after its passenger steps inside. |
 | 3:21 | Both cylinder drains shoot steam forward before Gordon starts. |
 | 3:28 | Thomas looks down the line as the camera reveals the train. He stays coupled until the stop. |
 | 3:44 | The camera tracks Gordon’s valve gear as the express accelerates. |
 | 4:31 | Four gulls leave the fence by the bridge. |
 | 5:06 | Three onlookers laugh as Thomas arrives out of breath. |
+| 5:27 | A close-up shows Thomas panting, with drooping eyelids and a small open mouth. |
 | 5:40 | The tank lid opens under the crane. The stream narrows as it falls, refracts the scene and breaks into droplets. |
 
 ## Building the illusion of a miniature railway
 
-Thomas and Gordon each have six interchangeable faceplates and two independently moving eyes. The sleeping faces cover the eyes completely. For close-ups the camera uses full-resolution depth of field with five blur rings. The focus distance and range follow the subject.
+Thomas has eight interchangeable faceplates and Gordon has six. Each engine has two independently moving eyes. Thomas’s raised lower lids give him a sleepy look as he yawns. His upper lids droop when he runs out of breath. The sleeping faces cover the eyes completely. For close-ups the camera uses full-resolution depth of field with five blur rings. The focus distance and range follow the subject.
 
 Gordon has two leading axles, three coupled driving axles and one trailing axle. Each wheelset rolls at a rate set by its tyre radius. The 120° offset between outside crankpins follows the three-cylinder [Gresley A1](https://en.wikipedia.org/wiki/LNER_Gresley_Classes_A1_and_A3). The two outside [Walschaerts valve gears](https://railwaywondersoftheworld.com/valvegears2.html) connect the centre driver to a sliding crosshead. The solver constrains the valve spindle to its axis and keeps the rods at fixed lengths through changes of direction and cutoff. The internal cylinder and its conjugated gear are omitted.
 
-The [DynamicSkyEffect](https://api.playcanvas.com/engine/classes/DynamicSkyEffect.html) provides volumetric clouds and outdoor lighting. The enamel samples neighbouring panoramas from 476 positions along the tracks. Open areas in the atlas reveal the sky. A shared mirror camera renders the scenery for the side windows of all three coaches, clipped at the glass plane.
+The [DynamicSkyEffect](https://api.playcanvas.com/engine/classes/DynamicSkyEffect.html) provides volumetric clouds and outdoor lighting. The enamel samples neighbouring panoramas from 499 positions along the tracks. Open areas in the atlas reveal the sky. A shared mirror camera renders the scenery for the side windows of all three coaches, clipped at the glass plane.
 
 [Hardware instancing](../src/instancing.js) groups repeated track sections, fences, trees and station buildings by mesh and material. Each camera and sun cascade has its own list of visible copies. The renderer tests each copy against the original tile limits and the view frustum, then uploads matrices only when the selection changes. Only add fixed, opaque objects to the list because their transforms are captured once when the railway is built.
 
-Blender evaluates the moving parts individually. The exporter trims overlaps between coplanar faces, xatlas unwraps the surfaces and Warp traces 128 rays per covered texel. The same 132 grayscale maps are packed into the Blender file and glTF. The paint uses vertex RGB and the ambient occlusion uses the first UV set. Each engine has a 2048 × 2048 body map.
+Blender evaluates the moving parts individually. The exporter trims overlaps between coplanar faces, xatlas unwraps the surfaces and Warp traces 128 rays per covered texel. The same 134 grayscale maps are packed into the Blender file and glTF. The paint uses vertex RGB and the ambient occlusion uses the first UV set. Each engine has a 2048 × 2048 body map.
 
 The wheel maps rotate with their own hubs and spokes. A separate 128 × 24 texture stores visibility beneath the fixed frames and near the rails. Each tyre samples a row by angle around its axle. Red, green and blue represent the outer face, tread and inner flange. The lookup approximates sleepers as a continuous surface and excludes the moving rods.
 

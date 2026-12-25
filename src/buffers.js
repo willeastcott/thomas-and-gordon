@@ -2,6 +2,9 @@
 // contact has two telescoping rams, which share the relative displacement.
 export const bump = 140.96;
 export const coupling = 185.29;
+// Place the entire train in the yard, clear of the ramp at -60.
+export const pickupZ = -119.9;
+export const shedZ = pickupZ - 51.1;
 
 // Critically damped spring, sampled analytically at the narration time.
 // stroke(0) = 0, stroke(rise) = peak, then the heads return to full reach.

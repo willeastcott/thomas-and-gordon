@@ -44,6 +44,15 @@ for tag,title,expr in [('T','Thomas','grin'),('G','Gordon','smug')]:
     wheels=[key for key in parts if key.startswith(('Tr','Tw','TLid','TyreT') if tag=='T' else ('Gw','Gcarry','Gear','Gframe','TyreG'))]
     extras=['TBuffer'] if tag=='T' else ['GordonGlass','TenderBuffer']
     check(title,[title,tag+'Whistle',*extras,*wheels,tag+expr,tag+'eyeL',tag+'eyeR'])
+check('exhausted Thomas',['Thomas','Texhausted','TeyeL','TeyeR'])
+check('yawning Thomas',['Thomas','Tyawn','TeyeL','TeyeR'])
+# Compare the tips in model space, allowing for different mesh resolutions.
+for face in ('Ttired','Texhausted','Tyawn'):
+    assert abs(parts[face][0][:,2].max()-parts['Tgrin'][0][:,2].max())<.002
+shed=parts['Shed'][0]
+doorway=shed[(shed[:,1]>.3)&(shed[:,1]<4.9)&(shed[:,2]>6.58)]
+clearance=abs(doorway[:,0]).min()*.73-abs(parts['Thomas'][0][:,0]).max()
+assert .33<clearance<.37,clearance
 carriages=[]
 for j in range(3):
     for name in ('Coach','CoachGlass','CoachDoor','CoachDoorGlass','CoachFrontBuffer','CoachRearBuffer'):

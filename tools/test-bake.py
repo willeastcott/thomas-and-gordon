@@ -183,7 +183,9 @@ for node in glb['nodes']:
     assert tex.packed_file.data == doc[start:start+view['byteLength']],node['name']
     total+=tex.size[0]*tex.size[1]
 for engine,default in [('T','grin'),('G','smug')]:
-    for mood in ['smug','grin','doze','sour','gasp','tired']:
+    moods=['smug','grin','doze','sour','gasp','tired']
+    if engine=='T': moods.extend(['exhausted','yawn'])
+    for mood in moods:
         obj=scene.objects['AO '+engine+mood]
         assert obj.hide_viewport == (mood != default)
 print('Verified Blender and GLB UVs and packed maps with', total, 'texels across', len(scene.objects), 'mesh groups.')

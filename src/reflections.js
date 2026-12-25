@@ -1,5 +1,6 @@
 import * as pc from 'playcanvas';
 import { layout } from './probe-layout.js';
+import { shedZ } from './buffers.js';
 
 const { width, height, border, columns, rows, elevation, spacing, track, runs } = layout;
 const tileWidth = width + 2 * border;
@@ -7,7 +8,7 @@ const tileHeight = height + 2 * border;
 
 export async function loadProbes(device) {
     const image = new Image();
-    image.src = window.sceneryURL || './media/scenery-probes.webp';
+    image.src = window.sceneryURL || './media/scenery-probes.webp?v=yard';
     await image.decode();
     if (image.width !== tileWidth * columns || image.height !== tileHeight * rows) {
         throw Error('Rebake the scenery probes for the current layout');
@@ -60,7 +61,7 @@ export function enamelReflections(device, chunks) {
             // Project the ray onto the surrounding walls, roof or ground.
             // Correcting each sample to this same point stops canopy ribs
             // and hedge tops following the engine as it travels.
-            float shed = 1.0 - smoothstep(-72.0, -67.0, p.z);
+            float shed = 1.0 - smoothstep(${(shedZ + 7).toFixed(1)}, ${(shedZ + 12).toFixed(1)}, p.z);
             float town = 1.0 - smoothstep(50.0, 60.0, abs(p.z));
             float platform = smoothstep(1224.0, 1231.0, p.z) - smoothstep(1273.0, 1281.0, p.z);
             float side = sign(ray.x);

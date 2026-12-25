@@ -51,6 +51,10 @@ try {
             );
         }
         const release = positions(317.8);
+        const yard = positions(145.67);
+        const arrival = positions(162.82);
+        const departure = yard.cz + 2 * 13.41 + 6.705 < -60 && positions(148).z > yard.z &&
+            arrival.z > -60 && arrival.z < -52 && Math.abs(positions(178).z - positions(179).z) < 0.001;
         const flow = [];
         for (now of [338, 340.8, 341.5, 345.65, 346.2, 349, 343]) {
             app.fire('update', 1 / 120);
@@ -158,13 +162,17 @@ try {
         const faceChanges = [
             ['G', 73.64, 'doze'], ['G', 73.67, 'gasp'], ['G', 85.79, 'tired'],
             ['G', 85.81, 'doze'], ['G', 93.43, 'gasp'], ['G', 86.9, 'doze'],
-            ['T', 123.88, 'doze'], ['T', 123.9, 'gasp'], ['T', 115, 'doze'],
-            ['T', 347.2, 'doze'], ['T', 348.2, 'grin']
+            ['T', 123.88, 'doze'], ['T', 123.9, 'yawn'], ['T', 131.08, 'yawn'],
+            ['T', 131.83, 'sour'], ['T', 128.36, 'yawn'], ['T', 115, 'doze'],
+            ['T', 295, 'tired'], ['T', 303.12, 'exhausted'], ['T', 311, 'exhausted'],
+            ['T', 331.6, 'exhausted'], ['T', 347.2, 'doze'], ['T', 348.2, 'grin'],
+            ['T', 339.99, 'exhausted'], ['T', 303.11, 'tired']
         ];
         const expressions = ['grin', 'smug', 'sour', 'gasp', 'tired', 'doze'];
         const faces = faceChanges.every(([tag, t, mood]) => {
             pose(t);
-            return expressions.every((e) => parts(tag + e)[0].node.enabled === (e === mood)) &&
+            const plates = tag === 'T' ? [...expressions, 'exhausted', 'yawn'] : expressions;
+            return plates.every((e) => parts(tag + e)[0].node.enabled === (e === mood)) &&
                 ['eyeL', 'eyeR'].every((e) => parts(tag + e)[0].node.enabled === (mood !== 'doze'));
         });
         delete audio.currentTime;
@@ -210,7 +218,7 @@ try {
             stone: Boolean(bed.diffuseMap && bed.normalMap)
         };
         return {
-            shadows, branch, slip, stopped,
+            shadows, branch, slip, stopped, departure,
             faces,
             clockAngles,
             steam,
@@ -231,9 +239,10 @@ try {
     const [mill, bridge, station, revisit, story] = result.shadows;
     assert(bridge > 130 && bridge === revisit && mill === station && mill === story && story < bridge);
     assert(result.branch && result.stopped && Math.abs(result.slip) < 0.0001, JSON.stringify(result));
+    assert(result.departure, 'The coaches must start in the yard and Thomas must reach the ramp on the arrival cue');
     console.log('Checked Annie and Clarabel, buffer contact, wheel rotation and the stop at Ffarquhar.');
-    assert(result.faces, 'Both eyes must disappear on the sleeping plate and return on waking');
-    console.log('Verified closed lids, waking and reverse seeking for both engines.');
+    assert(result.faces, 'Only the current faceplate should show, with both eyes hidden during sleep');
+    console.log('Verified the yard departure, arrival, exhausted face and reverse seeks across face changes.');
     assert.deepEqual(result.clockAngles, [
         [2.5, 30],
         [2.5, 30],

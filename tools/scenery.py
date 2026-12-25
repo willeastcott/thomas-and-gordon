@@ -141,11 +141,15 @@ for s in (-1,1):
         box('Course',(s*3.413,0,z),(.541,14.21,.29),stone)
     for j in range(5):
         window(s*3.622,j*2.685-5.307,3.491,1.839,2.65,0)
-    box('Pillar',(s*2.963,-6.895,2.777),(1.249,.582,6.283),brick)
-    box('Trim',(s*2.399,-7.185,2.72),(.133,.14,5.454),stone)
+    # Keep the outer edge fixed so the roofs still meet on 5.6 m centres.
+    # With the shed scaled to the track spacing, the jambs clear each side
+    # of Thomas's running plate by about 35 cm.
+    setback=.335
+    box('Pillar',(s*(2.963+setback/2),-6.895,2.777),(1.249-setback,.582,6.283),brick)
+    box('Trim',(s*(2.399+setback),-7.185,2.72),(.133,.14,5.454),stone)
     for j in range(6):
-        box('Open door',(s*2.43,-7.357-.408*j,2.665),(.169,.398,5.341),iron)
-    for z in (.513,2.76,4.923): box('Batten',(s*2.43,-8.355,z),(.214,2.39,.141),green)
+        box('Open door',(s*(2.43+setback),-7.357-.408*j,2.665),(.169,.398,5.341),iron)
+    for z in (.513,2.76,4.923): box('Batten',(s*(2.43+setback),-8.355,z),(.214,2.39,.141),green)
 slab('Pediment',[(-3.78,5.394),(3.78,5.394),(3.78,5.913),(0,7.824),(-3.78,5.913)],-7.149,-6.829,brick,1)
 box('Architrave',(0,-7.242,5.594),(7.412,.275,.298),stone)
 box('Back',(0,7,3.407),(6.651,.332,7.421),brick)

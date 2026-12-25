@@ -19,7 +19,7 @@ target=project/'.work'/'baked'
 target.mkdir(exist_ok=True,parents=True)
 textures=project/'.work'/'textures'
 textures.mkdir(exist_ok=True,parents=True)
-expressions={'smug','grin','tired','gasp','sour','doze'}
+expressions={'smug','grin','tired','gasp','sour','doze','exhausted','yawn'}
 samples=128
 
 @wp.kernel
@@ -77,7 +77,7 @@ def unwrap(name,v,n,f,size):
     if name[1:] not in expressions:
         return pack(v,n,f,size)
     # Keep the entire front casting in a single chart for close-ups.
-    grid=144 if name.startswith('G') else 88
+    grid=144 if name.startswith('G') or name in ('Texhausted','Tyawn') else 88
     count=2*grid*grid
     front,fi=np.unique(f[:count],return_inverse=True)
     xy=v[front][:,(0,2)]*np.array([1.,-1.])

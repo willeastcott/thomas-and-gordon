@@ -1,3 +1,5 @@
+import { shedZ } from './buffers.js';
+
 // One row of probes follows the express. The second track is only used
 // near the two stations. Keep a guard band around each panorama for filtering.
 export const layout = {
@@ -9,7 +11,7 @@ export const layout = {
     spacing: 4,
     track: 5.6,
     runs: [
-        { x: 0, start: -84, end: 1424 },
+        { x: 0, start: shedZ - 5, end: 1424 },
         { x: 5.6, start: -16, end: 144 },
         { x: 5.6, start: 1200, end: 1424 }
     ]
