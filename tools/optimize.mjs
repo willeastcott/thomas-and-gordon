@@ -41,7 +41,9 @@ function encodeOcclusion(model) {
             return file;
         });
         // ETC1S is the default Basis mode. Visibility and all its mipmaps are linear.
-        execFileSync(encoder, ['-ktx2', '-q', '192', '-linear', '-mipmap', '-mip_linear', '-parallel', ...files],
+        // The bundled Linux encoder predates -parallel and defaults to a texture array.
+        const batch = process.platform === 'linux' ? '-individual' : '-parallel';
+        execFileSync(encoder, ['-ktx2', '-q', '192', '-linear', '-mipmap', '-mip_linear', batch, ...files],
             { cwd: dir, windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'] });
         textures.forEach((texture, i) => {
             texture.setImage(readFileSync(join(dir, i + '.ktx2'))).setMimeType('image/ktx2');
