@@ -16,7 +16,7 @@ The canvas keeps its 16:9 layout in CSS pixels. PlayCanvas applies the device pi
 
 The browser preloads `intro.glb.gz` alongside the [cover](../public/media/cover.webp) and requests the audio metadata. The player prepares the pond, bridge and station shots behind the cover with the recording at zero. These three shots need 32 parts (7.1 MB), including Thomas, his smiling face and both branch coaches.
 
-Once the opening is playable, the player loads the remaining 103 parts (15.1 MB) and the scenery reflection atlas (1.5 MB) while reusing the opening models. The cover becomes a live view when both engines are ready. If the opening finishes first or the viewer seeks ahead, the player pauses the recording until it can render the requested shot. Pausing during the wait cancels automatic playback. The offline file embeds both libraries and follows the same sequence locally.
+Once the opening is playable, the player loads the remaining 104 parts (15.7 MB) and the scenery reflection atlas (1.5 MB) while reusing the opening models. The cover becomes a live view when both engines are ready. If the opening finishes first or the viewer seeks ahead, the player pauses the recording until it can render the requested shot. Pausing during the wait cancels automatic playback. The offline file embeds both libraries and follows the same sequence locally.
 
 The [English captions](../public/media/story.vtt) follow the recording through a native text track. The player places the active cue above the controls, away from title cards, or below the picture in portrait. The offline build embeds the same WebVTT, cover and recording.
 
@@ -56,9 +56,9 @@ The [DynamicSkyEffect](https://api.playcanvas.com/engine/classes/DynamicSkyEffec
 
 [Hardware instancing](../src/instancing.js) groups repeated track sections, fences, trees and station buildings by mesh and material. Each camera and sun cascade has its own list of visible copies. The renderer tests each copy against the original tile limits and the view frustum, then uploads matrices only when the selection changes. Only add fixed, opaque objects to the list because their transforms are captured once when the railway is built.
 
-Blender evaluates the moving parts individually. The exporter trims overlaps between coplanar faces, xatlas unwraps the surfaces and Warp traces 128 rays per covered texel. The same 135 grayscale maps are packed into the Blender file and glTF. The paint uses vertex RGB and the ambient occlusion uses the first UV set. Each engine has a 2048 × 2048 body map.
+Blender evaluates the moving parts individually. The exporter trims overlaps between coplanar faces, xatlas unwraps the surfaces and Warp traces 128 rays per covered texel. The same 136 grayscale maps are packed into the Blender file and glTF. The paint uses vertex RGB and the ambient occlusion uses the first UV set. Each engine has a 2048 × 2048 body map.
 
-The cover and probe atlas use WebP. The ambient occlusion maps stay lossless as grayscale PNGs. The loader uploads one linear channel per texel (R8), bringing their GPU memory including mipmaps down from 230.4 MB to 57.6 MB. The player generates other surfaces such as ballast and grass procedurally.
+The cover and probe atlas use WebP. The ambient occlusion maps stay lossless as grayscale PNGs. The loader uploads one linear channel per texel (R8), bringing their GPU memory including mipmaps down from 236.0 MB to 59.0 MB. The player generates other surfaces such as ballast and grass procedurally.
 
 The wheel maps rotate with their own hubs and spokes. A separate 128 × 24 texture stores visibility beneath the fixed frames and near the rails. Each tyre samples a row by angle around its axle. Red, green and blue represent the outer face, tread and inner flange. The lookup approximates sleepers as a continuous surface and excludes the moving rods.
 

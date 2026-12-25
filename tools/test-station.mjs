@@ -345,6 +345,36 @@ try {
                 ['eyeL', 'eyeR'].every((e) => parts(tag + e)[0].node.enabled === (mood !== 'doze'));
         });
         const ramps = parts('Ramp');
+        // Check the rendered picket tops against the back of each ramp.
+        // The entire fence mesh is in its station's local coordinates.
+        const fences = parts('Platform fence').map((fence) => {
+            const vertices = [];
+            fence.mesh.getPositions(vertices);
+            return { parent: fence.node.parent, vertices };
+        });
+        if (fences.length !== 4 || !fences.some((f) => f.parent.name === 'Ffarquhar'))
+            throw Error('Each of the four platforms should have a rear fence');
+        for (const ramp of ramps) {
+            const { x, z } = ramp.node.getLocalPosition();
+            const side = ramp.node.getLocalScale();
+            const back = x + side.x * (ramp.mesh.aabb.getMax().x - 0.15);
+            const length = ramp.mesh.aabb.getMax().z;
+            const posts = [];
+            for (const { parent, vertices } of fences) {
+                if (parent !== ramp.node.parent) continue;
+                for (let i = 0; i < vertices.length; i += 3) {
+                    if (Math.abs(vertices[i] - back) > 0.12) continue;
+                    const d = (vertices[i + 2] - z) * side.z;
+                    if (d < 0 || d > length) continue;
+                    const height = vertices[i + 1] - (1.0905 - 1.491 * d / length);
+                    if (height > 1.29 && height < 1.54) posts.push(d);
+                }
+            }
+            posts.sort((a, b) => a - b);
+            if (!posts.length || posts[0] > 0.2 || posts.at(-1) < length - 0.2 ||
+                posts.some((d, i) => i && d - posts[i - 1] > 0.3))
+                throw Error('A gap in the rear fence at ramp ' + z);
+        }
         const rampEnd = Math.max(...ramps.filter((r) => r.node.getPosition().z < 100).map((r) => r.aabb.getMax().z));
         const [post] = parts('Signal');
         const [arm] = parts('Arm');
@@ -532,7 +562,7 @@ try {
         transparent: true,
         stone: true
     });
-    console.log('Verified six platform ramps, siding clearance, ballast maps and 72 transparent window panes.');
+    console.log('Verified rear fences, six sloping ramp sections, siding clearance, ballast and coach glazing.');
     console.log('Verified silver valve gear, 24 steel tyres on 12 axles and polished brass on both engines.');
     console.log('Verified glossy enamel and individual AO maps on painted assemblies.');
     console.log('Verified the flag wave, coupling, release, water and volumetric clouds.');

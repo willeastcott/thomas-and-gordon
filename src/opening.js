@@ -2,6 +2,7 @@ import * as pc from 'playcanvas';
 import { app, Batch, camera, col, draw, node, paint, part, PI, cos, sin, random, texture, sun } from './engine.js';
 import { figure } from './boarding.js';
 import { opening } from './direction.js';
+import { platformFence } from './platforms.js';
 
 const iron = 0x292728, stone = 0xb9a68c, ivory = 0xeee4cc, green = 0x304e40;
 const tau = PI * 2;
@@ -381,6 +382,7 @@ function nameBoard(set, x, y, z, width) {
 }
 
 function station(set, tree) {
+    platformFence(set, { start: -20.05, end: 20.05, back: -10.8, wall: [-8.2, 15.2], level: 1.112, ramp: 5.65 });
     const walls = new Batch(), yard = new Batch();
     const brick = texture(512, (ctx, n) => {
         ctx.fillStyle = '#ae8870';
@@ -455,7 +457,7 @@ function station(set, tree) {
     });
     apron.add(set, paint({ diffuseMap: gravel }), false);
     for (let j = 0; j < 21; j++) tree(random(-35, -22), j * 5 - 65, random(0.82, 1.35));
-    tree(-10.2, 24.5, 1.63);
+    tree(-14.3, 24.5, 1.63);
     tree(-10.2, 30.1, 1.25);
     for (let j = 0; j < 8; j++) tree(random(-18, -9), -29 - 6 * j, random(0.7, 1.1));
     const border = new Batch();

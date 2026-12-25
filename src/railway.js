@@ -1,6 +1,7 @@
 import { permanentWay } from './ballast.js';
 import { instanceScenery } from './instancing.js';
 import { titleSets } from './opening.js';
+import { behindPlatform, knapford, platformFence, wayside } from './platforms.js';
 import { chase, chaseEnd, onSiding } from './direction.js';
 import { pasture, verges } from './grass.js';
 import { sway, weather } from './weather.js';
@@ -278,6 +279,7 @@ async function countryside(ties, steel, hedge, ballast) {
         const bushes = new Batch();
         for (const s of [-1, 1]) {
             const edge = (town ? 12.4 : 5.76) * s + 2.8;
+            const behindHall = s < 0 && z + 16 >= wayside.wall[0] && z - 16 <= wayside.wall[1];
             for (let j = 0; j < 3; j++) {
                 hills.blob(
                     s * random(67, 109),
@@ -293,7 +295,11 @@ async function countryside(ties, steel, hedge, ballast) {
                 );
             }
             for (const dz of sections) {
-                for (let j = 0; j < 4; j++) draw('Fence', town ? white : railing, matte, tile, edge, 0, dz + j * 8 - 12);
+                for (let j = 0; j < 4; j++) {
+                    const offset = dz + j * 8 - 12;
+                    if (!behindPlatform(s, z + offset))
+                        draw('Fence', town ? white : railing, matte, tile, edge, 0, offset);
+                }
                 if (dz < 0) {
                     for (const offset of [-8, 8]) draw('Hedge', hedge, leaf, tile, edge + 2.041 * s, 0, dz + offset);
                     for (let j = 0; j < 4; j++) {
@@ -304,8 +310,8 @@ async function countryside(ties, steel, hedge, ballast) {
                 }
             }
             for (let j = 0; j < 2; j++) {
-                if (!town || z > 38) draw('Hedge', hedge, leaf, tile, edge + 2.041 * s, 0, j * 16 - 8);
-                const x = town ? s * random(16, 28) : edge + s * random(9, 17);
+                if (!town || z > 38) draw('Hedge', hedge, leaf, tile, behindHall ? -16.8 : edge + 2.041 * s, 0, j * 16 - 8);
+                const x = town ? s * random(16, 28) - (behindHall ? 4 : 0) : edge + s * random(9, 17);
                 const tree = draw(
                     'Elm',
                     treeTypes[floor(random(0, 6))],
@@ -320,6 +326,7 @@ async function countryside(ties, steel, hedge, ballast) {
             }
             if (town || random() < 0.48) {
                 const house = part('House', tile, s * random(18, 33) + 2.8, -0.348, random(-12, 12), 90 * s);
+                if (behindHall) house.translate(-6, 0, 0);
                 const f = random(0.7, 1.237);
                 house.setLocalScale(f, f, f);
             }
@@ -337,7 +344,8 @@ async function countryside(ties, steel, hedge, ballast) {
                     9
                 );
         }
-        if (!town || z > 41) draw('Post', pole, matte, tile, town ? -8.77 : -3.79, 0, 9);
+        if ((!town || z > 41) && (z + 9 < wayside.wall[0] || z + 9 > wayside.wall[1]))
+            draw('Post', pole, matte, tile, town ? -8.77 : -3.79, 0, 9);
         hills.add(tile, grass, false);
         bushes.add(tile, leaf, false);
     }
@@ -406,6 +414,7 @@ function buildStations() {
     });
     const town = node('Knapford');
     const country = node('Wayside station');
+    for (const platform of knapford) platformFence(town, platform);
     part('Sign', town, 10.05, 1.091, -28, -90);
     part('Sign', town, -4.96, 1.091, 46.56, 90);
     for (let z = -48; z <= 48; z += 8) {
@@ -450,10 +459,10 @@ function buildStations() {
     post.setLocalScale(1, 1.2, 1);
     const pivot = arm.getLocalPosition();
     arm.setLocalPosition(pivot.x, pivot.y * post.getLocalScale().y, pivot.z);
-    part('SignalBox', town, -10.62, -0.321, 61);
+    part('SignalBox', town, -13.6, -0.321, 61);
     part('SignalBox', town, 17.803, -0.321, 72);
     for (let i = 0; i < 3; i++) {
-        const cabin = part('House', town, 16.908, -0.285, -28 + 21 * i);
+        const cabin = part('House', town, 19.1, -0.285, -28 + 21 * i);
         cabin.setLocalScale(1.328, 1.58, 1.37);
     }
     // Leave the sloping platform and its foot clear of the parked wagons.
@@ -477,17 +486,13 @@ function buildStations() {
     // The water siding branches off beside the approach ramp.
     const setPoints = waterPoints(country);
     const small = new Batch();
-    const start = 1223.56,
-        end = start + 64;
+    const { start, end, wall } = wayside;
     for (let i = 0; i < 8; i++) part('Platform', country, -1.8915, 0, start + 4 + 8 * i).setLocalScale(-1, 1, 1);
     part('Ramp', country, -1.8915, 0, start).setLocalScale(-1, 1, -1);
     part('Ramp', country, -1.8915, 0, end).setLocalScale(-1, 1, 1);
-    for (let j = 0; j < 7; j++) {
-        small.box(-5.1, 3.02, 1231 + 7 * j, 0.167, 4.356, 0.167, 0x32594e);
-        small.box(-5.1, 5.136, 1231 + 7 * j, 5.027, 0.239, 0.179, 0xeee7d8);
-    }
-    small.box(-5, 5.309, 1252, 5.331, 0.154, 48.146, 0x3e544d);
-    small.box(-2.38, 5.113, 1252, 0.139, 0.373, 48.172, 0xf7ebd8);
+    platformFence(country, wayside);
+    const hallZ = (wall[0] + wall[1]) / 2;
+    part('Wayside', country, -7.66, 0, hallZ);
     // The crane sits on a plinth above the grass, level with its cast base.
     small.box(sidingX - 3.51, -0.26, spoutZ, 1.49, 0.30, 1.49, 0x797771);
     // The transverse stop sits just short of the end of the rails.
@@ -510,8 +515,7 @@ function buildStations() {
         );
         if (person.limbs.length) spectators.push(waitingPose(person, j));
     }
-    for (let j = 0; j < 3; j++) part('House', country, -10.419, 0.066, 1234 + j * 16, 90);
-    part('Bench', country, -4.839, 1.103, 1234, 90);
+    for (const offset of [-16.4, -3.6, 16.4]) part('Bench', country, -6.79, 1.103, hallZ + offset, 90);
     part('SignalBox', country, 13.43, -0.3, 1295);
     part('Tank', country, sidingX - 3.51, 0, spoutZ, 180);
     const fillTank = waterStop(country);

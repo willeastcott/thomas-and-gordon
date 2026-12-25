@@ -92,7 +92,7 @@ def unwrap(name,v,n,f,size):
 
 def resolution(name):
     if name in ('Gordon','Thomas'): return 2048
-    if name in ('Coach','TeakCoach','Gframe','Station','Bridge','Shed','SignalBox','House','Mineral'): return 1024
+    if name in ('Coach','TeakCoach','Gframe','Station','Wayside','Bridge','Shed','SignalBox','House','Mineral'): return 1024
     if name.startswith(('Gear','Tr')) or name.endswith('Whistle'): return 256
     if name.startswith(('Gcarry','Gw','Tw')) or name[1:] in expressions: return 512
     if name in ('Hour','Minute','Flag','Arm','BayBraces') or 'eye' in name: return 128

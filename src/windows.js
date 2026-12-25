@@ -9,6 +9,8 @@ export function coachReflections() {
     app.scene.layers.pushOpaque(layer);
     const scenery = new Set([
         'Station',
+        'Wayside',
+        'Platform fence',
         'BayBraces',
         'Platform',
         'Shed',

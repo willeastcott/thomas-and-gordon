@@ -148,6 +148,21 @@ assert len(vents)==9 and top_of(roof)<min(map(top_of,vents))<=max(map(top_of,ven
 floor,=fittings('Coach','Floor')
 assert abs(top_of(floor)-1.295)<.001
 print('Checked coach roof, vents and boarding floor height.')
+def bottom_of(obj):
+    return min((obj.matrix_local @ v.co).z for v in obj.data.vertices)
+
+paving,=fittings('Platform','Paving')
+awning,=fittings('Wayside','Canopy sheet')
+sills=fittings('Wayside','Drip sill')+fittings('Wayside','Gable sill')
+heads=fittings('Wayside','Stone lintel')
+assert len(sills)==21 and len(heads)==17
+assert min(map(bottom_of,sills))>top_of(paving)+.7
+assert max(top_of(o) for o in heads if o.location.z<5)<bottom_of(awning)-.5
+assert min(bottom_of(o) for o in sills if o.location.z>5)>top_of(awning)+.3
+for pane in fittings('Wayside','Upper pane')+fittings('Wayside','Lower pane')+fittings('Wayside','Sash'):
+    assert bottom_of(pane)>top_of(paving)+.7
+    assert top_of(pane)<bottom_of(awning) or bottom_of(pane)>top_of(awning)
+print('Checked all 21 station sills and the clearance between both window rows and the canopy.')
 for name in ('17   Annie','18   Clarabel'):
     stock=bpy.data.collections[name].all_objects
     tyres=[o for o in stock if o.name.startswith('Tread')]

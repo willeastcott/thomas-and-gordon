@@ -86,7 +86,9 @@ station=parts['Station'][0]
 columns=station[(np.abs(station[:,0])>8)&(station[:,1]>4.7)&(station[:,1]<6.4)]
 assert np.abs(columns[:,2]).max()<=3.85+.321+.001, 'A brace projects beyond the last column'
 check('bays',['Station','BayBraces',('Station',[0,0,8],[1,1,1])])
-check('wayside',['Platform',('Ramp',[0,0,-4],[1,1,-1]),('Ramp',[0,0,4],[1,1,1])])
+check('wayside',[('Wayside',[-7.66,0,23.89],[1,1,1]),
+                 *[('Platform',[-1.8915,0,4+8*i],[-1,1,1]) for i in range(8)],
+                 ('Ramp',[-1.8915,0,0],[-1,1,-1]),('Ramp',[-1.8915,0,64],[-1,1,1])])
 check('sheds',[('Shed',[x,0,0],[.73,1,1]) for x in [-5.6,0,5.6]])
 for pair in [('Flag','Guard'),('Mill','Sails'),('Clock','Hour','Minute'),('Signal','Arm')]:
     check(pair[0],pair)

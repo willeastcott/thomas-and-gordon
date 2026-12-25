@@ -7,7 +7,7 @@ const tileWidth = width + 2 * border;
 const tileHeight = height + 2 * border;
 
 export async function loadProbes(device) {
-    const response = await fetch(window.sceneryURL || './media/scenery-probes.webp?v=points');
+    const response = await fetch(window.sceneryURL || './media/scenery-probes.webp?v=station');
     if (!response.ok) throw Error('Reflection atlas download failed (' + response.status + ')');
     const image = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'none' });
     if (image.width !== tileWidth * columns || image.height !== tileHeight * rows) {
