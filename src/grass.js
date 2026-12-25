@@ -17,6 +17,7 @@ export function pasture() {
     turf.getShaderChunks().set(
         'diffusePS',
         `
+        uniform float secondTrackX;
         float tuftNoise(vec2 p) {
             return texture2D({STD_DIFFUSE_TEXTURE_NAME}, p / 256.0).a - 0.5;
         }
@@ -29,12 +30,13 @@ export function pasture() {
             float sun = smoothstep(-0.49, 0.58, field + 0.55 * clumps);
             vec3 green = mix(vec3(0.068, 0.155, 0.037), vec3(0.293, 0.35, 0.071), sun);
             // Dry broken edges where grass gives way to the stone shoulders.
-            float edge = min(abs(vPositionW.x), abs(vPositionW.x - 5.6)) + 0.31 * clumps;
+            float edge = min(abs(vPositionW.x), abs(vPositionW.x - secondTrackX)) + 0.31 * clumps;
             green = mix(vec3(0.145, 0.113, 0.052), green, smoothstep(2.23, 2.8, edge));
             dAlbedo = green * vVertexColor.rgb * (0.98 + clumps * 0.54 + fibres * 0.79);
         }
     `
     );
+    turf.setParameter('secondTrackX', 5.6);
     turf.update();
     return turf;
 }

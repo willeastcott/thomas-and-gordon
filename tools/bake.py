@@ -92,7 +92,7 @@ def unwrap(name,v,n,f,size):
 
 def resolution(name):
     if name in ('Gordon','Thomas'): return 2048
-    if name in ('Coach','Gframe','Station','Bridge','Shed','SignalBox','House','Mineral'): return 1024
+    if name in ('Coach','TeakCoach','Gframe','Station','Bridge','Shed','SignalBox','House','Mineral'): return 1024
     if name.startswith(('Gear','Tr')) or name.endswith('Whistle'): return 256
     if name.startswith(('Gcarry','Gw','Tw')) or name[1:] in expressions: return 512
     if name in ('Hour','Minute','Flag','Arm') or 'eye' in name: return 128
@@ -104,15 +104,13 @@ def bake(name):
     others=[source/(name[0]+'eye'+s+'.npz') for s in 'LR'] if name[1:] in expressions-{'doze'} else []
     # Window frames shade the edge of each pane. Transparent glass should
     # not block light reaching the wooden seats or the saloon.
-    if name=='CoachGlass': others=[source/'Coach.npz']
-    if name=='CoachDoorGlass': others=[source/'CoachDoor.npz']
-    if name=='GordonGlass': others=[source/'Gordon.npz']
+    if name.endswith('Glass'): others=[source/(name.removesuffix('Glass')+'.npz')]
     if name.startswith(('Gw','Gcarry','Tw')): others=[source/('Tyre'+name+'.npz')]
     if name.startswith('Tyre'): others=[source/(name[4:]+'.npz')]
     if name in ('Gordon','Thomas'): others=[source/(name[0]+'Whistle.npz')]
     if name.endswith('Whistle'): others=[source/('Gordon.npz' if name[0]=='G' else 'Thomas.npz')]
     size=resolution(name)
-    reach=.45 if name[1:] in expressions else 1.24 if name in ('Gordon','Thomas','Coach') else .81
+    reach=.45 if name[1:] in expressions else 1.24 if name in ('Gordon','Thomas','Coach','TeakCoach') else .81
     key=sha256()
     for item in [Path(__file__),Path(__file__).with_name('planes.py'),path,*others]:
         key.update(item.read_bytes())

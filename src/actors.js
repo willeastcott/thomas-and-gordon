@@ -220,6 +220,8 @@ function locomotive(tag) {
 }
 
 export const OFFSET = 3.85 + 13.41 * 3 + 13.425;
+// Buffer-to-buffer length of the four-wheel stock in tools/teak.py.
+const teakLength = 11.1;
 export const finish = 1229.5;
 // Integral of a cubic smoothstep speed ramp. All rolling stock uses the
 // same distance curve so buffer faces stay together even across seeks.
@@ -245,9 +247,9 @@ export function positions(t) {
         // Brake smoothly into the platform and stop with the two coaches alongside.
         z = opening.track;
         if (t < opening.bridge) z += -57 + 9.1 * t;
-        else if (t < opening.station) z += -60 + 18.5 * (t - opening.bridge);
+        else if (t < opening.station) z += -59 + 17 * (t - opening.bridge);
         else z += 11.6 - 13.4 * distance(28.55 - t, 0, 5);
-        return { x: 0, z, gx, gz, cx: 0, cz: z - 3.85 - 6.705 * 0.8 };
+        return { x: 0, z, gx, gz, cx: 0, cz: z - 3.85 - teakLength / 2 };
     } else if (t < 44.41) {
         z = 54 + 9 * range(t, 31, 45);
         gz = 24;
@@ -349,9 +351,35 @@ function expressions(t) {
     }
     return { T, G, tx, gx, ty, gy };
 }
+function titleCoaches() {
+    const train = node('Branch train');
+    const axles = [];
+    for (const [i, name] of ['Annie', 'Clarabel'].entries()) {
+        const body = part('TeakCoach', train, 0, 0, -i * teakLength);
+        part(name, body);
+        part('TeakCoachGlass', body);
+        contact(body, 0, 4.13, 14.5);
+        const front = part('TeakAxle', body);
+        const rear = part('TeakAxle', body);
+        const pivot = front.getLocalPosition();
+        rear.setLocalPosition(0, pivot.y, -pivot.z);
+        axles.push(front, rear);
+    }
+    // The exported axle centre is one rolling radius above the rail.
+    const radius = axles[0].getLocalPosition().y;
+    return (visible, x, z) => {
+        train.enabled = visible;
+        if (!visible) return;
+        train.setLocalPosition(x, 0, z);
+        const angle = (((z - opening.track) / radius) % (2 * PI)) * degrees;
+        for (const axle of axles) axle.setLocalEulerAngles(angle, 0, 0);
+    };
+}
+
 export function cast() {
     const thomas = locomotive('T'),
         gordon = locomotive('G');
+    const titles = titleCoaches();
     const coachBuffers = [];
     const coaches = Array.from({ length: 3 }, () => {
         const c = part('Coach', app.root);
@@ -361,44 +389,11 @@ export function cast() {
         return c;
     });
     const board = boarding(coaches, contact, positions(190));
-    // The title train has two shorter varnished coaches and pale roofs.
-    const finishes = new Map();
-    const panels = coaches.slice(0, 2).flatMap((coach) =>
-        coach.findComponents('render').filter(({ entity }) => ['Coach', 'CoachDoor'].includes(entity.name))
-            .map(({ meshInstances: [mesh] }) => {
-                const original = mesh.material;
-                if (!finishes.has(original)) {
-                    const teak = original.clone();
-                    teak.shaderChunksVersion = '2.25';
-                    teak.getShaderChunks().set('diffusePS', `
-                        #define getAlbedo originalPaint
-                        ${pc.ShaderChunks.get(app.graphicsDevice).get('diffusePS')}
-                        #undef getAlbedo
-                        void getAlbedo() {
-                            originalPaint();
-                            if (vPositionW.y > 4.40 && dAlbedo.b > dAlbedo.r) {
-                                dAlbedo *= vec3(7.5, 6.4, 4.8);
-                            } else if (vPositionW.y > 1.25 && dAlbedo.r > dAlbedo.g * 3.0) {
-                                dAlbedo = dAlbedo.r * vec3(2.2, 0.85, 0.22);
-                            }
-                        }
-                    `);
-                    teak.update();
-                    finishes.set(original, teak);
-                }
-                return { mesh, original, teak: finishes.get(original) };
-            })
-    );
-    let shortTrain = false;
     return (t, p) => {
         const q = positions(t - 0.01);
         const intro = t >= 0 && t < opening.end;
-        if (intro !== shortTrain) {
-            for (const { mesh, original, teak } of panels) mesh.material = intro ? teak : original;
-            for (const coach of coaches) coach.setLocalScale(1, 1, intro ? 0.8 : 1);
-            shortTrain = intro;
-        }
         const { x, z, gx, gz, cx, cz } = p;
+        titles(intro, cx, cz);
         const { T, G, tx, gx: look, ty, gy } = expressions(t);
         const v = (key) => max(-30, min(30, (p[key] - q[key]) * 100));
         thomas(t, x, z, v('z'), T, tx, ty, true);
@@ -406,11 +401,11 @@ export function cast() {
         coaches.forEach((e, i) => {
             if (i === 0) coachBuffers[i].rear.setLocalPosition(0, 0, thomasStroke(t) * 0.5);
             if (i === 2) coachBuffers[i].front.setLocalPosition(0, 0, -tenderStroke(t) * 0.5);
-            e.enabled = (intro && i < 2) || (t >= 44.41 && t < 64.25) || t >= 113.6;
+            e.enabled = (t >= 44.41 && t < 64.25) || t >= 113.6;
             e.setLocalPosition(
                 cx,
                 0.007 * sin(t * 17 + i) * range(t, 140.9, 141.2) * (1 - range(t, 141.8, 143.6)),
-                cz + i * 13.41 * (intro ? -0.8 : t < 64.25 ? -1 : 1)
+                cz + i * 13.41 * (t < 64.25 ? -1 : 1)
             );
         });
         board(t);

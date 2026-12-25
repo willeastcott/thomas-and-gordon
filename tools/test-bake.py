@@ -148,6 +148,14 @@ assert len(vents)==9 and top_of(roof)<min(map(top_of,vents))<=max(map(top_of,ven
 floor,=fittings('Coach','Floor')
 assert abs(top_of(floor)-1.295)<.001
 print('Checked coach roof, vents and boarding floor height.')
+for name in ('17   Annie','18   Clarabel'):
+    stock=bpy.data.collections[name].all_objects
+    tyres=[o for o in stock if o.name.startswith('Tread')]
+    assert len(tyres)==4 and len([o for o in stock if o.name.startswith('Axle.') or o.name=='Axle'])==2
+    assert all(abs(min((o.matrix_local @ v.co).z for v in o.data.vertices))<.002 for o in tyres)
+    assert len([o for o in stock if o.name.startswith('Toughened pane')])==24
+    assert not any(o.name.startswith(('Bellows','Gangway')) for o in stock)
+print('Checked the four wheels, axle heights and 24 panes on each branch coach.')
 total=0
 for node in glb['nodes']:
     obj = scene.objects['AO '+node['name']]

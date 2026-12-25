@@ -14,7 +14,8 @@ try {
     await page.goto(server.resolvedUrls.local[0]);
     await page.locator('#start').click();
     const result = await page.evaluate(async () => {
-        const { app, sky } = await import('/src/engine.js');
+        const { app, sky, sun } = await import('/src/engine.js');
+        const { opening } = await import('/src/direction.js');
         const { positions, OFFSET } = await import('/src/actors.js');
         const audio = document.querySelector('audio');
         audio.pause();
@@ -63,6 +64,34 @@ try {
         };
         const coaches = parts('Coach').map((m) => m.node);
         const doors = parts('CoachDoor').map((m) => m.node);
+        const shadows = [6, opening.bridge, opening.station, 16, 192].map((t) => {
+            pose(t);
+            return sun.light.shadowDistance;
+        });
+        const teak = ['Annie', 'Clarabel'].map((name) => app.root.findByName(name).parent);
+        const branch = [6, 17.8, 24.7, 29, 31.7, 192, 24.7].every((t) => {
+            pose(t);
+            if (t >= opening.end) return teak.every((body) => !body.enabled);
+            if (coaches.some((body) => body.enabled)) return false;
+            const [a, b] = teak.map((body) => body.render.meshInstances[0].aabb);
+            const gap = a.getMin().z - b.getMax().z;
+            const lead = positions(t).z - 3.85 - a.getMax().z;
+            if (gap < 0 || gap > 0.006 || lead < 0 || lead > 0.005) return false;
+            return teak.every((body) => {
+                const wheels = body.children.filter((entity) => entity.name === 'TeakAxle');
+                return body.enabled && wheels.length === 2 &&
+                    Math.abs(wheels[0].getPosition().z - wheels[1].getPosition().z - 5.6) < 0.001;
+            });
+        });
+        const axle = teak[0].findByName('TeakAxle');
+        const roll = (t) => {
+            pose(t);
+            return { z: axle.getPosition().z, angle: Math.atan2(axle.up.z, axle.up.y) };
+        };
+        const start = roll(25), next = roll(25.04);
+        const rotation = next.angle - start.angle;
+        const slip = next.z - start.z - axle.getPosition().y * Math.atan2(Math.sin(rotation), Math.cos(rotation));
+        const stopped = roll(29).angle === roll(31).angle;
         pose(121);
         const waitingPair = app.root.children.filter(
             (e) => ['Man', 'Lady'].includes(e.name) && Math.abs(e.getPosition().z - 14) < 2
@@ -181,6 +210,7 @@ try {
             stone: Boolean(bed.diffuseMap && bed.normalMap)
         };
         return {
+            shadows, branch, slip, stopped,
             faces,
             clockAngles,
             steam,
@@ -198,6 +228,10 @@ try {
             sky: sky.cloudType
         };
     });
+    const [mill, bridge, station, revisit, story] = result.shadows;
+    assert(bridge > 130 && bridge === revisit && mill === station && mill === story && story < bridge);
+    assert(result.branch && result.stopped && Math.abs(result.slip) < 0.0001, JSON.stringify(result));
+    console.log('Checked Annie and Clarabel, buffer contact, wheel rotation and the stop at Ffarquhar.');
     assert(result.faces, 'Both eyes must disappear on the sleeping plate and return on waking');
     console.log('Verified closed lids, waking and reverse seeking for both engines.');
     assert.deepEqual(result.clockAngles, [

@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import { opening } from './direction.js';
 import { app, camera, col, node } from './engine.js';
 
-// The three vehicles run on a straight line. The windows along the visible
+// Both trains run on a straight line. The windows along the visible
 // side therefore share a single reflection plane and a single small target.
 export function coachReflections() {
     const layer = new pc.Layer({ name: 'Window scenery' });
@@ -82,7 +82,7 @@ export function coachReflections() {
         clearColor: col('a9d8fa'),
         aspectRatioMode: pc.ASPECT_MANUAL
     });
-    const panes = ['CoachGlass', 'CoachDoorGlass'].map(
+    const panes = ['CoachGlass', 'CoachDoorGlass', 'TeakCoachGlass'].map(
         (name) => app.root.findByName(name).render.meshInstances[0].material
     );
     for (const glass of panes) {

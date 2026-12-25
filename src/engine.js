@@ -153,7 +153,7 @@ frame.update();
 
 const meshes = new Map();
 async function loadLibrary(progress) {
-    const response = await fetch(window.railwayURL || './media/railway.glb.gz');
+    const response = await fetch(window.railwayURL || './media/railway.glb.gz?v=teak');
     if (!response.ok) throw new Error('Railway download failed (' + response.status + ')');
     // Some hosts serve .gz with Content-Encoding and the browser has
     // already expanded it. Both paths yield the same packed glTF scene.
@@ -322,9 +322,9 @@ function surface(name) {
     if (name.startsWith('Tyre')) return turnedSteel;
     if (name === 'GordonGlass') return cabGlass;
     if (name.endsWith('Buffer')) return brightwork;
-    if (name === 'CoachGlass' || name === 'CoachDoorGlass') return glazing;
+    if (name.endsWith('Glass')) return glazing;
     if (name.startsWith('Gear')) return motionSteel;
-    if (name.startsWith('Coach')) return lacquer;
+    if (name.startsWith('Coach') || name === 'TeakCoach') return lacquer;
     if (name === 'GeyeL' || name === 'GeyeR') return gordonEyes;
     if (/^G(grin|smug|sour|tired|gasp|doze)$/.test(name)) return gordonFace;
     if (name.includes('eye')) return eyes;

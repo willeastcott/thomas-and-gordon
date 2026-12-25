@@ -1,5 +1,5 @@
 import * as pc from 'playcanvas';
-import { app, Batch, camera, col, draw, node, paint, part, PI, cos, sin, random, texture } from './engine.js';
+import { app, Batch, camera, col, draw, node, paint, part, PI, cos, sin, random, texture, sun } from './engine.js';
 import { figure } from './boarding.js';
 import { opening } from './direction.js';
 
@@ -76,8 +76,7 @@ function millReflection(set, mill, vegetation) {
 }
 
 function millPond(set, grass, leaf) {
-    const mill = node('Windmill', set, -80, -0.5, 13);
-    // The foreshortened sails turn just in front of the wooden smock.
+    const mill = node('Windmill', set, -80, -0.5, 13.31);
     mill.setLocalEulerAngles(0, -139, 0);
     const tower = new Batch(), sails = new Batch();
     const column = (y, h, r, top, colour) => rod(tower, [0, y, 0], [0, y + h, 0], r, colour, top, 12);
@@ -97,7 +96,12 @@ function millPond(set, grass, leaf) {
             tower.box(x + s * 0.105, y, 0, 0.06, 1.02, 0.79, 0x252423);
         }
     }
-    rod(tower, [0, 11.08, 0], [0, 11.08, 3.06], 0.4);
+    // The shaft rises out of the mill. Its fixed inclination is separate
+    // from the spin so the upper sail leans back throughout the turn.
+    const pitch = 21;
+    const hub = [0, 11.39, 3.12];
+    const rise = Math.tan(pitch * PI / 180);
+    rod(tower, [0, hub[1] - hub[2] * rise, 0], hub, 0.36);
     for (let j = 0; j < 5; j++) tower.box(0, 0.13 + j * 0.48, 3.44, 1.33, 0.03, 0.06, 0x514134);
     tower.box(0, 0.24, 3.93, 2.01, 0.236, 1.14, 0x74624b);
     tower.box(0, 0.13, 4.25, 2.26, 0.15, 1.44, 0x6b5b4d);
@@ -114,8 +118,9 @@ function millPond(set, grass, leaf) {
         }
     }
     sails.blob(0, 0, 0, 0.41, 0.41, 0.35, iron, 0);
-    const rotor = sails.add(mill);
-    rotor.setLocalPosition(0, 11.08, 3.22);
+    const shaft = node('Windshaft', mill, ...hub);
+    shaft.setLocalEulerAngles(-pitch, 0, 0);
+    const rotor = sails.add(shaft);
     const bank = new Batch(), cover = new Batch();
     bank.box(-23, -1.08, 0, 126, 1.4, 220, 0xffffff);
     const track = new Batch();
@@ -159,19 +164,21 @@ function millPond(set, grass, leaf) {
     reeds.add(set, leaf);
     return (t) => {
         // The reference advances a quarter turn in 55 frames at 25 fps.
-        rotor.setLocalEulerAngles(0, 0, 11 - (90 * 25 / 55) * t);
+        rotor.setLocalEulerAngles(0, 0, 18 - (90 * 25 / 55) * t);
         reflect();
     };
 }
 
 function bicycle(b, x, y, z) {
-    const point = (u, v) => [x + u, y + v, z];
+    const point = (u, v) => [x + u * 1.12, y + v * 1.12, z + u * 0.12 - 0.115 * v];
     for (const cx of [-0.62, 0.62]) {
         for (let i = 0; i < 32; i++) {
             const p = (a) => point(cx + 0.392 * cos(a), 0.395 + 0.392 * sin(a));
-            rod(b, p(tau * i / 32), p(tau * (i + 1) / 32), 0.028, iron, 0.028, 5);
+            rod(b, p(tau * i / 32), p(tau * (i + 1) / 32), 0.025, iron, 0.025, 6);
             if (i % 2 === 0) rod(b, point(cx, 0.395), p(tau * i / 32), 0.004, 0x7d7a70, 0.004, 3);
         }
+        const [u, v, w] = point(cx, 0.395);
+        rod(b, [u, v, w - 0.06], [u, v, w + 0.06], 0.047, 0x817766);
     }
     const rear = point(0.62, 0.395), crank = point(0.07, 0.35), seat = point(0.23, 0.97);
     const fork = point(-0.47, 0.92);
@@ -181,10 +188,18 @@ function bicycle(b, x, y, z) {
     }
     b.box(...point(0.23, 1.01), 0.32, 0.084, 0.15, 0x4c3021);
     b.box(...point(-0.6, 1.19), 0.048, 0.05, 0.49, iron);
+    for (const sign of [-1, 1]) {
+        const [u, v, w] = point(-0.6, 1.19);
+        rod(b, [u, v, w + 0.22 * sign], [u + 0.16, v + 0.03, w + 0.24 * sign], 0.032, 0x513227);
+        const foot = point(0.07 + 0.11 * sign, 0.35 - 0.118 * sign);
+        foot[2] += 0.095 * sign;
+        rod(b, crank, foot, 0.019, 0x817766);
+        b.box(...foot, 0.07, 0.032, 0.123, iron);
+    }
 }
 
 // Finer leaves and branches overhang the camera on the bridge.
-function bough(parent, x, y, z, direction, length) {
+function bough(parent, x, y, z, direction, length, leaves = 44) {
     const foliage = new Batch();
     const tip = [x + direction * length, y + 1.4, z - 1.2];
     rod(foliage, [x, y, z], tip, 0.15, 0x47372b, 0.02);
@@ -194,7 +209,7 @@ function bough(parent, x, y, z, direction, length) {
         const [u, v, w] = [start[0] + direction * random(0.5, 1.8),
             start[1] + random(-0.96, 0.89), start[2] + random(-1, 1)];
         rod(foliage, start, [u, v, w], 0.036, 0x503b28, 0.012, 5);
-        for (let j = 0; j < 44; j++) {
+        for (let j = 0; j < leaves; j++) {
             const hue = [0x234121, 0x456331, 0x556532, 0x3e5820][j % 4];
             foliage.blob(u + random(-0.47, 0.47), v + random(-0.32, 0.32), w + random(-0.58, 0.58),
                 random(0.1, 0.21), random(0.031, 0.08), 0.17, hue, 0.22, 3, 5);
@@ -205,32 +220,58 @@ function bough(parent, x, y, z, direction, length) {
 
 function bridge(set, tree) {
     const stonework = new Batch();
-    stonework.box(-2.8, 6.69, 13.42, 39, 0.88, 6, 0x80584b);
-    stonework.box(-2.8, 7.61, 10.64, 39, 1.09, 0.48, 0x796a55);
-    for (let i = -22; i < 22; i++) {
-        for (let j = 0; j < 6; j++) {
-            stonework.box(i * 0.82 + j % 2 * 0.41, 7.213 + j * 0.17, 10.892, 0.8, 0.155, 0.048,
-                [0xac9072, 0x917455, 0x9e7954][(i + 30 + j * 2) % 3]);
+    stonework.box(-2.8, 6.69, 13.42, 39, 0.88, 6, 0x955e55);
+    stonework.box(-2.8, 7.733, 10.64, 39, 1.18, 0.48, 0x806f58);
+    const flags = [0x938a7c, 0x898274, 0x999083, 0x918479];
+    const courses = [0x876846, 0x856041, 0x73543c, 0x866347, 0x916d4b, 0x745a41, 0x836044];
+    for (let i = -26; i <= 20; i++) {
+        stonework.box(i * 0.82, 7.166, 11.283, 0.808, 0.106, 0.78, flags[(i + 28) % 4]);
+        for (let j = 0; j < 8; j++) {
+            for (const k of [0, 1]) {
+                const x = i * 0.82 + (k - 0.5) * 0.41 + j % 2 * 0.205;
+                const index = Math.floor(71 + 44 * sin(i * 35 + j * 11.3 + k * 8.29));
+                stonework.box(x, 7.285 + j * 0.136, 10.892, 0.397, 0.123, 0.048, courses[index % 7]);
+            }
         }
-        stonework.box(i * 0.82, 8.21, 10.64, 0.813, 0.17, 0.64, stone);
+        stonework.box(i * 0.82, 8.39, 10.64, 0.813, 0.211, 0.64, flags[(i + 27) % 4]);
     }
+    for (let j = 0; j < 10; j++) {
+        stonework.box(-5.33, 7.284 + j * 0.134, 10.69, 0.756, 0.131, 0.627, courses[(j * 3) % 7]);
+    }
+    stonework.box(-5.33, 8.618, 10.68, 0.87, 0.2, 0.722, 0x918778);
     for (const x of [-10.8, 5.5]) stonework.box(x, 2.8, 13.42, 2.8, 7.1, 5.97, 0x79644a);
     const boy = new Batch();
+    // Round off the turned wooden limbs where they meet at an angle.
+    const joint = ([x, y, z], r, colour) => {
+        for (let i = 0; i < 6; i++) {
+            const a = i * PI / 6, b = (i + 1) * PI / 6;
+            rod(boy, [x, y + r * cos(a), z], [x, y + r * cos(b), z], r * sin(a), colour, r * sin(b), 12);
+        }
+    };
     for (const s of [-1, 1]) {
-        boy.box(0.096 * s, 0.295, 0, 0.118, 0.55, 0.134, 0xd7ac89);
-        boy.box(0.096 * s, 0.065, -0.035, 0.141, 0.13, 0.24, iron);
-        boy.box(0.096 * s, 0.175, 0, 0.122, 0.113, 0.14, 0x354155);
-        boy.box(0.096 * s, 0.592, 0, 0.168, 0.306, 0.22, 0x3d3530);
-        rod(boy, [0.163 * s, 1.06, 0], [0.25 * s, 1.14, -0.47], 0.073, 0x36485b);
-        boy.blob(0.25 * s, 1.155, -0.51, 0.073, 0.071, 0.089, 0xd7a482);
+        const leg = 0.116 * s;
+        rod(boy, [leg, 0.135, 0], [leg, 0.685, 0], 0.066, 0xdeb18e, 0.084, 12);
+        rod(boy, [leg, 0.082, -0.136], [leg, 0.082, 0.032], 0.078, iron, 0.081, 12);
+        joint([leg, 0.082, 0.032], 0.082, iron);
+        joint([leg, 0.082, -0.136], 0.079, iron);
+        rod(boy, [leg, 0.095, 0], [leg, 0.284, 0], 0.07, 0x353039, 0.079, 12);
+        rod(boy, [leg, 0.557, 0], [leg, 0.923, -0.018], 0.105, 0x332c28, 0.128, 12);
+        const shoulder = [0.162 * s, 1.332, -0.067], elbow = [0.276 * s, 1.265, -0.297];
+        joint(shoulder, 0.103, 0x344055);
+        joint(elbow, 0.083, 0x344055);
+        rod(boy, shoulder, elbow, 0.101, 0x344055, 0.081);
+        rod(boy, elbow, [0.238 * s, 1.354, -0.557], 0.079, 0x3f5069, 0.066);
+        boy.blob(0.238 * s, 1.346, -0.586, 0.073, 0.064, 0.098, 0xe7b690, 0.04);
     }
-    boy.box(0, 0.919, 0, 0.365, 0.47, 0.234, 0x405169);
-    boy.blob(0, 1.31, -0.08, 0.158, 0.185, 0.167, 0xbf6d36, 0.04);
-    boy.blob(0, 1.444, -0.08, 0.177, 0.085, 0.204, 0x334052, 0.04);
-    boy.add(set).setLocalPosition(-2.66, 7.134, 11.223);
-    bicycle(stonework, -0.89, 7.14, 11.15);
+    rod(boy, [0, 0.891, -0.008], [0, 1.354, -0.083], 0.239, 0x394659, 0.213, 14);
+    rod(boy, [0, 1.303, -0.083], [0, 1.438, -0.114], 0.219, 0x394659, 0.107, 14);
+    rod(boy, [0, 1.424, -0.11], [0, 1.47, -0.13], 0.125, ivory, 0.115);
+    boy.blob(0, 1.578, -0.157, 0.162, 0.176, 0.168, 0xb65320, 0.04);
+    boy.blob(0, 1.72, -0.168, 0.179, 0.091, 0.197, 0x323d53, 0.035);
+    boy.add(set).setLocalPosition(-2.735, 7.221, 11.303);
+    bicycle(stonework, -1.156, 7.244, 11.349);
     stonework.add(set);
-    part('SignalBox', set, 7.35, -0.38, -9.3).setLocalScale(1.05, 0.89, 1.46);
+    part('SignalBox', set, 7.65, -0.34, -15.21).setLocalScale(0.946, 0.818, 1.35);
     for (const s of [-1, 1]) {
         for (let j = 0; j < 8; j++) tree(s * random(14, 20) - 2, -21 - j * 10, random(0.86, 1.42));
     }
@@ -238,7 +279,48 @@ function bridge(set, tree) {
     tree(-14.9, 8.5, 1.42);
     tree(15, 7.4, 1.45);
     bough(set, -10.1, 10.45, 7.5, 1, 4.25);
-    bough(set, 6.4, 11.62, 10.3, -1, 4.2);
+    bough(set, 6.4, 9.71, 9.5, -1, 5.07);
+}
+
+function cutting(set, tree, grass, leaf) {
+    // Let the line disappear into the trees beyond the tail of the train.
+    for (let i = -4; i <= 4; i++) tree(6 * i, -109 + sin(i) * 2.5, 1.22);
+    const bank = new Batch(), hedge = new Batch();
+    for (let i = 0; i < 24; i++) {
+        hedge.blob(i * 1.63 - 20, 0.31, -105, 2, 1.48, 2, 0x415733);
+    }
+    for (const sign of [-1, 1]) {
+        const centre = sign < 0 ? -5.6 : 0;
+        for (let i = 0; i < 28; i++) {
+            const z = 5 - i * 4;
+            const byCabin = sign > 0 && z > -25 && z < -5;
+            const h = random(1.7, 3.8);
+            bank.blob(centre + sign * (byCabin ? 19 : 14), -2.52, z, 10, h + 2.3, 10, 0xf3eed8);
+            for (let j = 0; j < 7; j++) {
+                const x = centre + sign * (byCabin ? random(10.6, 14) : random(3.96, 7.5));
+                hedge.blob(x, 0.02, z + random(-2, 2), 1.29, random(0.56, 1.94), 1.53,
+                    [0x38582b, 0x607338, 0x566939, 0x3e613c][j % 4], 0.32, 4, 8);
+            }
+        }
+    }
+    bank.add(set, grass, false);
+    hedge.add(set, leaf);
+    // Telegraph poles and ceramic insulators mark the approach to the box.
+    const poles = new Batch();
+    for (let i = 0; i < 5; i++) {
+        const z = -13.1 - i * 18;
+        rod(poles, [3.58, -0.4, z], [3.58, 5.11, z], 0.09, 0x533f30, 0.063);
+        for (const h of [4.51, 4.93]) {
+            poles.box(3.58, h, z, 1.08, 0.078, 0.084, 0x594334);
+            for (const s of [-1, 1]) {
+                const x = 3.58 + s * 0.42;
+                rod(poles, [x, h, z], [x, h + 0.179, z], 0.058, ivory);
+            }
+        }
+    }
+    poles.add(set);
+    bough(set, -10.6, 7.85, 8.67, 1, 4.07, 22);
+    bough(set, 7.4, 11.64, 15.06, -1, 7.45, 16);
 }
 
 // A double-headed swan-neck lamp in the station yard.
@@ -396,6 +478,7 @@ export function titleSets({ ties, steel, polished, timber, grass, leaf, treeType
     const rotate = millPond(pond, grass, leaf);
     bridge(overpass, trees(overpass));
     station(platform, trees(platform));
+    cutting(overpass, trees(overpass), grass, leaf);
     const landscape = new Batch();
     landscape.box(0, -0.825, 0, 210, 0.918, 296, 0xffffff);
     const hills = new Batch();
@@ -414,14 +497,25 @@ export function titleSets({ ties, steel, polished, timber, grass, leaf, treeType
         }
     }
     const fog = app.scene.fog;
+    const { shadowDistance, cascadeDistribution } = sun.light;
+    let bridgeView = false;
     const density = fog.density;
     return (t) => {
         stage.enabled = t >= 0 && t < opening.end;
-        fog.density = stage.enabled ? (t < opening.bridge ? 0.0028 : 0.0039) : density;
+        // This camera looks all the way down the cutting. Keep the first
+        // cascade tight on the parapet and the far edge beyond the trees.
+        const onBridge = t >= opening.bridge && t < opening.station;
+        if (bridgeView !== onBridge) {
+            bridgeView = onBridge;
+            sun.light.shadowDistance = onBridge ? 148 : shadowDistance;
+            sun.light.cascadeDistribution = onBridge ? 0.96 : cascadeDistribution;
+            grass.setParameter('secondTrackX', onBridge ? -5.6 : 5.6);
+        }
+        fog.density = stage.enabled ? (onBridge ? 0.0074 : t < opening.bridge ? 0.0028 : 0.0039) : density;
         if (!stage.enabled) return;
         pond.enabled = t < opening.bridge;
         ground.enabled = !pond.enabled;
-        overpass.enabled = t >= opening.bridge && t < opening.station;
+        overpass.enabled = onBridge;
         platform.enabled = t >= opening.station;
         if (pond.enabled) rotate(t);
     };

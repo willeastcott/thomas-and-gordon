@@ -6,7 +6,7 @@ import { camera, frame, sky, mix, min, max, range, sin, smooth } from './engine.
 export const shots = [
     // The title sequence begins at frame 182 of the 25 fps reference.
     [0, 'intro', [-145, 4.4, 0, -80, 3.8, 0, 32.6]],
-    [13.84, 'intro', [-4.5, 13.4, 20, -1.65, 3.63, 0, 38]],
+    [13.84, 'intro', [-3.66, 11.76, 17.85, -2.33, 4.66, 0, 38]],
     [19.6, 'intro', [29, 4.7, 30, 0, 1.33, 1.7, 41], [29, 4.7, 30, 0, 1.16, 3.64, 30.6]],
     // Meet Thomas. Detail inserts land on wheels, funnel, boiler and dome.
     [31.64, 'T', [10, 3.71, 11, 0, 2.3, 0.42, 26], [8, 2.62, 10, 0, 2.31, 0.86, 29]],

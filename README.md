@@ -44,7 +44,7 @@ npm run dev
 | --- | --- |
 | [src](src/) | PlayCanvas scene, camera, animation, lighting and controls |
 | [public/media](public/media/) | Cover, compressed glTF model, reflection atlas, narration and WebVTT captions |
-| [models](models/) | Editable Blender scene and checksums for the 127 packed ambient occlusion maps |
+| [models](models/) | Editable Blender scene and checksums for the 132 packed ambient occlusion maps |
 | [tools](tools/) | Blender model generation, lighting bakes, packaging, captures and tests |
 | [docs](docs/) | Storyboard and production notes |
 
