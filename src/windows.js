@@ -163,5 +163,5 @@ export function coachReflections() {
         lens.aspectRatio = app.graphicsDevice.width / app.graphicsDevice.height;
     }
     register(['TeakCoachGlass']);
-    return { animate, addStory: () => register(['CoachGlass', 'CoachDoorGlass', 'GordonGlass']) };
+    return { animate, addStory: () => register(['CoachGlass', 'CoachDoorGlass', 'CoachSaloonDoorGlass', 'GordonGlass']) };
 }

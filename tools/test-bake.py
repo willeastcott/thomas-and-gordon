@@ -147,7 +147,13 @@ assert abs(top_of(roof)-4.76)<.002
 assert len(vents)==9 and top_of(roof)<min(map(top_of,vents))<=max(map(top_of,vents))<top_of(cab)
 floor,=fittings('Coach','Floor')
 assert abs(top_of(floor)-1.295)<.001
-print('Checked coach roof, vents and boarding floor height.')
+assert len(fittings('Coach','Bogie bolster'))==2
+assert len(fittings('Coach','Wheel tread'))==8
+assert len(fittings('Coach','Gangway hood'))==2
+for part,windows,lights in [('Coach',13,10),('CoachDoor',1,0),('CoachSaloonDoor',1,1)]:
+    assert len(fittings(part,'Bronze reveal'))==windows
+    assert len(fittings(part,'Top light'))==lights
+print('Checked coach roof, vents, bogies, gangways, windows and boarding floor height.')
 def bottom_of(obj):
     return min((obj.matrix_local @ v.co).z for v in obj.data.vertices)
 

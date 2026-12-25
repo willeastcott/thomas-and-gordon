@@ -123,7 +123,8 @@ export function arrivals(platform, contact) {
     };
 }
 
-const bays = [-5.528, -2.764, 0, 2.764, 5.528];
+const doorPitch = 2.764;
+const bays = [-2, -1, 0, 1, 2].map((bay) => bay * doorPitch);
 const offsets = [0.35, 0.12, 0.44, 0.06, 0.29, 0, 0.39, 0.19, 0.52, 0.14, 0.26, 0.08, 0.47, 0.22, 0.38];
 
 export function boarding(coaches, contact, berth) {
@@ -132,9 +133,12 @@ export function boarding(coaches, contact, berth) {
     for (const [i, coach] of coaches.entries()) {
         for (const [j, z] of bays.entries()) {
             const index = i * bays.length + j;
-            const door = part('CoachDoor', coach, 0, 0, z);
-            // Both meshes have the same origin at the hinge.
-            part('CoachDoorGlass', door).setLocalPosition(0, 0, 0);
+            // The broad saloon door is modelled one bay behind the
+            // centre door in Blender. Both types pivot with their glass.
+            const saloon = j % 2 === 1;
+            const type = saloon ? 'CoachSaloonDoor' : 'CoachDoor';
+            const door = part(type, coach, 0, 0, z + (saloon ? doorPitch : 0));
+            part(type + 'Glass', door).setLocalPosition(0, 0, 0);
             // Both the waiting shot and the boarding shot frame neighbouring
             // doors of the middle coach. Keep each pair visually distinct.
             const lady = [0, 3, 5, 7, 9, 11, 12, 14].includes(index);

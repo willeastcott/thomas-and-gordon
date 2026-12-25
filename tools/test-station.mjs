@@ -224,7 +224,15 @@ try {
         pose(343);
         if (parts('TLid')[0].aabb.center.distance(app.root.findByName('Water crane flow').getPosition()) > 0.6)
             throw Error('The water crane must be above the open filler');
-        const doors = parts('CoachDoor').map((m) => m.node);
+        const doors = [...parts('CoachDoor'), ...parts('CoachSaloonDoor')].map((m) => m.node);
+        for (const coach of coaches) {
+            const hinges = doors.filter((d) => d.parent === coach).sort((a, b) => a.getLocalPosition().z - b.getLocalPosition().z);
+            if (hinges.length !== 5 || hinges.some((d, i) => {
+                const type = i % 2 === 1 ? 'CoachSaloonDoor' : 'CoachDoor';
+                return d.name !== type || !d.findByName(type + 'Glass') ||
+                    Math.abs(d.getLocalPosition().z + 0.626 - (i - 2) * 2.764) > 0.001;
+            })) throw Error('A glazed door is missing or off its hinge');
+        }
         const shadows = [6, opening.bridge, opening.station, 16, 192].map((t) => {
             pose(t);
             return sun.light.shadowDistance;
@@ -442,7 +450,7 @@ try {
         delete audio.currentTime;
         const wagons = parts('Mineral');
         const firstWagon = Math.min(...wagons.map((w) => w.aabb.getMin().z));
-        const glass = [...parts('CoachGlass'), ...parts('CoachDoorGlass')];
+        const glass = [...parts('CoachGlass'), ...parts('CoachDoorGlass'), ...parts('CoachSaloonDoorGlass')];
         const bed = parts('Ballast')[0].material;
         const tyres = renders.filter((c) => c.entity.name.startsWith('Tyre'));
         const motion = renders.filter((c) => c.entity.name.startsWith('Gear'));
@@ -599,7 +607,7 @@ try {
         wagons: 5,
         clear: true,
         ramps: 6,
-        panes: [24, 24, 24],
+        panes: [20, 20, 20],
         transparent: true,
         stone: true
     });

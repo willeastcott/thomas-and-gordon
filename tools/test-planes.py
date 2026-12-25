@@ -64,9 +64,12 @@ clearance=abs(doorway[:,0]).min()*.73-abs(parts['Thomas'][0][:,0]).max()
 assert .33<clearance<.37,clearance
 carriages=[]
 for j in range(3):
-    for name in ('Coach','CoachGlass','CoachDoor','CoachDoorGlass','CoachFrontBuffer','CoachRearBuffer'):
-        for dz in ((-5.528,-2.764,0,2.764,5.528) if 'Door' in name else (0,)):
-            carriages.append((name,[0,0,j*13.41+dz],[1,1,1]))
+    for name in ('Coach','CoachGlass','CoachFrontBuffer','CoachRearBuffer'):
+        carriages.append((name,[0,0,j*13.41],[1,1,1]))
+    for name,offsets in [('CoachDoor',(-5.528,0,5.528)),('CoachSaloonDoor',(0,5.528))]:
+        for dz in offsets:
+            for suffix in ('','Glass'):
+                carriages.append((name+suffix,[0,0,j*13.41+dz],[1,1,1]))
 check('carriages',carriages)
 teak=[]
 for i,coach in enumerate(('Annie','Clarabel')):
