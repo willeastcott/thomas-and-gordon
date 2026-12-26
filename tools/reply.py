@@ -249,7 +249,9 @@ def face(pose):
         span = sqrt(max(0,1-x0*x0))
         aperture = max(0,1-k*k)**.72
         if pose=='Pant':
-            aperture = (.16+.84*sqrt(max(0,1-(k/.53)**2)))*sqrt(max(0,1-k*k))
+            # Ease the round opening into the downturned corners. A clipped
+            # semicircle left a cusp on either side of the lower lip.
+            aperture *= .16 + .84*exp(-(k/.55)**3)
         high = (top+bend*k*k+tilt*s*k)*pull - (1-pull)*span*.51
         if u>0:
             high += .07*smooth(u/.22)*pull
@@ -262,6 +264,9 @@ def face(pose):
         weight = smooth((w+.082-a)/.128)
         d = abs(z-edge)
         roll = (.016 if upper else .028)+purse
+        if pose=='Pant' and not upper:
+            # Keep the roll full in the middle and flatten it into the cheeks.
+            roll -= purse*smooth((a/w-.26)/.64)
         if pose=='LipBite' and not upper: roll -= .026
         depth += weight*(roll*exp(-((d-.047)/.071)**2)-.026*exp(-(d/.029)**2))
         depth -= .043*g(a-w,z-top-bend,.068,.061)

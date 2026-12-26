@@ -81,6 +81,39 @@ function checkTiredLids(mesh) {
 }
 checkTiredLids(nodes.get('Tface').getMesh());
 
+// Trace the lower edge of the mouth pocket through a full pant. A spike
+// shows up as a sharp reversal between two neighbouring lip segments.
+function checkPantingLip(mesh) {
+    const [face] = mesh.listPrimitives();
+    const base = face.getAttribute('POSITION').getArray();
+    const uv = face.getAttribute('TEXCOORD_0');
+    const names = mesh.getExtras().targetNames;
+    const delta = (name) => face.listTargets()[names.indexOf(name)].getAttribute('POSITION').getArray();
+    const pant = delta('Pant'), sigh = delta('Sigh'), spent = delta('Spent');
+    const floor = new Map();
+    for (let i = 0; i < base.length; i += 3) {
+        // The entire recessed pocket samples one dark texel in the AO chart.
+        const [u, v] = uv.getElement(i / 3, []);
+        if (Math.abs(u - 0.418) > 0.0001 || Math.abs(v - 0.734) > 0.0001) continue;
+        const prev = floor.get(base[i]);
+        if (prev === undefined || base[i + 1] < base[prev + 1]) floor.set(base[i], i);
+    }
+    const rim = [...floor.values()].sort((a, b) => base[a] - base[b]);
+    assert(rim.length >= 20, 'Missing lower lip profile');
+    for (let step = 0; step <= 40; step++) {
+        const t = step / 40;
+        const at = (i) => base[i] + spent[i] + (1 - t) * sigh[i] + t * pant[i];
+        let last;
+        for (let j = 1; j < rim.length; j++) {
+            const a = rim[j - 1], b = rim[j];
+            const angle = Math.atan2(at(b + 1) - at(a + 1), at(b) - at(a));
+            if (j > 1) assert(Math.abs(angle - last) < Math.PI / 4, 'Lower lip spike at x=' + at(a) + ', pant=' + t);
+            last = angle;
+        }
+    }
+}
+checkPantingLip(nodes.get('Tface').getMesh());
+
 for (const node of original.listNodes()) {
     const name = node.getName();
     if (name === 'Shed') continue;
