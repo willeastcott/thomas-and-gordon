@@ -1,5 +1,5 @@
 import * as pc from 'playcanvas';
-import { app, inView, node, sun } from './engine.js';
+import { app, copyBakedAO, inView, node, sun } from './engine.js';
 
 // Only fixed, opaque props. Foliage still bends in the vertex shader.
 const scenery = new Set([
@@ -34,7 +34,8 @@ function scaledNormals(material) {
     material.update();
 }
 
-function instanceView(entity, mesh, material, items, views, slot, moving = false) {
+function instanceView(entity, source, items, views, slot, moving = false) {
+    const { mesh, material } = source;
     const device = app.graphicsDevice;
     const buffer = new pc.VertexBuffer(device, pc.VertexFormat.getDefaultInstancingFormat(device), items.length, {
         usage: pc.BUFFER_DYNAMIC
@@ -43,6 +44,7 @@ function instanceView(entity, mesh, material, items, views, slot, moving = false
     const previous = [];
     const bounds = new pc.BoundingBox();
     const batch = new pc.MeshInstance(mesh, material, entity);
+    copyBakedAO(source, batch);
     batch.setInstancing(buffer, true);
     if (moving) batch.flipFacesFactor = items[0].node.worldScaleSign;
     entity.once('destroy', () => buffer.destroy());
@@ -109,11 +111,11 @@ export function instanceBoarding(parts) {
     const views = viewSlots();
     for (const items of groups.values()) {
         if (items.length < 2) continue;
-        const { mesh, material, node: source } = items[0];
+        const { material, node: source } = items[0];
         const entity = node(source.name.endsWith('Door') ? 'Express doors' : 'Boarding passengers');
         scaledNormals(material);
         const batches = Array.from({ length: 2 + sun.light.numCascades }, (_, slot) =>
-            instanceView(entity, mesh, material, items, views, slot, true)
+            instanceView(entity, items[0], items, views, slot, true)
         );
         entity.addComponent('render', { meshInstances: batches, castShadows: true });
         for (const part of items) part.node.render.enabled = false;
@@ -139,7 +141,7 @@ export function instanceScenery() {
         // share the instanced track shader instead of compiling another.
         if (sources.length < 2 && sources[0].name !== 'Ballast') continue;
         const { meshInstances, castShadows } = sources[0].render;
-        const { mesh, material } = meshInstances[0];
+        const { material } = meshInstances[0];
         // All baked buildings and furniture can share the same two lit
         // programs (main camera and windows), including stretched houses.
         if (material.aoMap || sources.some(stretched)) scaledNormals(material);
@@ -151,7 +153,7 @@ export function instanceScenery() {
             bounds: source.render.meshInstances[0].aabb.clone()
         }));
         const batches = Array.from({ length: 2 + (castShadows ? sun.light.numCascades : 0) }, (_, slot) =>
-            instanceView(entity, mesh, material, items, views, slot)
+            instanceView(entity, meshInstances[0], items, views, slot)
         );
         entity.addComponent('render', { meshInstances: batches, castShadows });
         for (const source of sources) source.destroy();

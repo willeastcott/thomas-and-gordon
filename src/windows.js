@@ -72,7 +72,7 @@ export function coachReflections() {
         clearColor: col('a9d8fa'),
         aspectRatioMode: pc.ASPECT_MANUAL
     });
-    const panes = [];
+    const panes = new Set();
     const windows = [];
     function register(names) {
         for (const component of app.root.findComponents('render')) {
@@ -84,8 +84,10 @@ export function coachReflections() {
         }
         for (const name of names) {
             const glass = app.root.findByName(name).render.meshInstances[0].material;
-            prepareGlass(glass);
-            panes.push(glass);
+            if (!panes.has(glass)) {
+                prepareGlass(glass);
+                panes.add(glass);
+            }
         }
     }
     function prepareGlass(glass) {

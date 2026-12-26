@@ -5,7 +5,7 @@ import { shadowCulling } from './shadow-culling.js';
 import { selectFacing } from './facing.js';
 import { engineFinish } from './livery.js';
 import { surfaceReflections, loadProbes } from './reflections.js';
-import { wheelShade, gearShade } from './wheel-shade.js';
+import { wheelShade, wheelRows, gearShade } from './wheel-shade.js';
 
 export const { PI, sin, cos, sqrt, abs, min, max, floor } = Math;
 export const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -179,6 +179,7 @@ frame.addEffect(sky);
 frame.update();
 
 const meshes = new Map();
+const bakedMaterials = new Set();
 const shadeTyre = wheelShade(app.graphicsDevice);
 const shadeGear = gearShade(app.graphicsDevice);
 let aoEnabled = true, reflectionsEnabled = true;
@@ -274,17 +275,26 @@ function registerModels(resource) {
         if (!map) throw new Error('Missing AO texture on ' + t.name);
         map.anisotropy = 4;
         const liveried = mesh.vertexBuffer.format.elements.some((e) => e.name === pc.SEMANTIC_TEXCOORD1);
-        const base = liveried ? enamel : surface(t.name);
-        const finish = base.clone();
-        if (liveried || base === eyes || base === cabGlass) useScenery(finish);
-        finish.aoMap = map;
-        finish.aoMapChannel = 'r';
-        finish.aoMapUv = 0;
-        finish.aoIntensity = aoEnabled ? 1 : 0;
-        if (t.name.startsWith('Tyre')) shadeTyre(finish, t.name, t.getLocalPosition().x);
-        if (base === motionSteel) shadeGear(finish);
-        finish.update();
-        meshes.set(t.name, { mesh, pivot: t.getLocalPosition().clone(), material: finish, extras: extras.get(t.name) });
+        const data = extras.get(t.name);
+        // Keep the vertex animation on passenger bodies only. Scenery and
+        // limbs share the rigid finish, separate from unbaked procedural matte.
+        const finish = liveried ? enamel : data?.figure?.passenger ? passenger : surface(t.name);
+        if (!bakedMaterials.has(finish)) {
+            bakedMaterials.add(finish);
+            if (liveried || finish === eyes || finish === cabGlass) useScenery(finish);
+            // The first map enables AO in the shared shader. Every instance
+            // binds its own linear texture, including the first one.
+            finish.aoMap = map;
+            finish.aoMapChannel = 'r';
+            finish.aoMapUv = 0;
+            finish.aoIntensity = aoEnabled ? 1 : 0;
+            if (finish === turnedSteel) shadeTyre(finish);
+            if (finish === motionSteel) shadeGear(finish);
+            finish.update();
+        }
+        const pivot = t.getLocalPosition().clone();
+        const rows = finish === turnedSteel ? wheelRows(t.name, pivot.x) : null;
+        meshes.set(t.name, { mesh, pivot, material: finish, map, rows, extras: data });
     }
     template.destroy();
 }
@@ -308,6 +318,8 @@ export async function loadStory(progress) {
     registerModels(resource);
 }
 export const matte = paint();
+const bakedMatte = paint();
+const passenger = paint();
 const enamel = engineFinish(
     app.graphicsDevice,
     paint({ gloss: 0.755, clearCoat: 0.31, clearCoatGloss: 0.835, reflectivity: 1.65 })
@@ -403,7 +415,7 @@ cabGlass.update();
 // Compare the baked and unoccluded views without recompiling the shaders.
 export function setBakedAO(enabled) {
     aoEnabled = enabled;
-    for (const { material } of meshes.values()) {
+    for (const material of bakedMaterials) {
         material.aoIntensity = enabled ? 1 : 0;
         material.update();
     }
@@ -432,15 +444,30 @@ function surface(name) {
     if (name.startsWith('Coach') || ['TeakCoach', 'Annie', 'Clarabel'].includes(name)) return lacquer;
     if (name === 'Gface') return gordonFace;
     if (name.includes('eye')) return eyes;
-    return /^[GT][a-z]+$/.test(name) && name !== 'Tank' ? china : matte;
+    return /^[GT][a-z]+$/.test(name) && name !== 'Tank' ? china : bakedMatte;
+}
+// Derived meshes (instance batches and Gordon’s split tender) keep the
+// source UVs and therefore need the same texture override.
+export function copyBakedAO(source, target) {
+    const map = source.getParameter('texture_aoMap');
+    if (map) {
+        target.setParameter('texture_aoMap', map.data);
+        target.drawBucket = source.drawBucket;
+    }
 }
 export function modelExtras(name) {
     return meshes.get(name).extras;
 }
 export function part(name, parent, x = 0, y = 0, z = 0, rot = 0) {
-    const { mesh, pivot, material, extras } = meshes.get(name);
+    const { mesh, pivot, material, map, rows, extras } = meshes.get(name);
     const e = draw(name, mesh, material, parent, x + pivot.x, y + pivot.y, z + pivot.z, !name.endsWith('Glass'));
-    if (extras?.facing) selectFacing(e.render.meshInstances[0], camera.camera, extras.facing);
+    const mi = e.render.meshInstances[0];
+    mi.setParameter('texture_aoMap', map);
+    // Material IDs change as libraries load. Keep the opaque train and
+    // buildings ahead of the ground, so hidden grass and ballast cost less.
+    if (material.blendType === pc.BLEND_NONE) mi.drawBucket = 128;
+    if (rows) mi.setParameter('wheelRows', rows);
+    if (extras?.facing) selectFacing(mi, camera.camera, extras.facing);
     if (rot) e.setLocalEulerAngles(0, rot, 0);
     return e;
 }

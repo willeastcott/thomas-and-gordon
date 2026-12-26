@@ -10,7 +10,7 @@ import { approach, bump, coachStop, coupling, pickupZ, sleepZ, thomasStroke, ten
 import { chassis, curveTravel, drinkZ, pointsZ, clearTime, forwardTime } from './siding.js';
 import { arc, centre, radius, valleyZ } from './curve.js';
 import { carrying, gear, links, rest, drivingRadius, thomas as tankDrive } from './motion.js';
-import { app, node, part, draw, paint, texture, col, min, max, sin, cos, abs, PI, range } from './engine.js';
+import { app, node, part, draw, copyBakedAO, paint, texture, col, min, max, sin, cos, abs, PI, range } from './engine.js';
 
 const bridgeSpeed = 17;
 const wakeUp = 123.89;
@@ -99,7 +99,8 @@ function wheelset(name, base) {
 // buffers, paint and AO, splitting only the triangle lists on the curve.
 // On the straight we keep the original two draws.
 function separateTender(source, pivot) {
-    const { mesh, material } = source.render.meshInstances[0];
+    const original = source.render.meshInstances[0];
+    const { mesh, material } = original;
     const p = [], indices = [], front = [], rear = [];
     mesh.getPositions(p);
     mesh.getIndices(indices);
@@ -119,7 +120,9 @@ function separateTender(source, pivot) {
         part.setIndices(triangles);
         part.update();
         part.aabb = mesh.aabb;
-        return draw(i ? 'Tender on curve' : 'Engine on curve', part, material, i ? pivot : source.parent, 0, 0, 0);
+        const piece = draw(i ? 'Tender on curve' : 'Engine on curve', part, material, i ? pivot : source.parent, 0, 0, 0);
+        copyBakedAO(original, piece.render.meshInstances[0]);
+        return piece;
     });
     return (curved) => {
         source.enabled = !curved;

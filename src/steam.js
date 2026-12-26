@@ -3,9 +3,7 @@ import { app, camera, draw, frame, range } from './engine.js';
 
 // A small repeating 3D noise field moves with the expanding steam. Use
 // a separate random stream so this has no effect on the scenery layout.
-let field;
 function turbulence() {
-    if (field) return field;
     const size = 48;
     const noise = new pc.Texture(app.graphicsDevice, {
         name: 'Steam turbulence',
@@ -28,8 +26,7 @@ function turbulence() {
         bytes[i] = seed >>> 24;
     }
     noise.unlock();
-    field = noise;
-    return field;
+    return noise;
 }
 
 // A transparent plume otherwise inherits the depth of the sky behind it.
@@ -175,14 +172,8 @@ const fragmentGLSL = `
     }
 `;
 
-// One sorted instance stream per engine, including low vents and whistles.
-// The layout is [centre, radius], [noise origin, age], [density, outlet, soot, defocus].
-export function steamCloud(tag, capacity, mouth) {
-    const device = app.graphicsDevice;
-    const mesh = new pc.Mesh(device);
-    mesh.setPositions([-1,-1,0, 1,-1,0, 1,1,0, -1,1,0]);
-    mesh.setIndices([0,1,2, 0,2,3]);
-    mesh.update();
+let sharedSteam;
+function createSteamMaterial() {
     const material = new pc.ShaderMaterial({
         uniqueName: 'RailwaySteam',
         attributes: {
@@ -194,10 +185,22 @@ export function steamCloud(tag, capacity, mouth) {
     material.blendType = pc.BLEND_NORMAL;
     material.depthWrite = false;
     material.setParameter('turbulence', turbulence());
-    material.setParameter('chimneyMouth', mouth);
+    return material;
+}
+
+// One sorted instance stream per engine, including low vents and whistles.
+// The layout is [centre, radius], [noise origin, age], [density, outlet, soot, defocus].
+export function steamCloud(tag, capacity, mouth) {
+    const device = app.graphicsDevice;
+    const mesh = new pc.Mesh(device);
+    mesh.setPositions([-1,-1,0, 1,-1,0, 1,1,0, -1,1,0]);
+    mesh.setIndices([0,1,2, 0,2,3]);
+    mesh.update();
+    const material = sharedSteam ??= createSteamMaterial();
     const entity = draw(tag + ' exhaust', mesh, material, app.root, 0, 0, 0, false);
     entity.render.layers = [];
     const batch = entity.render.meshInstances[0];
+    batch.setParameter('chimneyMouth', mouth);
     const format = new pc.VertexFormat(device, [pc.SEMANTIC_ATTR11, pc.SEMANTIC_ATTR12, pc.SEMANTIC_ATTR14]
         .map(semantic => ({ semantic, components: 4, type: pc.TYPE_FLOAT32 })));
     const buffer = new pc.VertexBuffer(device, format, capacity, { usage: pc.BUFFER_DYNAMIC });

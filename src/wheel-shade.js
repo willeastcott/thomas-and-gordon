@@ -13,19 +13,22 @@ function lookup(device, name, { width, height, rgba }, addressU) {
     });
 }
 
+export function wheelRows(name, centreX) {
+    const [left, right] = atlas.rows[name];
+    return new Float32Array([
+        (left + 0.5) / atlas.height,
+        (right + 0.5) / atlas.height,
+        centreX,
+        0.5 / atlas.width
+    ]);
+}
+
 // Each row is a circle of visibility samples around a fixed axle. The tyre
 // still has its ordinary UV bake for its own details and the rotating spokes.
 export function wheelShade(device) {
     const visibility = lookup(device, 'Chassis and rail visibility', atlas, pc.ADDRESS_REPEAT);
     const standardAO = pc.ShaderChunks.get(device).get('aoPS');
-    return (material, name, centreX) => {
-        const [left, right] = atlas.rows[name];
-        const rows = new Float32Array([
-            (left + 0.5) / atlas.height,
-            (right + 0.5) / atlas.height,
-            centreX,
-            0.5 / atlas.width
-        ]);
+    return (material) => {
         const chunks = material.getShaderChunks();
         chunks.set(
             'litUserDeclarationVS',
@@ -71,7 +74,6 @@ export function wheelShade(device) {
             }
         `
         );
-        material.setParameter('wheelRows', rows);
         material.setParameter('wheelVisibility', visibility);
     };
 }

@@ -65,7 +65,27 @@ try {
             flow.push(app.root.findByName('Falling water').enabled);
         }
         const renders = app.root.findComponents('render');
-        const visibility = new Set(renders.flatMap((c) => c.meshInstances.map((m) => m.material.aoMap).filter(Boolean)));
+        const baked = renders.flatMap(c => c.meshInstances).filter(mi => mi.material.aoMap);
+        const ao = mi => mi.getParameter('texture_aoMap')?.data;
+        const visibility = new Set(baked.map(ao));
+        if (visibility.has(undefined) || visibility.size !== 148) {
+            throw Error('Every baked draw must retain its own map, including instanced batches and the split tender');
+        }
+        const finishes = new Set(baked.map(mi => mi.material));
+        if (finishes.size > 13) throw Error('Unexpected baked material count ' + finishes.size);
+        const wheelsets = baked.filter(mi => /^G(w|carry)\d+$/.test(mi.node.name));
+        const rims = baked.filter(mi => mi.node.name.startsWith('Tyre'));
+        const gears = baked.filter(mi => mi.node.name.startsWith('Gear'));
+        for (const group of [wheelsets, rims, gears]) {
+            if (new Set(group.map(mi => mi.material)).size !== 1 || new Set(group.map(ao)).size !== group.length) {
+                throw Error('Expected shared finish with independent AO on ' + group[0].node.name);
+            }
+        }
+        if (wheelsets.length !== 9 || rims.length !== 15 ||
+            new Set(rims.map(mi => mi.getParameter('wheelRows').data[0])).size !== rims.length) {
+            throw Error('Each tyre needs its own chassis visibility rows');
+        }
+        console.log('Verified', visibility.size, 'AO textures on', finishes.size, 'shared finishes.');
         for (const map of visibility) {
             if (map.srgb || map.numLevels !== 1 + Math.floor(Math.log2(Math.max(map.width, map.height))))
                 throw Error('Expected linear AO with a complete mip chain on ' + map.name);
@@ -425,7 +445,7 @@ try {
         }
         for (const name of ['PersonBoy', 'PersonReader', 'PersonGuard', 'PersonStaffHead', 'PersonStation',
             'PersonClerkSmile', 'PersonVisitorSmile', 'PersonPorterSmile', 'TDriver', 'TFireman', 'GDriver', 'GFireman']) {
-            if (!app.root.findByName(name)?.render.meshInstances[0].material.aoMap) {
+            if (!ao(app.root.findByName(name).render.meshInstances[0])) {
                 throw Error('Missing baked figure or detail on ' + name);
             }
         }
