@@ -1,4 +1,4 @@
-"""Palette, geometry helpers and assembly roots for the Thomas model."""
+"""Shared miniature palette and geometry helpers."""
 import bpy, bmesh, sys, os, math, random
 from math import sin, cos, pi, tau, exp, sqrt, atan2, radians
 from mathutils import Vector, Matrix, Euler, Quaternion
@@ -6,24 +6,12 @@ from pathlib import Path
 source=here / 'thomas'
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc=bpy.context.scene
-sc.name='Thomas   /   North Western Railway'
+sc.name=library_name
 bpy.context.preferences.filepaths.save_version=0
 def collection(name,parent=None):
     c=bpy.data.collections.new(name)
     (parent or sc.collection).children.link(c)
     return c
-train=collection('01   Thomas  •  No. 1')
-face=collection('01   Face & expression',train)
-boiler=collection('02   Boiler & smokebox',train)
-tanks=collection('03   Water tanks & livery',train)
-cab=collection('04   Cab & brasswork',train)
-bunker=collection('05   Coal bunker',train)
-foot=collection('06   Running board & frame',train)
-buffer=collection('07   Buffers, lamps & couplings',train)
-wheels=collection('08   Driving wheels',train)
-rods=collection('09   Coupling rods & brakes',train)
-rail=collection('02   Display track')
-studio=collection('03   Studio')
 def linear(x):
     return x/12.92 if x<.04045 else ((x+.055)/1.055)**2.4
 def rgb(h):
@@ -78,15 +66,8 @@ def put(name,data,loc=(0,0,0),rot=None,parent=None):
         o.rotation_quaternion=rot
     elif rot is not None:
         o.rotation_euler=rot
-    if C!=studio and C!=rail:
-        o.parent=parent or root
+    o.parent=parent or root
     return o
-C=train
-root=put('THOMAS  |  Move whole engine',None)
-root.empty_display_type='CIRCLE'
-root.empty_display_size=.6
-root['Model']='Thomas the Tank Engine | North Western Railway No. 1'
-root['Orientation']='Front is -Y. Rail head at Z = 0.'
 def geo(name,vs,fs,m,loc=(0,0,0),smooth=False,fix=False):
     me=bpy.data.meshes.new(name)
     me.from_pydata(vs,[],fs)
@@ -140,7 +121,16 @@ def link(name,p1,p2,r,m,b=0,N=24):
     a,d=Vector(p1),Vector(p2)-Vector(p1)
     return cyl(name,a+d*.5,r,d.length,m,d.to_track_quat('Z','Y'),b,N)
 def oval(name,p,rs,m,N=32,rot=None):
-    return std(name,('oval',*rs,N),p,rot,m,0,lambda bm:bmesh.ops.create_uvsphere(bm,u_segments=N,v_segments=N//2,radius=1,matrix=Matrix.Diagonal(Vector((*rs,1)))),True)
+    def sphere(bm):
+        bmesh.ops.create_uvsphere(bm,u_segments=N,v_segments=N//2,radius=1,
+                                  matrix=Matrix.Diagonal(Vector((*rs,1))))
+        # Joining the seam can leave faces in a different order each run.
+        # Stabilise it before Blender computes normals and xatlas lays out UVs.
+        bm.verts.index_update()
+        for index,face in enumerate(sorted(bm.faces,key=lambda f:tuple(v.index for v in f.verts))):
+            face.index=index
+        bm.faces.sort()
+    return std(name,('oval',*rs,N),p,rot,m,0,sphere,True)
 def sph(name,p,r,m,N=32):
     return oval(name,p,(r,r,r),m,N)
 def turn(name,p,profile,m,axis=Z,N=96,closed=False,smooth=True):
@@ -220,6 +210,19 @@ def arc(a,b,n=32):
 def side(s):
     return '   R' if s>0 else '   L'
 
+def label(txt,p,size,m,s=1,extrude=.003,edge=0):
+    data=bpy.data.curves.new(txt,'FONT')
+    data.body=txt
+    data.align_x=data.align_y='CENTER'
+    data.size=size
+    data.extrude=extrude
+    data.offset=edge
+    data.materials.append(m)
+    return put(txt,data,p,(pi/2,0,pi/2*s))
+
+def archroof(y,w,l,z,rise,m):
+    profile=[(x,z-rise*(x/w)**2) for x in arc(-w,w,28)]
+    slab('Arched roof',profile+[(x,h-.109) for x,h in reversed(profile)],y-l/2,y+l/2,m,1,.014)
+
 def include(module):
-    p=source/(module+'.py')
-    exec(compile(p.read_text(encoding='utf-8-sig'),str(p),'exec'),globals())
+    detail('thomas/'+module)

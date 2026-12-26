@@ -60,7 +60,7 @@ def spent_surface():
     # Keep the worn-out cheeks, brow ridge and folds. Undo the aperture
     # from faces.py at the original vertices, before resampling the grid.
     # The moving rim loops below will cut the new opening.
-    with bpy.data.libraries.load(str(root/'models'/'Railway.blend')) as (_, data):
+    with bpy.data.libraries.load(str(root/'models'/'Thomas.blend')) as (_, data):
         data.meshes = ['Faceplate exhausted']
     original=data.meshes[0]
     assert len(original.vertices)==145*145+8*144

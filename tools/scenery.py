@@ -5,7 +5,6 @@ brick=paint('Brick','A5553D')
 stone=paint('Bath stone','D9B687')
 plaster=paint('Plaster','F4E2BE')
 platform=paint('Platform','AA9D8F')
-wood=paint('Bench','97441D')
 def window(x,y,z,w,h,axis=1):
     p=[y,z]
     d=[w,h]

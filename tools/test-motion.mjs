@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { gunzipSync } from 'node:zlib';
+import { readLibraries } from './libraries.mjs';
 import { carrying, driverY, drivingRadius, gear, length, links, rest, thomas, throwRadius } from '../src/motion.js';
 
 function close(a, b, label) {
@@ -67,13 +67,14 @@ for (const [side, initial] of rest.entries()) {
 console.log('Both sides of the motion passed across four turns and four reverser settings.');
 
 // The exporter writes one indexed primitive with packed RGBA8 per animated group.
-const glb = gunzipSync(readFileSync(new URL('../models/railway.glb.gz', import.meta.url)));
+const libraries = readLibraries();
 const hashes = JSON.parse(readFileSync(new URL('../models/ao-hashes.json', import.meta.url), 'utf8'));
-const end = 20 + glb.readUInt32LE(12);
-const doc = JSON.parse(glb.toString('utf8', 20, end));
-const byName = new Map(doc.nodes.map((n) => [n.name, n]));
+const byName = new Map();
+for (const library of libraries) {
+    for (const node of library.doc.nodes) byName.set(node.name, { node, library });
+}
 function pivot(name, [aft, up], x = 0) {
-    const node = byName.get(name);
+    const node = byName.get(name)?.node;
     assert(node, 'Missing ' + name);
     close(node.translation[0], x, name);
     close(node.translation[1], up, name);
@@ -85,7 +86,7 @@ for (const [i, pose] of rest.entries()) {
 function checkAxle(name, pair, offset = 0) {
     pivot(name, pair, offset);
     pivot('Tyre' + name, pair, offset);
-    const node = byName.get('Tyre' + name);
+    const { node, library: { glb, doc, end } } = byName.get('Tyre' + name);
     const prim = doc.meshes[node.mesh].primitives[0];
     assert(doc.materials[prim.material].pbrMetallicRoughness.metallicFactor > 0.8);
     const points = doc.accessors[prim.attributes.POSITION];
@@ -113,7 +114,7 @@ for (const [i, y] of thomas.axles.entries()) {
 }
 carrying.forEach((pair, i) => checkAxle('Gcarry' + i, pair));
 driverY.forEach((y, i) => checkAxle('Gw' + i, [y, drivingRadius]));
-for (const node of doc.nodes) {
+for (const { node, library: { glb, doc, end } } of byName.values()) {
     const attrs = doc.meshes[node.mesh].primitives[0].attributes;
     const c = doc.accessors[attrs.COLOR_0];
     assert.equal(c.count, doc.accessors[attrs.POSITION].count);
@@ -157,5 +158,5 @@ for (const node of doc.nodes) {
     assert.equal(png[25], 0, 'Expected grayscale AO');
     assert.equal(createHash('sha256').update(png).digest('hex'), hashes[node.name], 'Outdated embedded map for ' + node.name);
 }
-assert.equal(doc.nodes.length, Object.keys(hashes).length);
-console.log('Verified the running gear pivots, UVs and embedded AO maps on ' + doc.nodes.length + ' mesh groups.');
+assert.equal(byName.size, Object.keys(hashes).length);
+console.log('Verified the running gear pivots, UVs and embedded AO maps on ' + byName.size + ' mesh groups.');

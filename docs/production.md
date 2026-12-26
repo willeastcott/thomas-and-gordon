@@ -22,9 +22,9 @@ The player picks a new phase for the breeze on each replay. The scenery, steam a
 
 The canvas keeps its 16:9 layout in CSS pixels. PlayCanvas applies the device pixel ratio once, capped at 2. A 393 × 221 CSS pixel picture on a 3× phone renders at 786 × 442. Larger displays can render above 1080p.
 
-The browser preloads `intro.glb` alongside the [cover](../public/media/cover.webp) and requests the audio metadata. The player prepares the pond, bridge and station shots behind the cover with the recording at zero. These three shots use 37 parts in `intro.glb` (9.12 MB before HTTP compression), including Thomas’s face, cab glass and crew. Thomas keeps the same mesh when the story starts.
+The browser preloads `intro.glb` alongside the [cover](../public/media/cover.webp) and requests the audio metadata. The player prepares the pond, bridge and station shots behind the cover with the recording at zero. These three shots use 37 parts in `intro.glb` (9.11 MB before HTTP compression), including Thomas’s face, cab glass and crew. Thomas keeps the same mesh when the story starts.
 
-Once the opening is playable, the player loads the remaining 111 parts, including Gordon’s face and crew, from `railway.glb` (14.98 MB) alongside the scenery reflection atlas (1.55 MB). The cover becomes a live view when both engines are ready. If the opening finishes first or the viewer seeks ahead, the player pauses the recording until it can render the requested shot. Pausing during the wait cancels automatic playback. The offline file embeds both libraries and follows the same sequence locally.
+Once the opening is playable, the player loads the remaining 111 parts, including Gordon’s face and crew, from `railway.glb` (14.86 MB) alongside the scenery reflection atlas (1.55 MB). The cover becomes a live view when both engines are ready. If the opening finishes first or the viewer seeks ahead, the player pauses the recording until it can render the requested shot. Pausing during the wait cancels automatic playback. The offline file embeds both libraries and follows the same sequence locally.
 
 The [English captions](../public/media/story.vtt) follow the recording through a native text track. The player places the active cue above the controls, away from title cards, or below the picture in portrait. The offline build embeds the same WebVTT, cover and recording.
 
@@ -90,7 +90,7 @@ In animated mode the [performance timeline](../src/reply.js) combines [dialogue 
 
 Only animated mode plays the blink cues. Each pair in the timeline gives the instant the lids meet and the duration of the entire blink, in seconds. The lids close quickly and reopen more slowly. Both rigs separate the brows from the lids, so a blink preserves the expression and the direction of the eyes. Gordon uses a separate set of intermediate shapes when alert to keep his raised forehead out of the blink.
 
-To edit the faces, rebuild the Blender shapes from [Thomas’s rig](../tools/reply.py) and [Gordon’s rig](../tools/gordon_reply.py). This reads the master castings in `models/Railway.blend`, writes a separate `previews/Expressions.blend` and exports the shape keys to `.work/reply.glb`. The second command compresses both rigs into [faces.glb](../models/faces.glb). The optimiser takes the pivot and baked shading map from each engine’s sour expression, attaches the rig and discards all 14 static face meshes from the player libraries. Once the scene libraries are built, timing or preset changes alone need only the last command. It also creates `previews/Expressions.html`, a comparison player with 15 scene loops and half-speed playback.
+To edit the faces, rebuild the Blender shapes from [Thomas’s rig](../tools/reply.py) and [Gordon’s rig](../tools/gordon_reply.py). This reads the castings in `models/Thomas.blend` and `models/Gordon.blend`, writes a separate `previews/Expressions.blend` and exports the shape keys to `.work/reply.glb`. The second command compresses both rigs into [faces.glb](../models/faces.glb). The optimiser takes the pivot and baked shading map from each engine’s sour expression, attaches the rig and discards all 14 static face meshes from the player libraries. Once the scene libraries are built, timing or preset changes alone need only the last command. It also creates `previews/Expressions.html`, a comparison player with 15 scene loops and half-speed playback.
 
 ```powershell
 & 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' -b --factory-startup --python-exit-code 1 --python tools/reply.py
@@ -123,7 +123,7 @@ The [model packer](../tools/facing.mjs) groups the triangles on Thomas and the e
 
 ### Baked lighting
 
-Blender evaluates the moving parts individually. The exporter trims overlaps between coplanar faces, xatlas unwraps the surfaces and Warp traces 128 rays per covered texel. The Blender file and full-precision glTF export keep all 161 lossless grayscale PNGs. The paint uses vertex RGB and the ambient occlusion uses the first UV set. Each engine has a 2048 × 2048 body map.
+Blender evaluates the moving parts individually. The exporter trims overlaps between coplanar faces, xatlas unwraps the surfaces and Warp traces 128 rays per covered texel. The Blender libraries and their full-precision glTF exports keep all 161 lossless grayscale PNGs. The paint uses vertex RGB and the ambient occlusion uses the first UV set. Each engine has a 2048 × 2048 body map.
 
 The cover and probe atlas use WebP. The web and offline players use KTX2 ambient occlusion maps encoded with Basis Universal ETC1S at quality 192. Two workers transcode the linear mipmaps to a texture format supported by the device. Shaders read visibility from the red channel. With BC1, the 148 runtime maps occupy 27.90 MB on the GPU including mipmaps. Other devices can select different formats. The player generates other surfaces such as ballast and grass procedurally.
 
@@ -165,11 +165,21 @@ npm run build
 
 ## Working in Blender
 
-Open [Railway.blend](../models/Railway.blend) in Blender 5.2. The **Thomas and Gordon** scene contains the editable model library. The spare faceplates are hidden. The **AO - baked visibility** scene shows the packed maps in Material Preview. White indicates an unoccluded surface.
+Open [Railway.blend](../models/Railway.blend) in Blender 5.2 to see the complete layout. Its **Thomas and Gordon** scene links the models, with spare faceplates hidden. Switch to **AO - baked visibility** and Material Preview to inspect the packed maps. White indicates an unoccluded surface.
 
-For a reproducible rebuild, edit the Python model generators in [tools](../tools/). Shared Thomas geometry lives in [tools/thomas](../tools/thomas/). [motion.js](../src/motion.js) supplies the valve gear dimensions to both the browser and Blender. Keep Node.js on the system path.
+The links are relative. Keep the following files alongside the master in [models](../models/). Open a library directly to edit its contents in Blender. Each library also has a matching `.glb.gz` export for the web build.
 
-The following PowerShell commands run from the project root and use Python 3.12 with uv. The model build overwrites the Blender library, glTF, texture checksums and wheel lookup. Save hand edits separately before rebuilding.
+| Library | Contents |
+| --- | --- |
+| [Thomas.blend](../models/Thomas.blend) | Thomas, his running gear and face castings |
+| [Gordon.blend](../models/Gordon.blend) | Gordon, his tender, valve gear and face castings |
+| [RollingStock.blend](../models/RollingStock.blend) | Express coaches, Annie, Clarabel and the mineral wagon |
+| [Scenery.blend](../models/Scenery.blend) | Station buildings, platforms, bridge, windmill and trackside fittings |
+| [People.blend](../models/People.blend) | Passengers, railway staff, drivers and firemen. The crews line up with the engines in the master. |
+
+For changes that will appear in the player, edit the Python generators in [tools](../tools/). [motion.js](../src/motion.js) supplies the valve gear dimensions to both the browser and Blender. Rebuilding a library replaces that library’s Blender file and generates its export from Python. Save any manual Blender edits separately.
+
+The following PowerShell commands run from the project root with Node.js on the system path. The first two commands set up the Python 3.12 environment once. You can also set `AO_PYTHON` to an existing interpreter with the same dependencies.
 
 ```powershell
 uv venv --python 3.12 .work/tex
@@ -181,7 +191,17 @@ $blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
 npm run build
 ```
 
-The baker caches intermediate geometry and standalone textures under `.work/`. It writes `.work/railway.glb` and stores the full-precision export in `models/railway.glb.gz`. The [optimiser](../tools/optimize.mjs) splits that export into two model libraries, preserves vertex positions and pivots, packs normals and UVs into 16 bits per component and applies MeshOpt geometry compression. It uses the platform encoder from `@gpu-tex-enc/basis` to build the KTX2 textures from the original maps before writing the two GLBs. The web build publishes plain `.glb` files so the host can negotiate HTTP compression. The loading meter compares decoded bytes with the length in the GLB header. The offline build gzip-compresses both libraries before embedding them in the HTML. Run `npm run optimize` to regenerate the two files in `public/media/`. Development, packaging and probe baking run this automatically. Add any new opening meshes to the intro set in the optimiser.
+[build.py](../tools/build.py) records each library’s generator files, input checksums, export checksum and list of parts in [libraries.json](../models/libraries.json). An ordinary run skips up-to-date libraries, even on a fresh checkout. A change to [cast.json](../tools/people/cast.json) rebuilds People. A change to a shared helper rebuilds its dependants. The master only needs saving when its links or layout change. Keep the generated files, manifest, AO checksums and wheel shading lookup together when committing a model change.
+
+Append `-- --force People` to the Blender build command to regenerate one library, `-- --force Thomas Gordon` for both engines or `-- --force` for all five. The baker can still reuse unchanged mesh and texture data under `.work/`. Run `& .work/tex/Scripts/python.exe tools/test-incremental.py $blender` to exercise repeat builds and a costume change in a temporary project copy.
+
+### Building the two player downloads
+
+Run `npm run optimize` to update `public/media/intro.glb` and `public/media/railway.glb`. Development, packaging and probe baking run it automatically. These builds use the five checked-in exports and [faces.glb](../models/faces.glb), so they work without Blender. Add any new opening meshes to the intro set in the [optimiser](../tools/optimize.mjs).
+
+The optimiser checks the selected parts for each download separately. It caches the output checksums and encoded AO maps under `.work/optimize/`. It preserves vertex positions and pivots, packs normals and UVs into 16 bits per component and applies MeshOpt geometry compression. The platform encoder from `@gpu-tex-enc/basis` builds KTX2 textures from the original maps.
+
+The web build publishes plain `.glb` files so the host can negotiate HTTP compression. The loading meter compares decoded bytes with the length in the GLB header. The offline build gzip-compresses both downloads before embedding them in the HTML.
 
 The [Basis Universal transcoder](../public/basis/) comes from the [PlayCanvas engine examples](https://github.com/playcanvas/engine/tree/c7914a28b8dd541c97e4b67242c5daeff0b7a3cf/examples/assets/wasm/basis). The web player loads the JavaScript and WebAssembly together while fetching the opening. The [offline packager](../tools/package.mjs) embeds both files and their license in the HTML.
 

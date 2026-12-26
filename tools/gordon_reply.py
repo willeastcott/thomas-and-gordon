@@ -1,4 +1,4 @@
-"""Shape keys for Gordon, retaining the actual casting and UV chart from Railway.blend."""
+"""Shape keys for Gordon, retaining the actual casting and UV chart from Gordon.blend."""
 import bpy
 import numpy as np
 
@@ -37,7 +37,7 @@ def ease(x):
 
 def gordon(root, mouth_pocket):
     # Read a copy of the sculpt. No edits to the master, its eyes or its AO.
-    with bpy.data.libraries.load(str(root/'models'/'Railway.blend')) as (_, data):
+    with bpy.data.libraries.load(str(root/'models'/'Gordon.blend')) as (_, data):
         data.meshes = ['Gordon  •  '+mood for mood in ('sour','tired')]
     original, tired = data.meshes
     radius, front, centre = 1.183, -5.651, 3.246

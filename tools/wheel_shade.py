@@ -1,6 +1,7 @@
 """Light reaching steel tyres and Gordon's outside motion, in chassis space."""
 from pathlib import Path
-from base64 import b64encode
+from base64 import b64decode, b64encode
+import argparse
 import json
 
 import numpy as np
@@ -129,21 +130,38 @@ def motion_field():
                 inner=inner, pitch=pitch, rgba=b64encode(data.tobytes()).decode())
 
 
-def bake():
+def bake(target, engines):
+    # A checkout may have no intermediate geometry at all. Retain the
+    # untouched engine's rows from the checked-in linear lookup.
+    previous = None
+    if len(engines) < 2:
+        previous = json.loads((project/'src/wheel-shade.json').read_text())
+        assert previous['width'] == width
+        pixels = np.frombuffer(b64decode(previous['rgba']), dtype=np.uint8).reshape(-1,width,4)
     rows, lookup = [], {}
-    wheel_rows('T', ['Thomas'], rows, lookup)
-    wheel_rows('G', ['Gordon','Gframe','GearGuides'], rows, lookup)
+    for name, fixed in [('Thomas',['Thomas']),('Gordon',['Gordon','Gframe','GearGuides'])]:
+        if name in engines:
+            wheel_rows(name[0], fixed, rows, lookup)
+        else:
+            for tyre,(first,last) in previous['rows'].items():
+                if tyre.startswith('Tyre'+name[0]):
+                    lookup[tyre] = [len(rows), len(rows)+last-first]
+                    rows.extend(pixels[first:last+1]/255)
+    gear = motion_field() if 'Gordon' in engines else previous['gear']
     data = np.uint8(np.rint(np.clip(rows, 0, 1)*255))
     assert data.shape == (24, width, 4)
     assert np.all(data[:,width//2,1] < 32), 'Rail contact should block the tread'
     # Inline the small linear lookup as bytes, avoiding browser colour
     # conversion and additional network requests in the standalone player.
-    target = project / 'src' / 'wheel-shade.json'
-    target.write_text(json.dumps(dict(width=width, height=len(rows), rows=lookup, gear=motion_field(),
+    target.write_text(json.dumps(dict(width=width, height=len(rows), rows=lookup, gear=gear,
                        rgba=b64encode(data.tobytes()).decode()), indent=2)+'\n', encoding='utf8', newline='\n')
     print('Baked chassis and rail visibility for', len(rows), "tyres and Gordon's valve gear.")
 
 
 if __name__ == '__main__':
     wp.init()
-    bake()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--output', type=Path, default=project/'src/wheel-shade.json')
+    parser.add_argument('--engines', nargs='+', default=['Thomas','Gordon'], choices=['Thomas','Gordon'])
+    args = parser.parse_args()
+    bake(args.output, args.engines)

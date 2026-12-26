@@ -2,18 +2,22 @@
 from pathlib import Path
 import bpy
 from mathutils.bvhtree import BVHTree
-import gzip
-import json
-import struct
+import sys
 import numpy as np
 
 source = Path(__file__).resolve().parents[1]
-doc = gzip.decompress((source/'models/railway.glb.gz').read_bytes())
-end = 20 + struct.unpack_from('<I', doc, 12)[0]
-glb = json.loads(doc[20:end])
+sys.path.insert(0,str(source/'tools'))
+from libraries import libraries, read_parts
+parts = read_parts()
+assert {lib.filepath for lib in bpy.data.libraries} == {'//'+name+'.blend' for name in libraries}
+for name in libraries:
+    for suffix in (' models',' visibility'):
+        collection = bpy.data.collections[name+suffix]
+        assert not collection.is_missing and collection.library.filepath=='//'+name+'.blend'
+        assert len(collection.all_objects)>0
 scene = bpy.data.scenes['AO - baked visibility']
 assert bpy.context.scene.name == 'Thomas and Gordon'
-assert len(scene.objects) == len(glb['nodes'])
+assert len(scene.objects) == len(parts)
 def fittings(collection,prefix):
     return [obj for obj in bpy.data.collections[collection].objects if obj.name.startswith(prefix)]
 
@@ -165,7 +169,7 @@ for obj in fittings('Gordon','Swept footplate'):
 edge=np.array(sorted(bottom.items()))
 segments=np.diff(edge,axis=0)
 def tyre_envelope(name):
-    tyre=next(n for n in glb['nodes'] if n['name']==name)
+    tyre,glb,_,_ = parts[name]
     position=glb['meshes'][tyre['mesh']]['primitives'][0]['attributes']['POSITION']
     half_width,flange,_=glb['accessors'][position]['max']
     return np.array(tyre['translation']),half_width,flange
@@ -279,7 +283,7 @@ for name,facing in [('17   Annie',-1),('18   Clarabel',1)]:
     assert not any(o.name.startswith(('Bellows','Gangway')) for o in stock)
 print('Checked the branch coach wheels, painted faces, nose clearance and 26 panes per coach.')
 total=0
-for node in glb['nodes']:
+for node, glb, doc, end in parts.values():
     obj = scene.objects['AO '+node['name']]
     assert obj.data.color_attributes.get('AO') is None
     primitive = glb['meshes'][node['mesh']]['primitives'][0]

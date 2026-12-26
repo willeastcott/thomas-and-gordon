@@ -1,51 +1,5 @@
 """No. 4 and coal tender. Rail at Z=0, forward is -Y."""
-azure=enamel('Express blue','257FCA')
-claret=enamel('Coach lake','8A2131')
-lake=paint('Raised panels','B43633')
-cream=paint('Coach ivory','F9DFAD')
-slate=paint('Roof grey','495260')
-def label(txt,p,size,m,s=1,extrude=.003,edge=0):
-    data=bpy.data.curves.new(txt,'FONT')
-    data.body=txt
-    data.align_x=data.align_y='CENTER'
-    data.size=size
-    data.extrude=extrude
-    data.offset=edge
-    data.materials.append(m)
-    return put(txt,data,p,(pi/2,0,pi/2*s))
-def beams(y,s,front=False):
-    global C
-    fixed=C
-    if not front:
-        group('TenderBuffer' if y>10 else 'CoachFrontBuffer' if s<0 else 'CoachRearBuffer')
-        moving=C
-        C=fixed
-    box('Beam',(0,y,.975),(3.16,.19,.552),red if front else graphite,.022)
-    for x in (-1.04,1.04):
-        if front:
-            cyl('Socket',(x,y+s*.168,.962),.166,.218,red,Y,.016)
-            # Straight bearing faces and four independent corner radii.
-            outline=[]
-            for corner,(u,v) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1))):
-                for a in arc(corner*pi/2,(corner+1)*pi/2,8):
-                    outline.append((x+u*.247+.108*cos(a),.962+v*.108+.108*sin(a)))
-            slab('Rectangular buffer head',outline,y+s*.262,y+s*.361,black,1,.018)
-        else:
-            cyl('Socket',(x,y+s*.134,.962),.146,.121,gun,Y,.01,24)
-            cyl('Packing ring',(x,y+s*.188,.962),.127,.036,graphite,Y,.006,24)
-            C=moving
-            cyl('Polished ram',(x,y+s*.23,.962),.087,.199,steel,Y,.005,20)
-            reach=.37 if y>10 else .375
-            cyl('Buffer head',(x,y+s*(reach-.0375),.962),.204,.075,graphite,Y,.014,32)
-            C=fixed
-        for z in (.772,1.186):
-            cyl('Rivet',(x*.73,y+s*.105,z),.033,.026,gun,Y,0,6)
-    box('Draw hook',(0,y+s*.197,.933),(.116,.38,.16),black,.015)
-    wire('Link',[(.113*cos(a),y+s*.316,.776+.191*sin(a)) for a in arc(0,tau,22)],.034,gun)
-def archroof(y,w,l,z,rise,m):
-    profile=[(x,z-rise*(x/w)**2) for x in arc(-w,w,28)]
-    slab('Arched roof',profile+[(x,h-.109) for x,h in reversed(profile)],y-l/2,y+l/2,m,1,.014)
-start('02   Gordon • No. 4',(-3,0,0))
+start('02   Gordon • No. 4',engine_positions['Gordon'])
 group('Gordon')
 # Use the beam as the datum for all the front fittings. Lengthening the
 # foredeck must leave the leading axle, cylinders and smokebox in place.
@@ -224,10 +178,11 @@ ring('Firehole surround',(0,4.405,2.289),.333,.245,.096,gun,Y,.015)
 cyl('Firing door',(0,4.424,2.289),.26,.084,black,Y,.02)
 cab_collection=C
 group('GordonGlass')
+# Use the same transmissive glass as the coaching stock.
 cab_glass=C
 for profile in lights:
     geo('Cab front glazing',[(x,cab_front+.049,h) for x,h in profile],
-        [list(range(len(profile))) if profile[0][0]<0 else list(reversed(range(len(profile))))],glass)
+        [list(range(len(profile))) if profile[0][0]<0 else list(reversed(range(len(profile))))],glazing)
 C=cab_collection
 for s in (-1,1):
     # Keep the forward light glazed. The rear sash is slid open for the crew.
@@ -250,7 +205,7 @@ for s in (-1,1):
     C=cab_glass
     geo('Cab side glazing',[(s*1.497,y,z) for y,z in
         [(4.301,3.29),(4.906,3.29),(4.906,4.302),(4.301,4.302)]],
-        [[0,1,2,3] if s>0 else [3,2,1,0]],glass)
+        [[0,1,2,3] if s>0 else [3,2,1,0]],glazing)
     C=cab_collection
     box('Driver seat base',(s*1.117,5.395,2.025),(.328,.302,1.32),shade,.025)
     box('Driver seat cushion',(s*1.117,5.395,2.661),(.397,.364,.106),rubber,.037)
@@ -297,11 +252,7 @@ for s in (-1,1):
         box('Axlebox',(s*1.345,y,.698),(.206,.411,.436),graphite,.032)
         cyl('Axlebox cover',(s*1.462,y,.685),.137,.083,gun,X,.015,20)
 beams(13.055,1)
-for i in range(165):
-    x=random.uniform(-1.134,1.134)
-    y=random.uniform(7.325,11.813)
-    rock=std('Coal',('lump',i%3),(x,y,4.288+.325*(1-x*x*.704)*sin((y-7.15)*.64)),(0,random.random()*pi,random.random()*pi),random.choice(coals),0,lambda bm:bmesh.ops.create_icosphere(bm,subdivisions=1,radius=1))
-    rock.scale=(.318,.334,.204)
+coal_load(True)
 detail('motion')
 detail('gordon')
 gordon_faces(1.183,-5.651,zc)

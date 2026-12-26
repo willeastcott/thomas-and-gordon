@@ -1,14 +1,11 @@
-"""Check for coplanar faces on assembled models, directly in the distributed GLB."""
+"""Check for coplanar faces on assembled models, across model libraries."""
 from planes import overlaps
-import gzip
+from libraries import read_parts
 from pathlib import Path
 import numpy as np
-import struct
 import json
 
-doc=gzip.decompress((Path(__file__).resolve().parents[1]/'models/railway.glb.gz').read_bytes())
-end=20+struct.unpack_from('<I',doc,12)[0]
-glb=json.loads(doc[20:end])
+source = read_parts()
 parts={}
 def read(key,components):
     attrib=glb['accessors'][key]
@@ -17,7 +14,7 @@ def read(key,components):
     return np.frombuffer(doc,dtype=dtype,offset=end+8+view['byteOffset'],
                          count=attrib['count']*components).reshape(-1,components)
 
-for node in glb['nodes']:
+for node, glb, doc, end in source.values():
     primitive=glb['meshes'][node['mesh']]['primitives'][0]
     local=read(primitive['attributes']['POSITION'],3)
     if node['name'] in ('TeyeL','TeyeR','GeyeL','GeyeR'):
@@ -78,7 +75,7 @@ for i,coach in enumerate(('Annie','Clarabel')):
         teak.append((name,[0,0,dz-i*11.1],[-1,1,-1] if reverse else [1,1,1]))
 check('branch train',teak)
 cast = json.loads((Path(__file__).parent/'people/cast.json').read_text())
-extras = {node['name']:node.get('extras',{}) for node in glb['nodes']}
+extras = {node['name']:node.get('extras',{}) for node, *_ in source.values()}
 for key,actor in cast.items():
     if 'pose' not in actor:
         role = key[1:].lower()

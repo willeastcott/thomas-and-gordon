@@ -1,5 +1,5 @@
 """Shared cast. Build the toys in their rest pose, splitting only at animated joints."""
-cast = json.loads((here/'people/cast.json').read_text(encoding='utf-8'))
+cast = json.loads(read_source(here/'people/cast.json'))
 
 denim = paint('Blue drill', '24579B', .68)
 indigo = paint('Indigo drill', '203F79', .65)

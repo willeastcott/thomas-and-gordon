@@ -102,8 +102,7 @@ def footplate(tag):
         head(pivot,flesh,hair,'crew',moustache=driver,breadth=.202 if driver else .19)
 
 for tag,name in (('T','Thomas'),('G','Gordon')):
-    root = models[name][0]
-    while root.parent:
-        root = root.parent
-    assembly = root.users_collection[0]
+    # Each crew has its own root in People.blend. In the linked layout
+    # these roots sit at the origins of their respective locomotives.
+    start(name+' crew',engine_positions[name])
     footplate(tag)

@@ -245,13 +245,6 @@ def working_door(name,y,wide):
     group(name+'Glass',hinge)
     coach_pane(0,-1.489,y,pane_z,1.061 if wide else .601,pane_height-.012,-1)
 
-glazing=paint('Carriage glass','C3E5ED',.064)
-bsdf=glazing.node_tree.nodes.get('Principled BSDF')
-bsdf.inputs['Transmission Weight'].default_value=.92
-bsdf.inputs['IOR'].default_value=1.5
-bsdf.inputs['Alpha'].default_value=.32
-glazing.diffuse_color=(*glazing.diffuse_color[:3],.32)
-for obj in models['GordonGlass']: obj.data.materials[0]=glazing
 def coach_pane(axis,d,u,z,w,h,direction):
     vertices=[]
     for a,b in ((-1,-1),(1,-1),(1,1),(-1,1)):

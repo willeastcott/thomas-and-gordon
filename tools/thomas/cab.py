@@ -1,14 +1,4 @@
 C=cab
-# Through the glass, the paint on the inside of a cab sheet is visible.
-# Keep both colours on the same mesh, including the bevel around the opening.
-def cab_lining(sheet,axis,outward):
-    tint=sheet.data.color_attributes.new(name='Tint',type='FLOAT_COLOR',domain='POINT')
-    inside=rgb('233341')
-    outside=sheet.data.materials[0].diffuse_color
-    for v in sheet.data.vertices:
-        tint.data[v.index].color=outside if v.co[axis]*outward>0 else inside
-
-crew_aft=2.19
 # Arched spectacle plates and round portholes.
 def roof(x):
     return 4.528-.291*(x/1.53)**2
@@ -148,12 +138,4 @@ for z in (1.683,2.153,2.623,3.053):
     for x in (-1.179,-.811):
         cyl('Grab handle foot',(x,3.25,z),.049,.04,black,Y,.004,24)
 box('Bunker bottom',(0,2.889,2.338),(2.64,.602,1.585),dark,.016)
-coals=[paint('Anthracite  '+str(i),v,.39+i*.04,.17) for i,v in enumerate(('191C23','252831','13141A','20242A'))]
-random.seed(871)
-for i in range(175):
-    x=random.uniform(-1.208,1.208)
-    y=random.uniform(2.643,3.057)
-    z=random.uniform(3.128,3.55)+.15*(1-x*x/1.55)
-    m=random.choice(coals)
-    rock=std('Coal',('rock',random.randrange(10)),(x,y,z),tuple(random.random()*pi for _ in range(3)),m,0,lambda bm:bmesh.ops.create_icosphere(bm,subdivisions=1,radius=1))
-    rock.scale=(random.uniform(.099,.183),random.uniform(.077,.141),random.uniform(.074,.131))
+coal_load(False)

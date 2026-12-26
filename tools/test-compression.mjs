@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readLibraries } from './libraries.mjs';
 import { facingRanges } from './facing.mjs';
 import { readdirSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -11,8 +12,9 @@ await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
 const io = new NodeIO()
     .registerExtensions([EXTMeshoptCompression, KHRMeshQuantization, KHRTextureBasisu])
     .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
-const source = gunzipSync(readFileSync(new URL('../models/railway.glb.gz', import.meta.url)));
-const original = (await io.readBinary(source)).getRoot();
+const sources = readLibraries();
+const original = [];
+for (const { glb } of sources) original.push(...(await io.readBinary(glb)).getRoot().listNodes());
 const rigs = (await io.readBinary(readFileSync(new URL('../models/faces.glb', import.meta.url)))).getRoot();
 assert.deepEqual(readdirSync(new URL('../dist/media/', import.meta.url)).filter((file) => file.endsWith('.glb')).sort(),
     ['intro.glb', 'railway.glb']);
@@ -38,10 +40,10 @@ for (const name of ['intro', 'railway']) {
         nodes.set(node.getName(), node);
     }
 }
-assert(total < source.length);
+assert(total < sources.reduce((sum, { glb }) => sum + glb.length, 0));
 // The 14 master sculpts are replaced by two rigs. Only the sour maps remain.
 assert(!nodes.has('Shed'), 'The old straight shed is no longer used');
-assert.equal(nodes.size, original.listNodes().length - 14 + 2 - 1);
+assert.equal(nodes.size, original.length - 14 + 2 - 1);
 
 // Between the drooping and closed poses the mesh should expose a single
 // opening per eye. A second strip of exposed eyeball means the lid cut through it.
@@ -115,7 +117,7 @@ function checkPantingLip(mesh) {
 }
 checkPantingLip(nodes.get('Tface').getMesh());
 
-for (const node of original.listNodes()) {
+for (const node of original) {
     const name = node.getName();
     if (name === 'Shed') continue;
     const plate = /^[TG](grin|smug|sour|tired|gasp|doze|exhausted|yawn)$/.test(name);
