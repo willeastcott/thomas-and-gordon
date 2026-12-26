@@ -56,6 +56,6 @@ After building, run `npm test` with Google Chrome installed. The tests cover the
 
 ## Credits
 
-An unofficial adaptation of *Thomas and Gordon* from *The Railway Series* by the Rev. W. Awdry, narrated by Johnny Morris. The opening recreates the television titles and uses their original soundtrack. The adaptation and direction credits in the titles refer to the television series. The story, characters and recordings belong to their respective rights holders.
+An unofficial adaptation of *Thomas and Gordon* from *The Railway Series* by the Rev. W. Awdry, narrated by Johnny Morris, with visuals by Will Eastcott. The opening follows the television titles and uses their original soundtrack. The story, characters and recordings belong to their respective rights holders.
 
 Made with [PlayCanvas](https://playcanvas.com/) and [Blender](https://www.blender.org/).

@@ -109,7 +109,7 @@ export function buildRailway() {
     const { place: ballast, stone } = permanentWay();
     // Keep the original trees and reeds when the title sets are built
     // before the route. Neither layout depends on download timing.
-    const titles = withSeed(3099733278, () => titleSets({ ties, steel, polished, timber, grass, leaf, treeTypes, ballast }));
+    const titles = withSeed(3099733278, () => titleSets({ ties, steel, polished, timber, grass, leaf, ballast }));
     instanceScenery();
     let visible, stations, valley;
     async function addStory() {

@@ -285,6 +285,12 @@ try {
                     Math.abs(d.getLocalPosition().z + 0.626 - (i - 2) * 2.764) > 0.001;
             })) throw Error('A glazed door is missing or off its hinge');
         }
+        pose(6);
+        const pond = app.root.findByName('Pond camera').camera;
+        const reeds = app.root.findByName('Reeds').render;
+        const nearest = reeds.meshInstances[0].aabb.getMin().x - pond.entity.getPosition().x;
+        if (!reeds.layers.includes(pond.layers[0]) || pond.nearClip >= nearest)
+            throw Error('All reed clumps must be in the pond reflection');
         const shadows = [6, opening.bridge, opening.station, 16, 192].map((t) => {
             pose(t);
             return sun.light.shadowDistance;

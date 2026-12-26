@@ -295,21 +295,30 @@ window.addEventListener('blur', () => {
     setSceneryReflections(true);
 });
 const endTitle = 354.31;
-const openingCards = [[0, 5.56], [6.36, 9.48], [10.24, 13.28], [25.16, 29.56]];
+// The first windmill frame of the 25 fps title reference is frame 195.
+// Each row gives the start and end of the fade in, then the fade out.
+const openingCards = [
+    [195, 195, 333, 350], // Series
+    [361, 378, 478, 493], // Awdry
+    [548, 565, 649, 666], // Thomas and Gordon
+    [687, 704, 786, 804], // Johnny Morris
+    [811, 829, 911, 927]  // Will Eastcott
+];
 const overlay = $('#opening-credits');
 const lettering = overlay.querySelectorAll('g');
 for (const line of overlay.querySelectorAll('text')) line.setAttribute('lengthAdjust', 'spacingAndGlyphs');
 let currentOpening = -1;
 function credits(t) {
-    const i = openingCards.findIndex(([a, b]) => t >= a && t < b);
+    const frame = 195 + t * 25;
+    const i = openingCards.findIndex(([start, , , end]) => frame >= start && frame < end);
     if (currentOpening !== i) {
         overlay.classList.toggle('show', i >= 0);
         lettering.forEach((card, j) => { card.style.display = i === j ? '' : 'none'; });
         currentOpening = i;
     }
     if (i >= 0) {
-        const [a, b] = openingCards[i];
-        lettering[i].style.opacity = (a === 0 ? 1 : range(t, a, a + 0.4)) * range(t, b, b - 0.4);
+        const [start, full, fade, end] = openingCards[i];
+        lettering[i].style.opacity = (start === full ? 1 : range(frame, start, full)) * range(frame, end, fade);
     }
     $('#titles').style.opacity = range(t, endTitle, endTitle + 0.54);
 }

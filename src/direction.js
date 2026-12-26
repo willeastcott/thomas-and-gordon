@@ -17,10 +17,10 @@ export const alongside = 318.4;
 // Audio seconds, dolly anchor, then camera x,y,z and point of interest x,y,z,
 // vertical field of view. Shot endpoints share the anchor of the first frame.
 export const shots = [
-    // The title sequence begins at frame 182 of the 25 fps reference.
+    // The first windmill frame is time zero, followed by the bridge and station.
     [0, 'intro', [-145, 4.4, 0, -80, 3.8, 0, 32.6]],
     [13.84, 'intro', [-3.66, 11.76, 17.85, -2.33, 4.66, 0, 38]],
-    [19.6, 'intro', [29, 4.7, 30, 0, 1.33, 1.7, 41], [29, 4.7, 30, 0, 1.16, 3.64, 30.6]],
+    [19.56, 'intro', [28.6, 4.95, 33, 0, 1.28, 10.85, 43], [28.6, 4.95, 33, 0, 1.16, 8.6, 30.6]],
     // Meet Thomas. Detail inserts land on wheels, funnel, boiler and dome.
     [31.64, 'T', [10, 3.71, 11, 0, 2.3, 0.42, 26], [8, 2.62, 10, 0, 2.31, 0.86, 29]],
     [35.87, 'T', [-5.81, 0.63, 1.21, 0, 0.77, 0.45, 24], [-5.75, 0.89, -0.43, 0, 0.8, -0.37, 24]],

@@ -1,8 +1,10 @@
 import * as pc from 'playcanvas';
-import { app, Batch, camera, col, draw, node, paint, part, PI, cos, sin, random, texture, sun } from './engine.js';
+import { app, Batch, camera, col, draw, node, paint, part, PI, cos, sin, random, texture, sun, withSeed } from './engine.js';
 import { figure } from './boarding.js';
 import { opening, inValley } from './direction.js';
 import { platformFence } from './platforms.js';
+import { openingTrees } from './opening-trees.js';
+import { forecourt } from './forecourt.js';
 
 const iron = 0x292728, stone = 0xb9a68c, ivory = 0xeee4cc, green = 0x304e40;
 const tau = PI * 2;
@@ -27,7 +29,7 @@ function rod(batch, from, to, radius, colour = iron, top = radius, sides = 8) {
 
 // Reflect the local scenery without a shadow pass. Both water views are
 // mutually exclusive with the side-window mirror.
-export function waterReflection(set, scenery, { x, y, width, depth, far, name, tint = [0.009, 0.017, 0.014, 0] }) {
+export function waterReflection(set, scenery, { x, y, width, depth, near = 25, far, name, tint = [0.009, 0.017, 0.014, 0] }) {
     const layer = new pc.Layer({ name: name + ' reflection' });
     app.scene.layers.pushOpaque(layer);
     for (const component of scenery) {
@@ -43,7 +45,7 @@ export function waterReflection(set, scenery, { x, y, width, depth, far, name, t
         mipmaps: false, addressU: pc.ADDRESS_CLAMP_TO_EDGE, addressV: pc.ADDRESS_CLAMP_TO_EDGE
     });
     mirror.addComponent('camera', {
-        priority: -6, layers: [layer.id], clearColor: col('8091a6'), nearClip: 25, farClip: far,
+        priority: -6, layers: [layer.id], clearColor: col('8091a6'), nearClip: near, farClip: far,
         renderTarget: new pc.RenderTarget({ colorBuffer: image, depth: true })
     });
     const water = new Batch();
@@ -63,7 +65,9 @@ export function waterReflection(set, scenery, { x, y, width, depth, far, name, t
             p += waterTint.w * vec2(p.y*0.47 + 0.32*sin(p.y*2.7+t), -p.x*0.57);
             float wave = sin(p.x*7.0 + 1.4*sin(p.y*1.6+t) + t*1.6) + 0.6*sin(dot(p,vec2(17.0,2.8))-t);
             float ripple = sin(p.x*3.1 + p.y*1.9 + wave*0.52 - t*0.7);
-            uv += vec2(ripple*0.003, wave*0.009);
+            // Shelter the near reeds so their reflections meet the stalks.
+            float chop = mix(0.23 + 0.77 * smoothstep(20.0, 48.0, screen.w), 1.0, waterTint.w);
+            uv += vec2(ripple*0.003, wave*0.009) * chop;
             vec3 reflected = texture2D(pond, uv).rgb;
             dEmission = reflected * (0.31 + (0.035*wave + 0.049*ripple) * (1.0-0.44*waterTint.w)) + waterTint.rgb;
         }
@@ -117,13 +121,15 @@ function millPond(set, grass, leaf) {
     for (let i = 0; i < 4; i++) {
         const a = i * PI / 2;
         const point = (r, w) => [r * cos(a) - w * sin(a), r * sin(a) + w * cos(a), 0];
-        rod(sails, point(0, 0), point(8.82, 0), 0.105, 0x91674a);
-        rod(sails, point(1.46, 1.26), point(8.82, 1.26), 0.061, 0xb59875);
-        for (let j = 0; j < 17; j++) {
-            const r = 1.56 + j * 0.44;
-            sails.box(...point(r, 0.63), i % 2 ? 1.18 : 0.44, i % 2 ? 0.44 : 1.18, 0.107,
-                j % 3 ? 0xead8b9 : 0xf7e9d4);
+        rod(sails, point(0, 0), point(8.88, 0), 0.095, 0x91674a, 0.065);
+        rod(sails, point(1.4, 1.26), point(8.88, 1.26), 0.056, 0xdec8a5);
+        // Leave sky visible between the shutters as the sail turns.
+        for (let j = 0; j < 16; j++) {
+            const r = 1.62 + j * 0.454;
+            sails.box(...point(r, 0.63), i % 2 ? 1.24 : 0.34, i % 2 ? 0.34 : 1.24, 0.048,
+                j % 3 ? 0xe7d3b1 : 0xf7e9d4);
         }
+        for (const r of [1.4, 3.21, 5.03, 6.85, 8.86]) rod(sails, point(r, 0), point(r, 1.26), 0.044, 0xffefd7);
     }
     sails.blob(0, 0, 0, 0.41, 0.41, 0.35, iron, 0);
     const shaft = node('Windshaft', mill, ...hub);
@@ -145,32 +151,33 @@ function millPond(set, grass, leaf) {
         cover.blob(random(-92, -83), 0.09, z, 0.84, random(0.4, 1.15), 0.82,
             [0x6a6c38, 0x406132, 0x406346, 0x926038][i % 4], 0.32, 4, 7);
     }
-    const reflect = waterReflection(set, [...mill.findComponents('render'), cover.add(set, leaf).render],
-        { x: -125, y: -1.13, width: 80, depth: 115, far: 90, name: 'Pond' });
     // Clumps at different distances give the pond a near bank, islets and a
     // broken reflection of the sky. Each stalk has a different lean.
-    const reeds = new Batch();
+    const reeds = new Batch(), pads = new Batch();
     for (let j = 0; j < 80; j++) {
         const x = random(-126, -98), z = random(-16, 16);
         const height = random(0.48, 1.8);
-        reeds.blob(x, -1.27, z, 0.74, 0.169, 0.7, 0x473825);
+        pads.blob(x, -1.27, z, 0.74, 0.169, 0.7, 0x473825);
         for (let k = 0; k < 34; k++) {
             const dx = random(-0.8, 0.8), dz = random(-0.8, 0.8);
             const y = -1.1 + height * random(0.6, 1.26);
             const p = [x + dx, y, z + dz];
             const c = [0x9e5727, 0x977435, 0x725229, 0xad6d32, 0x596830][k % 5];
-            rod(reeds, [x + dx * 0.4, -1.18, z + dz * 0.5], p, 0.036, c, 0.005, 3);
+            rod(reeds, [x + dx * 0.4, -1.13, z + dz * 0.5], p, 0.036, c, 0.005, 3);
             if (k % 5 === 0) rod(reeds, p, [p[0], y + 0.27, p[2]], 0.054, 0x753f1d, 0.042, 5);
         }
     }
     for (let j = 0; j < 140; j++) {
         const x = random(-132, -105), z = random(-16, 16);
         for (let i = 0; i < 6; i++) {
-            reeds.blob(x + random(-0.9, 0.9), -1.112, z + random(-0.76, 0.76),
+            pads.blob(x + random(-0.9, 0.9), -1.112, z + random(-0.76, 0.76),
                 0.24, 0.023, 0.21, i % 2 ? 0x536024 : 0x647433, 0.21, 3, 7);
         }
     }
-    reeds.add(set, leaf);
+    pads.add(set, leaf);
+    const rushes = draw('Reeds', reeds.mesh(), leaf, set);
+    const reflect = waterReflection(set, [...mill.findComponents('render'), cover.add(set, leaf).render, rushes.render],
+        { x: -125, y: -1.13, width: 80, depth: 115, near: 8, far: 90, name: 'Pond', tint: [0.003, 0.005, 0.009, 0] });
     return (t) => {
         // The reference advances a quarter turn in 55 frames at 25 fps.
         rotor.setLocalEulerAngles(0, 0, 18 - (90 * 25 / 55) * t);
@@ -207,47 +214,72 @@ function bicycle(b, x, y, z) {
     }
 }
 
-// Finer leaves and branches overhang the camera on the bridge.
-function bough(parent, x, y, z, direction, length, leaves = 44) {
-    const foliage = new Batch();
-    const tip = [x + direction * length, y + 1.4, z - 1.2];
-    rod(foliage, [x, y, z], tip, 0.15, 0x47372b, 0.02);
-    for (let i = 0; i < 38; i++) {
-        const t = i / 38;
-        const start = [x + direction * t * length, y + t * 1.4, z - t * 1.2];
-        const [u, v, w] = [start[0] + direction * random(0.5, 1.8),
-            start[1] + random(-0.96, 0.89), start[2] + random(-1, 1)];
-        rod(foliage, start, [u, v, w], 0.036, 0x503b28, 0.012, 5);
-        for (let j = 0; j < leaves; j++) {
-            const hue = [0x234121, 0x456331, 0x556532, 0x3e5820][j % 4];
-            foliage.blob(u + random(-0.47, 0.47), v + random(-0.32, 0.32), w + random(-0.58, 0.58),
-                random(0.1, 0.21), random(0.031, 0.08), 0.17, hue, 0.22, 3, 5);
-        }
-    }
-    foliage.add(parent);
-}
-
-function bridge(set, tree) {
-    const stonework = new Batch();
-    stonework.box(-2.8, 6.69, 13.42, 39, 0.88, 6, 0x955e55);
-    stonework.box(-2.8, 7.733, 10.64, 39, 1.18, 0.48, 0x806f58);
-    const flags = [0x938a7c, 0x898274, 0x999083, 0x918479];
-    const courses = [0x876846, 0x856041, 0x73543c, 0x866347, 0x916d4b, 0x745a41, 0x836044];
-    for (let i = -26; i <= 20; i++) {
-        stonework.box(i * 0.82, 7.166, 11.283, 0.808, 0.106, 0.78, flags[(i + 28) % 4]);
-        for (let j = 0; j < 8; j++) {
-            for (const k of [0, 1]) {
-                const x = i * 0.82 + (k - 0.5) * 0.41 + j % 2 * 0.205;
-                const index = Math.floor(71 + 44 * sin(i * 35 + j * 11.3 + k * 8.29));
-                stonework.box(x, 7.285 + j * 0.136, 10.892, 0.397, 0.123, 0.048, courses[index % 7]);
+// Coursed rubble with a recessed mortar bed. Chamfer each exposed edge
+// separately so a low sun picks out worn corners and uneven stone faces.
+function parapet(set) {
+    const wall = new Batch();
+    const colours = [0x977044, 0x896447, 0x8e694e, 0x745744, 0x95714e, 0x75634e, 0x917456];
+    const block = (x, y, w, h, back, face, colour) => {
+        const c = () => random(0.009, 0.036);
+        const outline = [[c(), 0], [w - c(), 0], [w, c()], [w, h - c()],
+            [w - c(), h], [c(), h], [0, h - c()], [0, c()]];
+        const first = wall.p.length / 3;
+        for (const [z, bevel] of [[back, 0], [face - 0.022, 0], [face, 0.016]]) {
+            for (const [u, v] of outline) {
+                const px = x + u + bevel * (1 - 2 * u / w);
+                const py = y + v + bevel * (1 - 2 * v / h);
+                const nx = Math.sign(u - w / 2), ny = Math.sign(v - h / 2);
+                const k = wall.p.length / 3;
+                wall.vertex(px, py, z, nx * (bevel ? 0.09 : 0.65), ny * (bevel ? 0.16 : 0.74),
+                    bevel ? 0.98 : 0.2, colour, random(0.9, 1.06), px / 2, (py - z * 0.67) / 2);
+                if (k >= first + 8) {
+                    const next = k + ((k - first) % 8 === 7 ? -7 : 1);
+                    wall.f.push(k - 8, next - 8, k, next - 8, next, k);
+                }
             }
         }
-        stonework.box(i * 0.82, 8.39, 10.64, 0.813, 0.211, 0.64, flags[(i + 27) % 4]);
+        const start = first + 16;
+        for (let i = 1; i < 7; i++) wall.f.push(start, start + i, start + i + 1);
+    };
+    const levels = [7.21, 7.38, 7.57, 7.73, 7.95, 8.11, 8.30];
+    wall.box(-2.8, 7.75, 10.64, 39, 1.1, 0.48, 0xb5a089);
+    for (let row = 0; row < levels.length; row++) {
+        const cap = row === levels.length - 1;
+        const h = cap ? 0.20 : levels[row + 1] - levels[row];
+        for (let x = -22.3; x < 16.7;) {
+            const w = cap ? random(0.69, 1.26) : random(0.23, 0.73);
+            const c = cap ? 0xa39a8b : colours[Math.floor(random(0, colours.length))];
+            block(x, levels[row], w - 0.013, h - random(0.008, 0.023), cap ? 10.32 : 10.84,
+                (cap ? 10.96 : 10.92) + random(-0.012, 0.018), c);
+            x += w;
+        }
     }
-    for (let j = 0; j < 10; j++) {
-        stonework.box(-5.33, 7.284 + j * 0.134, 10.69, 0.756, 0.131, 0.627, courses[(j * 3) % 7]);
+    wall.box(-5.33, 7.864, 10.69, 0.715, 1.30, 0.588, 0xa6977f);
+    for (let i = 0; i < 7; i++) {
+        block(-5.71, 7.22 + i * 0.188, 0.76, 0.175, 10.39, 11.024, colours[(i * 3) % 7]);
     }
-    stonework.box(-5.33, 8.618, 10.68, 0.87, 0.2, 0.722, 0x918778);
+    block(-5.77, 8.53, 0.88, 0.194, 10.28, 11.07, 0x988d7e);
+    const grain = texture(256, (g, n) => {
+        const pixels = g.createImageData(n, n);
+        for (let i = 0; i < n * n; i++) {
+            const u = (i % n) * tau / n, v = Math.floor(i / n) * tau / n;
+            const stain = 9 * sin(3 * u + 2 * cos(v * 5)) + 7 * cos(13 * v + 3 * sin(7 * u));
+            pixels.data.fill(230 + stain + random(-31, 31), i * 4, i * 4 + 3);
+            pixels.data[i * 4 + 3] = 255;
+        }
+        g.putImageData(pixels, 0, 0);
+    });
+    wall.add(set, paint({ diffuseMap: grain }));
+}
+
+function bridge(set, tree, bough) {
+    const stonework = new Batch();
+    stonework.box(-2.8, 6.69, 13.42, 39, 0.88, 6, 0x955e55);
+    withSeed(3501, () => parapet(set));
+    const flags = [0x938a7c, 0x898274, 0x999083, 0x918479];
+    for (let i = -26; i <= 20; i++) {
+        stonework.box(i * 0.82, 7.166, 11.283, 0.808, 0.106, 0.78, flags[(i + 28) % 4]);
+    }
     for (const x of [-10.8, 5.5]) stonework.box(x, 2.8, 13.42, 2.8, 7.1, 5.97, 0x79644a);
     const boy = new Batch();
     // Round off the turned wooden limbs where they meet at an angle.
@@ -289,6 +321,8 @@ function bridge(set, tree) {
     tree(15, 7.4, 1.45);
     bough(set, -10.1, 10.45, 7.5, 1, 4.25);
     bough(set, 6.4, 9.71, 9.5, -1, 5.07);
+    bough(set, -10.6, 7.85, 8.67, 1, 4.07);
+    bough(set, 7.4, 11.64, 15.06, -1, 7.45);
 }
 
 function cutting(set, tree, grass, leaf) {
@@ -328,8 +362,6 @@ function cutting(set, tree, grass, leaf) {
         }
     }
     poles.add(set);
-    bough(set, -10.6, 7.85, 8.67, 1, 4.07, 22);
-    bough(set, 7.4, 11.64, 15.06, -1, 7.45, 16);
 }
 
 // A double-headed swan-neck lamp in the station yard.
@@ -349,11 +381,16 @@ function lorry(set) {
     const b = new Batch(), red = 0x9a3625;
     b.box(0, 0.61, 0, 2.24, 0.38, 4.93, iron);
     b.box(0, 1.15, 0.59, 2.44, 0.87, 3.78, red);
+    b.box(0, 0.51, 2.5, 2.29, 0.13, 0.18, iron);
+    b.box(0, 0.663, 2.513, 0.54, 0.165, 0.042, 0x221f1b);
     for (let i = 0; i < 3; i++) b.box(0, 0.84 + i * 0.296, 2.496, 2.45, 0.062, 0.047, 0x64241b);
     b.box(0, 1.06, -2.04, 2.13, 0.89, 1.38, red);
     b.box(0, 1.8, -1.96, 2.09, 0.683, 1.22, 0x293539);
     b.box(0, 2.18, -1.96, 2.23, 0.15, 1.39, red);
     for (const s of [-1, 1]) {
+        b.box(0.94 * s, 0.65, 2.51, 0.19, 0.14, 0.09, 0xc54326);
+        for (const z of [-1.22, 0.49, 2.39]) b.box(1.235 * s, 1.15, z, 0.062, 0.89, 0.08, 0x71291d);
+        for (const y of [0.944, 1.216, 1.491]) b.box(1.223 * s, y, 0.58, 0.012, 0.026, 3.75, 0x71291d);
         for (const z of [-1.4, -2.52]) b.box(s * 1.033, 1.8, z, 0.11, 0.74, 0.102, red);
         for (const z of [-1.88, 1.64]) {
             b.blob(s * 1.085, 0.452, z, 0.26, 0.5, 0.5, iron, 0, 12, 16);
@@ -366,8 +403,8 @@ function lorry(set) {
             0.191, 0.175, 0.224, [0x716757, 0x978c7d, 0xb5ab9b][i % 3], 0.26, 3, 5);
     }
     const truck = b.add(set);
-    truck.setLocalPosition(14.15, -0.33, -2.28);
-    truck.setLocalEulerAngles(0, -26, 0);
+    truck.setLocalPosition(18.35, -0.33, 10.5);
+    truck.setLocalEulerAngles(0, -8, 0);
 }
 
 function nameBoard(set, x, y, z, width) {
@@ -389,8 +426,43 @@ function nameBoard(set, x, y, z, width) {
     board.add(set, paint({ diffuseMap: tex }));
 }
 
+function stationPlatform(set, walls, yard) {
+    const end = 20.05, ramp = 5.65, level = 1.112;
+    platformFence(set, { start: -end, end, back: -10.8, wall: [-8.2, 15.2], level, ramp });
+
+    // Keep the same cross-section through the level platform and both ramps.
+    function section(z, length, stones) {
+        walls.box(-6.48, 0.28, z, 8.86, 1.48, length, 0xffffff);
+        yard.box(-6.48, level - 0.057, z, 9.01, 0.114, length, 0xbaac96);
+        const pitch = length / stones;
+        for (let i = 0; i < stones; i++) {
+            const centre = z - length / 2 + (i + 0.5) * pitch;
+            yard.box(-2.218, level + 0.015, centre, 0.49, 0.054, pitch - 0.01, ivory);
+        }
+    }
+
+    // Shear the slopes down to the fence foot. Project brick UVs from
+    // the finished height so the mortar courses stay horizontal.
+    const grade = (level + 0.4) / ramp;
+    const scale = 1 / Math.hypot(1, grade);
+    for (const sign of [-1, 1]) {
+        const firstWall = walls.p.length, firstSlab = yard.p.length;
+        section(sign * (end + ramp / 2), ramp, 4);
+        for (const [batch, first] of [[walls, firstWall], [yard, firstSlab]]) {
+            for (let i = first; i < batch.p.length; i += 3) {
+                batch.p[i + 1] -= grade * (sign * batch.p[i + 2] - end);
+                if (batch.n[i + 1]) {
+                    batch.n[i + 1] *= scale;
+                    batch.n[i + 2] = sign * grade * batch.n[i + 1];
+                }
+                if (batch === walls && batch.n[i]) batch.uv[i / 3 * 2] = batch.p[i + 1] / 4;
+            }
+        }
+    }
+    section(0, end * 2, 30);
+}
+
 function station(set, tree) {
-    platformFence(set, { start: -20.05, end: 20.05, back: -10.8, wall: [-8.2, 15.2], level: 1.112, ramp: 5.65 });
     const walls = new Batch(), yard = new Batch();
     const brick = texture(512, (ctx, n) => {
         ctx.fillStyle = '#ae8870';
@@ -402,16 +474,7 @@ function station(set, tree) {
             }
         }
     });
-    walls.box(-6.48, 0.28, 0, 8.86, 1.48, 39.9, 0xffffff);
-    yard.box(-6.48, 1.055, 0, 9.01, 0.114, 40.1, 0xbaac96);
-    for (const s of [-1, 1]) {
-        const ramp = new Batch();
-        ramp.box(0, -0.697, 0, 8.94, 1.39, 5.85, 0x988976);
-        const slope = ramp.add(set);
-        slope.setLocalPosition(-6.48, 0.354, s * 22.88);
-        slope.setLocalEulerAngles(15 * s, 0, 0);
-        for (let i = 0; i < 15; i++) yard.box(-2.218, 1.127, s * (0.66 + 1.33 * i), 0.49, 0.054, 1.32, ivory);
-    }
+    stationPlatform(set, walls, yard);
     walls.box(-9.45, 3.452, 3.5, 6.39, 4.704, 23.4, 0xffffff);
     for (const s of [-1, 1]) {
         const roof = new Batch();
@@ -446,31 +509,18 @@ function station(set, tree) {
     for (const s of [-1, 1]) yard.box(-3.33, 2.43, 16.8 + s * 1.24, 0.13, 2.67, 0.13, green);
     part('Driver', set, -4.57, 1.12, 2.66, 94);
     figure('Lady', set, -4.6, 1.12, 4, 136);
-    for (const [x, z] of [[10.3, -1.2], [9, -32], [-1.87, 26]]) lamp(yard, x, z);
+    for (const [x, z] of [[15.74, 13.7], [9, -32], [-1.87, 26]]) lamp(yard, x, z);
     lorry(set);
-    for (let j = 0; j < 460; j++) {
-        const x = random(5.3, 19.8), z = random(-9, 10);
-        yard.blob(x, -0.337, z, 0.074, 0.049, 0.106, j % 2 ? 0x816655 : 0xbda288, 0.18, 3, 5);
-    }
+    withSeed(3105, () => forecourt(set, yard, rod));
     yard.add(set);
-    const apron = new Batch();
-    apron.box(9.93, -0.62, -6, 15.51, 0.567, 76, 0xbda68e);
-    const gravel = texture(256, (g, n) => {
-        const map = g.createImageData(n, n);
-        for (let i = 0; i < map.data.length; i += 4) {
-            map.data.fill(random(172, 255), i, i + 3);
-            map.data[i + 3] = 255;
-        }
-        g.putImageData(map, 0, 0);
-    });
-    apron.add(set, paint({ diffuseMap: gravel }), false);
     for (let j = 0; j < 21; j++) tree(random(-35, -22), j * 5 - 65, random(0.82, 1.35));
-    tree(-14.3, 24.5, 1.63);
-    tree(-10.2, 30.1, 1.25);
+    tree(-13.1, 24.5, 1.56);
+    tree(-11.45, 31.1, 1.25);
+    tree(-12.9, 18.9, 1.27);
     for (let j = 0; j < 8; j++) tree(random(-18, -9), -29 - 6 * j, random(0.7, 1.1));
     const border = new Batch();
     for (let j = 0; j < 130; j++) {
-        const z = random(-85, 40);
+        const z = random(-85, 14);
         border.blob(-13.7, 0.11, z, 2.23, random(0.7, 2.2), 1.91,
             j % 3 ? 0x44552d : 0x657944, 0.29, 4, 8);
     }
@@ -478,17 +528,14 @@ function station(set, tree) {
 }
 
 // The sets share one railway line, with each cut changing the surroundings.
-export function titleSets({ ties, steel, polished, timber, grass, leaf, treeTypes, ballast }) {
+export function titleSets({ ties, steel, polished, timber, grass, leaf, ballast }) {
     const stage = node('Opening railway', app.root, 0, 0, opening.track);
     const pond = node('Mill pond', stage), overpass = node('Overbridge', stage), platform = node('Ffarquhar', stage);
-    const trees = (parent) => (x, z, scale) => {
-        const mesh = treeTypes[Math.floor(random(0, treeTypes.length))];
-        draw('Elm', mesh, leaf, parent, x, -0.34, z).setLocalScale(scale, scale * random(0.9, 1.3), scale);
-    };
+    const { trees, bough } = withSeed(6293, () => openingTrees(rod, leaf));
     const rotate = millPond(pond, grass, leaf);
-    bridge(overpass, trees(overpass));
-    station(platform, trees(platform));
-    cutting(overpass, trees(overpass), grass, leaf);
+    withSeed(5615, () => bridge(overpass, trees(overpass), bough));
+    withSeed(1358, () => station(platform, trees(platform)));
+    withSeed(2669, () => cutting(overpass, trees(overpass), grass, leaf));
     const landscape = new Batch();
     landscape.box(0, -0.825, 0, 210, 0.918, 296, 0xffffff);
     const hills = new Batch();

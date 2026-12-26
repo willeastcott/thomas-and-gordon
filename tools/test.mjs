@@ -82,14 +82,21 @@ try {
     await page.locator('#sound').blur();
     console.log('Offline poster, warm-up, focused sound button and ' + cues.length + ' timed captions passed.');
     assert(cues[0][2].includes('theme music') && cues[1][2].startsWith('Thomas was a tank engine'));
-    for (const [seconds, title] of [
-        [2, 'THOMAS'], [7, 'REV. W. AWDRY'], [11, 'BRITT ALLCROFT'], [16, ''],
-        [27, 'WILL EASTCOTT'], [31.9, ''], [2, 'THOMAS']
+    for (const [seconds, title, opacity = 1] of [
+        [2, 'THOMAS THE TANK ENGINE & FRIENDS'], [6.4, ''], [11, 'BY THE REV. W. AWDRY'],
+        [13.84, ''], [14.46, 'THOMAS AND GORDON', 0.5], [16, 'THOMAS AND GORDON'],
+        [19.56, ''], [21, 'TOLD BY JOHNNY MORRIS'], [24, 'TOLD BY JOHNNY MORRIS', 0.5],
+        [24.48, ''], [27, 'VISUALS BY WILL EASTCOTT'], [28.96, 'VISUALS BY WILL EASTCOTT', 0.5],
+        [29.32, ''], [31.9, ''], [22, 'TOLD BY JOHNNY MORRIS'], [2, 'THOMAS THE TANK ENGINE & FRIENDS']
     ]) {
         await setTime(seconds);
         const active = page.locator('#opening-credits.show g:visible');
-        if (title) assert((await active.textContent()).includes(title));
-        else assert.equal(await active.count(), 0);
+        if (title) {
+            const lines = await active.locator('text').allTextContents();
+            assert(lines.join(' ').includes(title));
+            const alpha = await active.evaluate((card) => Number(card.style.opacity));
+            assert(Math.abs(alpha - opacity) < 0.05, 'Unexpected title opacity at ' + seconds);
+        } else assert.equal(await active.count(), 0);
     }
     console.log('Opening titles, the cut to the story and reverse seeking passed.');
     for (const seconds of [

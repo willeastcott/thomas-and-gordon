@@ -6,7 +6,9 @@
 
 The soundtrack drives the 84 shots in [direction.js](../src/direction.js). Each shot has a time, an anchor, a camera position, a target and a vertical field of view. A moving anchor follows an engine or coach. The player interpolates the camera relative to it, then applies the viewer’s orbit around the subject. Travel is limited near the platform columns, wagons and water crane.
 
-The [opening sets](../src/opening.js) use the first windmill frame of the supplied 25 fps reference as time zero. The bridge and station cuts land at 13.84 and 19.60 seconds. The 4:3 compositions extend sideways to fill the player. The windshaft rises 21° towards the hub and a second camera reflects the turning sails and bank in the pond. On the bridge, the shadow range extends from 54 to 148 m to reach the trees at the far end of the cutting.
+The [opening sets](../src/opening.js) use the first windmill frame of the supplied 25 fps title reference as time zero (frame 195 of `videoplayback (1).mp4`). The bridge and station cuts land at 13.84 and 19.56 seconds. The 4:3 compositions extend sideways to fill the player. The windshaft rises 21° towards the hub and a second camera reflects the slatted sails, reeds and bank in the pond. On the bridge, the shadow range extends from 54 to 148 m to reach the trees at the far end of the cutting.
+
+The [opening trees](../src/opening-trees.js) combine tapered branches and leaf sprays. Four tree meshes share a cutout texture generated at startup. The bridge parapet uses individual stones with chamfered edges. At Ffarquhar the [forecourt](../src/forecourt.js) uses one continuous ground texture so the wheel tracks line up with the gravel road and lamp island.
 
 Thomas pulls [Annie and Clarabel](../tools/teak.py) until the cut to the story at 31.64 seconds. Annie faces Thomas and Clarabel looks back. The two painted expressions sit between recessed end windows. Each coach has four spoked wheels on two axles. Their buffers set the spacing, leaving 1.13 m between the wooden ends. The wheel rotation follows distance travelled, including when seeking backwards.
 
@@ -22,8 +24,9 @@ The [English captions](../public/media/story.vtt) follow the recording through a
 
 | Time | What to look for |
 | --- | --- |
-| 0:14 | Thomas trails a fuller plume over the coaches as he approaches the bridge. |
-| 0:25 | The direction credit names Will Eastcott. |
+| 0:14 | The episode title *Thomas and Gordon* appears as Thomas approaches the bridge. |
+| 0:20 | “Told by Johnny Morris” fades in over the station. |
+| 0:25 | “Visuals by Will Eastcott” follows as Thomas pulls in. |
 | 0:40 | A continuous move from Thomas’s boiler to his dome |
 | 1:15 | Gordon first appears in the story, resting alone on the goods siding. Thomas draws alongside on the main line. |
 | 1:33 and 2:03 | Gordon wakes with a start. Thomas slowly opens his eyes and yawns. |
@@ -108,7 +111,7 @@ The sun, bounce light and mirror fills are directional. Disabling clustered ligh
 
 Rigid opaque meshes use a shared material to generate linear depth and shadow programs. Instancing still selects a separate transform path. Set `movesVertices` on any material that changes positions in a vertex shader, as the wind and head-turn materials do. This keeps silhouettes aligned across passes. The main camera and mirrors have different lighting. Each view shares a normal transform across the baked instanced scenery. Steam uses the chimney radius to select clipping, while the cab and coach glazing use the same shader with mirror sampling disabled for the cab.
 
-The 84-shot audit including the viaduct linked 51 programs during opening preparation and 15 while preparing the story. No new programs linked during the 252 sampled playback frames. With parallel shader compilation available, the player requests the story shaders between frames and restores the current pose before drawing. This uses the optional PlayCanvas 2.25 `precompileScene` implementation, which is internal to the engine. Without it the renderer compiles on first use. Check the audit for new links during playback after upgrading PlayCanvas.
+The 84-shot audit with the new opening trees linked 57 programs during opening preparation and 15 while preparing the story. No new programs linked during the 252 sampled playback frames. With parallel shader compilation available, the player requests the story shaders between frames and restores the current pose before drawing. This uses the optional PlayCanvas 2.25 `precompileScene` implementation, which is internal to the engine. Without it the renderer compiles on first use. Check the audit for new links during playback after upgrading PlayCanvas.
 
 ## Rebuilding the soundtrack
 
