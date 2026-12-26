@@ -1,5 +1,7 @@
 import * as pc from 'playcanvas';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
+import { RailwaySky } from './sky.js';
+import { shadowCulling } from './shadow-culling.js';
 import { engineFinish } from './livery.js';
 import { surfaceReflections, loadProbes } from './reflections.js';
 import { wheelShade, gearShade } from './wheel-shade.js';
@@ -27,7 +29,9 @@ export function withSeed(initial, build) {
 export const col = (h) => new pc.Color().fromString('#' + h);
 export const canvas = document.querySelector('#film');
 export const app = new pc.Application(canvas, {
-    graphicsDeviceOptions: { antialias: true, alpha: false, powerPreference: 'high-performance' }
+    // CameraFrame already resolves the 4× MSAA scene. The canvas only
+    // receives a full-screen composite, so it needs no second MSAA buffer.
+    graphicsDeviceOptions: { antialias: false, alpha: false, powerPreference: 'high-performance' }
 });
 app.graphicsDevice.maxPixelRatio = 2;
 // The sun, bounce and mirror fills are directional. No local
@@ -131,6 +135,8 @@ sun.addComponent('light', {
     cascadeDistribution: 0.58
 });
 
+export const inView = shadowCulling(app.scene, camera.camera, sun.light);
+
 const bounce = node('Bounce');
 bounce.addComponent('light', { type: 'directional', color: col('cadfff'), intensity: 0.66 });
 bounce.setEulerAngles(68, 142, 0);
@@ -147,22 +153,6 @@ app.on('update', () => {
     if (window.devicePixelRatio !== displayRatio) resize();
 });
 
-// Drive cloud drift from the recording so replay, pause and seeking agree.
-class RailwaySky extends pc.DynamicSkyEffect {
-    seconds = 0;
-    previous = 0;
-
-    frameUpdate(frameInfo) {
-        const elapsed = this.seconds - this.previous;
-        this.previous = this.seconds;
-        this.windSpeed = elapsed < 0 ? -10 : 10;
-        super.frameUpdate({
-            dt: abs(elapsed),
-            renderWidth: frameInfo.renderWidth,
-            renderHeight: frameInfo.renderHeight
-        });
-    }
-}
 export const sky = new RailwaySky(app.graphicsDevice);
 Object.assign(sky, {
     light: sun.light,
@@ -425,6 +415,7 @@ export function setSceneryReflections(enabled) {
 export function draw(name, mesh, material, parent, x, y, z, shadows = true) {
     const e = node(name, parent, x, y, z);
     const mi = new pc.MeshInstance(mesh, material, e);
+    if (shadows) mi.isVisibleFunc = (view) => inView(view, mi.aabb);
     if (mesh.morph) mi.morphInstance = new pc.MorphInstance(mesh.morph);
     e.addComponent('render', { meshInstances: [mi], castShadows: shadows });
     return e;

@@ -1,4 +1,5 @@
 import { app, part, mix, range, clamp, PI, sin, cos } from './engine.js';
+import { instanceBoarding } from './instancing.js';
 import { breezeTime } from './weather.js';
 
 // The hats, faces and coats share a baked mesh. Turn the head above the
@@ -130,6 +131,7 @@ const offsets = [0.35, 0.12, 0.44, 0.06, 0.29, 0, 0.39, 0.19, 0.52, 0.14, 0.26, 
 export function boarding(coaches, contact, berth) {
     const groups = [];
     const waiting = [];
+    const moving = [];
     for (const [i, coach] of coaches.entries()) {
         for (const [j, z] of bays.entries()) {
             const index = i * bays.length + j;
@@ -143,6 +145,8 @@ export function boarding(coaches, contact, berth) {
             // doors of the middle coach. Keep each pair visually distinct.
             const lady = [0, 3, 5, 7, 9, 11, 12, 14].includes(index);
             const { body, limbs } = figure(lady ? 'Lady' : 'Man', app.root, 0, 0, 0, 90);
+            moving.push(door);
+            for (const { arm, leg } of limbs) moving.push(arm, leg);
             const size = (lady ? 0.922 : 0.983) + 0.029 * sin(index * 3.85);
             body.setLocalScale(size, size, size);
             const shadow = contact(body, 0.025, 0.78, 0.56, 0.005);
@@ -201,6 +205,7 @@ export function boarding(coaches, contact, berth) {
             });
         }
     }
+    instanceBoarding(moving);
     // Reset the idle rig on crossing the cue in either direction, including
     // a seek straight from the concourse into a moving carriage.
     let last,

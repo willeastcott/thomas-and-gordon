@@ -38,6 +38,7 @@ export function coachReflections() {
         'Lady',
         'LadyArm',
         'LadyLeg',
+        'Boarding passengers',
         'ManArm',
         'ManLeg',
         'Suitcases',
@@ -84,8 +85,10 @@ export function coachReflections() {
         aspectRatioMode: pc.ASPECT_MANUAL
     });
     const panes = [];
+    const windows = [];
     function register(names) {
         for (const component of app.root.findComponents('render')) {
+            if (names.includes(component.entity.name)) windows.push(component.meshInstances[0]);
             if (scenery.has(component.entity.name) && !component.layers.includes(layer.id)) {
                 component.layers = [...component.layers, layer.id];
             }
@@ -143,6 +146,31 @@ export function coachReflections() {
         m[10] = z * k + 1;
         m[14] = -distance * k;
     };
+    // The mirror also draws the crowd and buildings. Skip the entire view
+    // when none of the reflective panes, including moving doors, can be seen.
+    const frustum = new pc.Frustum();
+    const projection = new pc.Mat4();
+    const view = new pc.Mat4();
+    const pane = new pc.BoundingBox();
+    function visibleGlass(x) {
+        const { fov, nearClip, farClip } = camera.camera;
+        const { width, height } = app.graphicsDevice;
+        projection.setPerspective(fov, width / height, nearClip, farClip);
+        view.copy(camera.getWorldTransform()).invert();
+        frustum.setFromMat4(projection.mul(view));
+        for (const meshInstance of windows) {
+            if (!meshInstance.node.enabled) continue;
+            const { center, halfExtents } = meshInstance.aabb;
+            // Only the facing side inside the shader's 20 cm band reflects.
+            if (Math.abs(center.x - x) > halfExtents.x + 0.21) continue;
+            pane.copy(meshInstance.aabb);
+            pane.center.x = x;
+            pane.halfExtents.x = 0.21;
+            if (frustum.containsAabb(pane)) return true;
+        }
+        return false;
+    }
+
     function animate(t, p) {
         const eye = camera.getPosition();
         const forward = camera.forward;
@@ -153,7 +181,7 @@ export function coachReflections() {
             ((t >= opening.station && t < opening.end) || (t >= 44.41 && t < 64.25) || t >= nextMorning) &&
             !inValley(t) && distance > 0.02 &&
             Math.abs(eye.z - p.cz) < 94 &&
-            normalSign * forward.x < 0.8;
+            normalSign * forward.x < 0.8 && visibleGlass(x);
         for (const glass of panes) glass.setParameter('paneX', mirror.enabled ? x : -100);
         if (!mirror.enabled) return;
         const eyeX = 2 * x - eye.x;

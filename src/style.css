@@ -35,6 +35,17 @@ canvas {
     display: block;
     touch-action: pinch-zoom;
 }
+#frame-rate:not(:empty) {
+    position: absolute;
+    top: 3%;
+    left: 3%;
+    padding: 0.3em 0.55em;
+    border-radius: 0.3em;
+    pointer-events: none;
+    color: #fff;
+    background: #081522c9;
+    font: 600 clamp(11px, 1.65cqw, 16px) monospace;
+}
 #poster {
     background: #0d213a;
 }

@@ -107,7 +107,15 @@ The [DynamicSkyEffect](https://api.playcanvas.com/engine/classes/DynamicSkyEffec
 
 The [viaduct](../src/viaduct.js) is a separate set. The track, train, exhaust and following camera share a [158 m radius curve](../src/curve.js). Distances along the line still come from the story clock. Each coach spans its bogie centres and Gordon’s tender pivots independently. The engines and coach windows reflect the sky here. A small mirror camera reflects the arches in the river during the wide shot.
 
-[Hardware instancing](../src/instancing.js) groups repeated track sections, fences, trees and station buildings by mesh and material. Each camera and sun cascade has its own list of visible copies. The renderer tests each copy against the original tile limits and the view frustum, then uploads matrices only when the selection changes. Only add fixed, opaque objects to the list because their transforms are captured once when the railway is built.
+### Mobile rendering
+
+Append `?stats` to the player URL to see rendered frames per second and the canvas dimensions. The counter updates once a second during playback and resets on pause, seek or tab switch. Compare the same stretch in the same orientation. The platform at 3:09 and the departure at 3:33 put the most passengers on screen. The 2× pixel cap gives a 393 × 852 CSS viewport a 786 × 442 picture, rising to 1398 × 786 in landscape. CameraFrame resolves 4× MSAA before the final full-screen composite.
+
+[Hardware instancing](../src/instancing.js) groups repeated track sections, fences, trees and station buildings by mesh and material. Each camera and sun cascade has its own list of visible copies. Fixed scenery only needs new matrices when the selection changes. Separate batches follow the original pivots of moving coach doors and passengers’ arms and legs. Mirrored limbs use the opposite winding. The window reflection camera sleeps when the reflective sides of all the panes are outside the picture.
+
+The [grass strips](../src/grass.js) use one indexed range per visible stretch, shared by colour and depth. The [shadow culler](../src/shadow-culling.js) follows the sunlight from each object to check whether its shadow can reach the camera’s slice of a cascade. The [sky](../src/sky.js) uses the floating-point depth prepass to skip cloud calculations behind nearby surfaces. Devices using packed depth retain the full cloud pass.
+
+### Baked lighting
 
 Blender evaluates the moving parts individually. The exporter trims overlaps between coplanar faces, xatlas unwraps the surfaces and Warp traces 128 rays per covered texel. The Blender file and full-precision glTF export keep all 145 lossless grayscale PNGs. The paint uses vertex RGB and the ambient occlusion uses the first UV set. Each engine has a 2048 × 2048 body map.
 

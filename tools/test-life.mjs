@@ -17,7 +17,7 @@ try {
     page.on('console', (msg) => {
         if (msg.type() === 'error') errors.push(msg.text());
     });
-    await page.goto(server.resolvedUrls.local[0]);
+    await page.goto(server.resolvedUrls.local[0] + '?stats');
     await page.waitForSelector('#stage[data-story="ready"]');
     await page.waitForSelector('#start:enabled');
     const checkResolution = async (width, height) => {
@@ -47,11 +47,21 @@ try {
     }
     console.log('Verified the 2× cap, portrait, landscape and changes of pixel ratio at fixed CSS dimensions.');
     await page.locator('#start').click();
+    await page.waitForFunction(() => /[\d.]+ fps · 1920×1080/.test(document.querySelector('#frame-rate').textContent));
     await page.evaluate(async () => {
         const audio = document.querySelector('audio');
+        const paused = new Promise((resolve) => audio.addEventListener('pause', resolve, { once: true }));
         audio.pause();
+        await paused;
+        if (document.querySelector('#frame-rate').textContent) throw Error('FPS display should clear on pause');
         audio.currentTime = 83;
         window.engine = await import('/src/engine.js');
+        const { app, frame } = window.engine;
+        if (frame.renderPassCamera.rt.samples !== 4 || app.graphicsDevice.samples !== 1)
+            throw Error('Expected 4× MSAA on the scene alone');
+        if (app.graphicsDevice.textureFloatRenderable &&
+            app.graphicsDevice.scope.resolve('opaqueDepth').value !== frame.renderPassCamera.prePass.linearDepthTexture)
+            throw Error('Clouds must use the current camera depth');
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
     const pose = () =>

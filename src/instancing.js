@@ -1,5 +1,5 @@
 import * as pc from 'playcanvas';
-import { app, node, sun } from './engine.js';
+import { app, inView, node, sun } from './engine.js';
 
 // Only fixed, opaque props. Foliage still bends in the vertex shader.
 const scenery = new Set([
@@ -34,7 +34,7 @@ function scaledNormals(material) {
     material.update();
 }
 
-function instanceView(entity, mesh, material, items, views, slot) {
+function instanceView(entity, mesh, material, items, views, slot, moving = false) {
     const device = app.graphicsDevice;
     const buffer = new pc.VertexBuffer(device, pc.VertexFormat.getDefaultInstancingFormat(device), items.length, {
         usage: pc.BUFFER_DYNAMIC
@@ -44,21 +44,24 @@ function instanceView(entity, mesh, material, items, views, slot) {
     const bounds = new pc.BoundingBox();
     const batch = new pc.MeshInstance(mesh, material, entity);
     batch.setInstancing(buffer, true);
+    if (moving) batch.flipFacesFactor = items[0].node.worldScaleSign;
     entity.once('destroy', () => buffer.destroy());
     batch.isVisibleFunc = (camera) => {
         let index = views.indexOf(camera);
         if (index < 0) index = views.push(camera) - 1;
         if (index !== slot) return false;
 
-        // Keep the original per-object frustum and distance tests. Only
-        // upload a new list when the visible selection actually changes.
+        // Static lists need uploading only when the selection changes.
+        // Articulated parts share their original, animated scene nodes.
         let count = 0;
         let changed = false;
         for (const item of items) {
-            if (!item.parent.enabled || !camera.frustum.containsAabb(item.bounds)) continue;
-            if (previous[count] !== item) {
-                previous[count] = item;
-                matrices.set(item.matrix, count * 16);
+            if (moving ? !item.node.enabled : !item.parent.enabled) continue;
+            const box = moving ? item.aabb : item.bounds;
+            if (!inView(camera, box)) continue;
+            if (moving || previous[count] !== box) {
+                previous[count] = box;
+                matrices.set(moving ? item.node.getWorldTransform().data : item.matrix, count * 16);
                 changed = true;
             }
             count++;
@@ -67,8 +70,8 @@ function instanceView(entity, mesh, material, items, views, slot) {
         if (changed) buffer.unlock(0, count * buffer.format.size);
         if (changed || count !== batch.instancingCount) {
             // The directional light fits its depth range to visible casters.
-            bounds.copy(previous[0].bounds);
-            for (let i = 1; i < count; i++) bounds.add(previous[i].bounds);
+            bounds.copy(previous[0]);
+            for (let i = 1; i < count; i++) bounds.add(previous[i]);
             batch.setCustomAabb(bounds);
             batch.instancingCount = count;
         }
@@ -80,6 +83,40 @@ function instanceView(entity, mesh, material, items, views, slot) {
 function stretched(source) {
     const { x, y, z } = source.getLocalScale();
     return x !== y || x !== z;
+}
+
+// Each view keeps its own instance list until the frame is complete.
+// Shader precompilation can use a different mirror between real frames.
+function viewSlots() {
+    const views = [];
+    const reset = () => { views.length = 0; };
+    app.on('prerender', reset);
+    app.on('postrender', reset);
+    return views;
+}
+
+// Batch the moving arms, legs and opaque door leaves. Keep the original
+// pivots for walking, boarding and seating. Left and right limbs must go
+// into separate draws because a mirrored transform reverses the winding.
+export function instanceBoarding(parts) {
+    const groups = new Map();
+    for (const entity of parts) {
+        const part = entity.render.meshInstances[0];
+        const key = [part.mesh.id, part.material.id, entity.worldScaleSign].join('/');
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(part);
+    }
+    const views = viewSlots();
+    for (const items of groups.values()) {
+        const { mesh, material, node: source } = items[0];
+        const entity = node(source.name.endsWith('Door') ? 'Express doors' : 'Boarding passengers');
+        scaledNormals(material);
+        const batches = Array.from({ length: 2 + sun.light.numCascades }, (_, slot) =>
+            instanceView(entity, mesh, material, items, views, slot, true)
+        );
+        entity.addComponent('render', { meshInstances: batches, castShadows: true });
+        for (const part of items) part.node.render.enabled = false;
+    }
 }
 
 export function instanceScenery() {
@@ -94,14 +131,7 @@ export function instanceScenery() {
         groups.get(key).push(entity);
     }
 
-    // PlayCanvas culls all views before drawing. The main and coach cameras
-    // and each sun cascade need independent instance lists until frame end.
-    const views = [];
-    // Shader preparation can cull a different mirror between real frames.
-    // Each cull needs both non-shadow slots available.
-    const resetViews = () => { views.length = 0; };
-    app.on('prerender', resetViews);
-    app.on('postrender', resetViews);
+    const views = viewSlots();
     for (const sources of groups.values()) {
         // The turnout is a single curved mesh. Let its textured ballast
         // share the instanced track shader instead of compiling another.

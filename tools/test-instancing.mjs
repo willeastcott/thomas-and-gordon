@@ -10,9 +10,17 @@ async function capture(instanced) {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     if (!instanced) {
+        // Compare grass ranges through the ordinary drawElements fallback, too.
+        await page.addInitScript(() => {
+            const gl = WebGL2RenderingContext.prototype;
+            const get = gl.getExtension;
+            gl.getExtension = function (name) {
+                return name === 'WEBGL_multi_draw' ? null : get.call(this, name);
+            };
+        });
         // Keep the original render components without shipping a second code path.
         await page.route('**/src/instancing.js*', (route) =>
-            route.fulfill({ contentType: 'text/javascript', body: 'export function instanceScenery() {}' })
+            route.fulfill({ contentType: 'text/javascript', body: 'export function instanceScenery() {} export function instanceBoarding() {}' })
         );
     }
     await page.goto(server.resolvedUrls.local[0]);
@@ -71,6 +79,24 @@ async function capture(instanced) {
             };
         }
 
+        // Grass submits a single indexed range with setMultiDraw. Browsers
+        // without WEBGL_multi_draw pass through the drawElements hook above.
+        if (device.extMultiDraw) {
+            const ext = device.extMultiDraw;
+            const draw = ext.multiDrawElementsWEBGL.bind(ext);
+            ext.multiDrawElementsWEBGL = (mode, counts, offset, type, starts, startOffset, n) => {
+                const target = device.renderTarget;
+                const pass = target?.colorBuffer?.name || target?.name || 'Canvas';
+                frame.calls++;
+                if (mode === gl.TRIANGLES) {
+                    for (let i = 0; i < n; i++) {
+                        frame.triangles[pass] = (frame.triangles[pass] || 0) + counts[offset + i] / 3;
+                    }
+                }
+                return draw(mode, counts, offset, type, starts, startOffset, n);
+            };
+        }
+
         const frames = [];
         for (const [i, [start]] of shots.entries()) {
             time = (start + (shots[i + 1]?.[0] ?? audio.duration)) / 2;
@@ -103,7 +129,9 @@ try {
     const optimized = total(after, 'calls');
     const batches = total(after, 'batches');
     assert(batches > 0 && optimized < original);
+    const triangles = after.flatMap((f) => Object.values(f.triangles)).reduce((a, b) => a + b, 0);
     console.log(`${after.length} shots, ${original} → ${optimized} draws, ${batches} multi-instance draws`);
+    console.log(`Average ${Math.round(optimized / after.length)} draws and ${Math.round(triangles / after.length)} triangles per shot midpoint`);
 } finally {
     await browser?.close();
     await server.close();

@@ -108,6 +108,9 @@ function flower(batch, rnd, x, z, h, colour) {
 
 async function strip(rnd, width, count, centre = false) {
     const batch = new Batch();
+    // Keep the same seeded tufts and flowers, but order their indices by
+    // metre so the visible stretch can be submitted as a single range.
+    const rows = Array.from({ length: 32 }, () => []);
     let started = performance.now();
     for (let i = 0; i < count; i++) {
         if (i % 128 === 0 && performance.now() - started > 4) {
@@ -119,6 +122,7 @@ async function strip(rnd, width, count, centre = false) {
         const edge = centre ? Math.min(x, width - x) : x;
         const growth = range(edge, 0, 0.36) * (0.72 + 0.19 * sin(z * 2.7 + x * 3) + 0.18 * cos(z * 0.92 - x * 6));
         const h = (0.041 + (centre ? 0.14 : 0.205) * growth) * (0.56 + 0.72 * rnd());
+        batch.f = rows[Math.floor(z + 16)];
         tuft(batch, rnd, x, z, h);
         if (growth > 0.65 && rnd() < (centre ? 0.009 : 0.033)) {
             const colour = rnd() < 0.53 ? 0xffc42c : 0xfffadd;
@@ -127,7 +131,46 @@ async function strip(rnd, width, count, centre = false) {
             }
         }
     }
-    return batch.mesh();
+    const offsets = [0];
+    for (const row of rows) offsets.push(offsets.at(-1) + row.length);
+    batch.f = new Uint32Array(offsets.at(-1));
+    rows.forEach((row, i) => batch.f.set(row, offsets[i]));
+    return { mesh: batch.mesh(), offsets };
+}
+
+// These strips only render in the main view and its depth prepass. Both
+// use the same range, including on browsers without WEBGL_multi_draw
+// where PlayCanvas submits a single ordinary indexed draw.
+function clipStrip(entity, offsets) {
+    const mi = entity.render.meshInstances[0];
+    const command = mi.setMultiDraw(null, 1);
+    const cell = new pc.BoundingBox();
+    const direction = Math.sign(entity.getLocalScale().z);
+    mi.isVisibleFunc = (view) => {
+        if (!view.frustum.containsAabb(mi.aabb)) return false;
+        const forward = view.node.forward;
+        const centre = entity.getPosition().z;
+        cell.copy(mi.aabb);
+        const h = cell.halfExtents;
+        // Include roots spreading into adjacent cells and maximum wind bend.
+        h.x += 0.55;
+        h.z = 0.5 + 0.9;
+        // At 35 m of view depth the vertex shader has sunk every tip
+        // below the turf, even when looking diagonally along the verge.
+        const end = 35 + forward.dot(view.node.getPosition()) +
+            Math.abs(forward.x) * h.x + Math.abs(forward.y) * h.y + Math.abs(forward.z) * h.z;
+        let first = 32, last = 0;
+        for (let i = 0; i < 32; i++) {
+            cell.center.z = centre + direction * (i - 15.5);
+            if (forward.dot(cell.center) > end || !view.frustum.containsAabb(cell)) continue;
+            first = Math.min(first, i);
+            last = i + 1;
+        }
+        if (first >= last) return false;
+        command.add(0, offsets[last] - offsets[first], 1, offsets[first]);
+        command.update(1);
+        return true;
+    };
 }
 
 export async function verges() {
@@ -143,9 +186,10 @@ export async function verges() {
     return (detail, town, yard, rightRail, turnout) => {
         const direction = rnd() < 0.5 ? -1 : 1;
         const height = town ? 0.64 : 1;
-        const plant = (mesh, x, side, scale) => {
+        const plant = ({ mesh, offsets }, x, side, scale) => {
             const row = draw('Wild grass', mesh, grass, detail, x, soil, 0, false);
             row.setLocalScale(side, height * scale, side * direction);
+            clipStrip(row, offsets);
         };
         const variant = rnd() < 0.5 ? 0 : 1;
         if (rightRail && !turnout) plant(middle[variant], 2.21, 1, 1);

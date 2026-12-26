@@ -322,6 +322,39 @@ function credits(t) {
     }
     $('#titles').style.opacity = range(t, endTitle, endTitle + 0.54);
 }
+
+// Opt-in phone diagnostics. Count completed renders, excluding pauses,
+// background tabs and scrubs. No extra animation loop or GPU readback.
+function showFrameRate() {
+    const label = document.createElement('span');
+    label.id = 'frame-rate';
+    label.setAttribute('aria-hidden', 'true');
+    stage.append(label);
+    let startTime, frames;
+    function reset() {
+        startTime = undefined;
+        frames = 0;
+        label.textContent = '';
+    }
+    for (const event of ['pause', 'playing', 'seeking', 'waiting']) audio.addEventListener(event, reset);
+    document.addEventListener('visibilitychange', reset);
+    app.on('postrender', () => {
+        if (audio.paused || audio.seeking || document.hidden) return;
+        const now = performance.now();
+        if (startTime === undefined) {
+            startTime = now;
+            frames = 0;
+            return;
+        }
+        frames++;
+        const elapsed = now - startTime;
+        if (elapsed < 1000) return;
+        label.textContent = `${(frames * 1000 / elapsed).toFixed(1)} fps · ${canvas.width}×${canvas.height}`;
+        startTime = now;
+        frames = 0;
+    });
+}
+
 export async function init(progress, failed) {
     progress(8);
     await Promise.all([
@@ -367,6 +400,7 @@ export async function init(progress, failed) {
         waitForStory(audio.currentTime);
         if (playing) audio.currentTime = intro.end;
     }
+    if (new URLSearchParams(location.search).has('stats')) showFrameRate();
     audio.ontimeupdate = checkBoundary;
     app.on('update', (dt) => {
         checkBoundary();
