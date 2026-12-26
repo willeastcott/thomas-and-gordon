@@ -1,13 +1,13 @@
 import { pourVisible } from './water.js';
 import { pickupZ } from './buffers.js';
 import { camera, frame, sky, sun, mix, min, max, range, sin, smooth } from './engine.js';
-import { inExchange, replyIn, replyOut, reverseAngle } from './reply.js';
+import { exchangeIn, exchangeOut, inExchange, replyIn, replyOut, reverseAngle } from './reply.js';
 import { arc, centre, valleyZ } from './curve.js';
 
 export const reveal = 75.2;
 export const runUp = 88.1;
 export const nextMorning = 113.6;
-export const onSiding = (t) => t >= reveal && t < nextMorning;
+export const onSiding = (t) => t >= reveal && t < exchangeOut;
 export const crossing = 276.2;
 export const chase = 280.3;
 export const chaseEnd = 283.5;
@@ -58,12 +58,14 @@ export const shots = [
     [155.94, 'C', [3.58, 3.44, 9.93, 0, 2.46, 0.68, 30], [3.98, 2.55, 7.87, 0, 2.29, 0.34, 31]],
     [159.22, 'T', [3.3, 3.09, 4.09, 0, 2.95, 2.25, 34], [3.55, 2.88, 4.37, 0, 2.87, 2.36, 34]],
     [162.82, 'world', [9.5, 3.4, -54, 0, 2.45, -56.6, 42], [9.4, 4.4, -53, 0, 2.9, -42.5, 36]],
-    [166, 'G', [-2.55, 2.71, 11.95, 0, 3.08, 5.51, 31], [-1.57, 2.8, 10.65, 0, 3.25, 5.58, 33]],
+    // Show the siding and the station behind him before closing on his face.
+    [exchangeIn, 'G', [7.6, 4.65, 15.26, 1.15, 2.14, 2.52, 33], [1.73, 2.86, 10.89, 0.14, 3.21, 5.65, 33]],
     [replyIn, 'T', [2.67, 3.18, 4.49, 0, 2.94, 2.95, 38], [2.34, 3.01, 4.38, 0, 2.91, 2.98, 41]],
-    [replyOut, 'G', [-1.72, 3.01, 10.71, 0, 3.22, 5.64, 34], [-2.34, 3, 10.9, 0, 3.3, 5.65, 32]],
+    [replyOut, 'G', [1.49, 3.01, 10.71, 0.14, 3.22, 5.64, 34], [1.96, 3, 10.9, 0.1, 3.3, 5.65, 32]],
     // Coupling, semaphore, clock and flag.
-    [179, 'G', [-2.46, 3.68, 14.64, 0, 2.24, 1.48, 31], [-1.87, 3.27, 14.44, 0, 2.35, 2.42, 33]],
-    [183.48, 'world', [4.34, 1.55, 37.12, 1.04, 1.08, 36.34, 35], [3.4, 1.27, 35.96, 1.04, 0.99, 35.58, 30]],
+    // Cut to the tender already rolling back towards the leading coach.
+    [exchangeOut, 'world', [10.23, 4.18, 29, 0, 2.12, 40.3, 43]],
+    [183.48, 'world', [5.21, 1.48, 37.94, 1.04, 1.08, 37.16, 34.4], [3.4, 1.27, 35.96, 1.04, 0.99, 35.58, 30]],
     [186.83, 'G', [-3.09, 2.78, 11.34, 0, 3.16, 5.54, 33], [-2.1, 2.76, 10.87, 0, 3.24, 5.63, 33]],
     [191.87, 'world', [-6.93, 2.43, 11.5, -1.35, 2.04, 11.26, 41], [-6.57, 2.4, 12.06, -1.46, 2.36, 11.34, 34]],
     [194.9, 'world', [-3.71, 5.55, 70.6, -2.07, 6.84, 63.6, 28.5]],
@@ -139,7 +141,7 @@ const clearance = new Map([
     [117.47, 0.44],
     [119.49, 0.32],
     [139.21, 0.55],
-    [179, 0.65],
+    [exchangeOut, 0.65],
     [183.48, 0.55],
     [191.87, 0.32],
     [196.69, 0.44],
@@ -168,6 +170,8 @@ export function direct(t, p, view) {
     if (start === 39.86) move = range(t, 40.69, 43.89);
     if (start === 68.62) move = range(t, 68.62, 73.96);
     if (start === 99.46) move = .13 * move + .87 * range(t, 102.19, 107.09);
+    if (start === exchangeIn) move = 0.09 * move + 0.91 * range(t, exchangeIn, 169.2);
+    if (start === 183.48) move = range(t, 183.48, 186.15);
     if (start === 315.22) move = Math.pow(max(0, (t - 317.1) / (end - 317.1)), 1.65);
     const shot = a.map((v, k) => mix(v, b[k], move));
     if (bend) {
@@ -206,6 +210,7 @@ export function direct(t, p, view) {
     camera.camera.nearClip = besideCoach ? 0.32 : start === 191.87 ? 1.64 : max(0.85, min(2.4, distance * 0.14));
     frame.dof.focusDistance = distance * 0.94;
     frame.dof.focusRange = inValley(t) ? 92 : anchor === 'intro' ? (start === 0 ? 205 : 68) : max(2.5, distance * 0.48);
+    if (start === exchangeOut) frame.dof.focusRange = 24;
     // Set the key light before CameraFrame updates the sky and shadow map.
     sky.azimuth = inValley(t) ? 58 : t >= opening.bridge && t < opening.end ? 53 : morning;
     sky.cloudCoverage = inValley(t) ? 0.31 : clouds;

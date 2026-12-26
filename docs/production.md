@@ -30,7 +30,8 @@ The [English captions](../public/media/story.vtt) follow the recording through a
 | 1:57 | The clock shows five to eight. At 3:17 the hands reach eight. |
 | 2:21 and 3:05 | A damped spring compresses the buffers as each pair makes contact. |
 | 2:26 | Thomas starts pushing the coaches out of the yard. He reaches the platform ramp at 2:43. |
-| 2:49 | Gordon tells Thomas to hurry up. Press V to compare the fixed and animated performances. |
+| 2:49 | Gordon calls to Thomas from the same goods siding where he rested earlier. Press V to compare the fixed and animated performances. |
+| 2:59 | After “Don’t worry. I will.” the camera cuts to Gordon already backing down the platform track to couple to the coaches. |
 | 3:12 | Fifteen coach doors swing open in staggered groups. Each closes after its passenger steps inside. |
 | 3:21 | Both cylinder drains shoot steam forward before Gordon starts. The jets expand and roll up over the rails. |
 | 3:28 | Thomas looks down the line as the camera reveals the train. He stays coupled until the stop. |

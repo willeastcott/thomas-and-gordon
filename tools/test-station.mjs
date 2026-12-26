@@ -17,8 +17,10 @@ try {
     await page.locator('#start').click();
     const result = await page.evaluate(async () => {
         const { app, camera, sky, sun } = await import('/src/engine.js');
-        const { opening, alongside, crossing, chase, chaseEnd } = await import('/src/direction.js');
+        const { opening, reveal, nextMorning, runUp, alongside, crossing, chase, chaseEnd } = await import('/src/direction.js');
         const { positions, OFFSET } = await import('/src/actors.js');
+        const { coachStop, coupling } = await import('/src/buffers.js');
+        const { exchangeIn, exchangeOut, replyOut } = await import('/src/reply.js');
         const { pointsZ, sidingX, railX, clearTime, forwardTime } = await import('/src/siding.js');
         const audio = document.querySelector('audio');
         audio.pause();
@@ -56,7 +58,7 @@ try {
         const yard = positions(145.67);
         const arrival = positions(162.82);
         const departure = yard.cz + 2 * 13.41 + 6.705 < -60 && positions(148).z > yard.z &&
-            arrival.z > -60 && arrival.z < -52 && Math.abs(positions(178).z - positions(179).z) < 0.001;
+            arrival.z > -60 && arrival.z < -52 && positions(exchangeOut).z < positions(coachStop).z;
         const flow = [];
         for (now of [338, 340.8, 341.5, 345.65, 346.2, 349, 343]) {
             app.fire('update', 1 / 120);
@@ -80,10 +82,11 @@ try {
         const clearRoad = app.graphicsDevice.scope.resolve('restingOnSiding');
         // Check the switch back to the cover, then scrub in both directions
         // across the cuts which swap the five trucks for Gordon.
-        for (const t of [-1, 0, 32, 54.7, 73.67, 75.19, 75.2, 86, 88.1, 94, 113.59, 113.6, 195, 77, 54.7]) {
+        for (const t of [-1, 0, 32, 54.7, 73.67, 75.19, 75.2, 86, 88.1, 94, 113.59, nextMorning,
+            exchangeIn, 170.19, replyOut, exchangeOut - 0.01, exchangeOut, 195, 178.41, 169.2, 77, 54.7]) {
             pose(t);
-            const resting = t >= 75.2 && t < 113.6;
-            if (engine.enabled !== (t < 0 || resting || t >= 162.82) || tank.enabled !== (!resting || t >= 88.1))
+            const resting = t >= reveal && t < exchangeOut;
+            if (engine.enabled !== (t < 0 || t >= reveal) || tank.enabled !== (t < reveal || t >= runUp))
                 throw Error('Wrong engine visible at ' + t);
             if (clearRoad.getValue() !== Number(resting) ||
                 goods.some((truck) => truck.enabled !== (!resting && (t < 0 || t >= opening.end))))
@@ -135,6 +138,30 @@ try {
         const thomas = parts('TBuffer')[0], tender = parts('TenderBuffer')[0];
         const rear = coaches[0].findByName('CoachRearBuffer').render.meshInstances[0];
         const front = coaches[2].findByName('CoachFrontBuffer').render.meshInstances[0];
+        // The edit skips the shunt out of the siding. The first frame
+        // on the platform road must already have backwards wheel motion.
+        const berth = positions(coachStop);
+        const cut = positions(exchangeOut);
+        if (cut.gz - positions(exchangeOut + 1 / 60).gz < 0.01)
+            throw Error('Gordon must already be reversing after his reply');
+        for (const t of [exchangeOut, coachStop, coupling, 184, exchangeOut]) {
+            pose(t);
+            if (!engine.enabled || engine.getPosition().x !== 0 || tank.getPosition().x !== 0 ||
+                coaches.some(c => c.getPosition().x !== 0))
+                throw Error('The express must share the platform track at ' + t);
+            if (t >= coachStop && Math.abs(coaches[0].getPosition().z - berth.cz) > 0.001)
+                throw Error('The coaches rolled during coupling at ' + t);
+        }
+        let lastGap = cut.gz - cut.z - OFFSET;
+        const frames = Math.ceil((coupling - exchangeOut) * 60);
+        for (let i = 1; i <= frames; i++) {
+            const t = exchangeOut + (coupling - exchangeOut) * i / frames;
+            const { z, gz } = positions(t);
+            const gap = gz - z - OFFSET;
+            if (gap >= lastGap || gap < -0.001 || lastGap - gap > 0.055) throw Error('Discontinuous reverse at ' + t);
+            lastGap = gap;
+        }
+        if (Math.abs(lastGap) > 0.001) throw Error('Gordon missed the leading coach');
         const blades = app.root.findByName('Switch blades');
         const tongues = [blades, app.root.findByName('Right blade')];
         const steel = blades.render.meshInstances[0].material;
@@ -326,7 +353,7 @@ try {
         const impacts = [];
         for (const [t, a, b] of [
             [140.96, thomas, rear],
-            [185.29, front, tender]
+            [coupling, front, tender]
         ]) {
             let peak = 0,
                 error = 0;
@@ -641,7 +668,7 @@ try {
     assert.equal(result.formats.length, 1);
     const [format] = result.formats;
     assert(isCompressedPixelFormat(format) || format === PIXELFORMAT_RGB565, 'Expected a Basis transcode target');
-    console.log('Verified the yard departure, arrival, exhausted face and reverse seeks across face changes.');
+    console.log('Verified the yard departure, siding exchange, moving reverse to couple, exhausted face and reverse seeks across face changes.');
     assert.deepEqual(result.clockAngles, [
         [2.5, 30],
         [2.5, 30],

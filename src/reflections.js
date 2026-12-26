@@ -52,7 +52,9 @@ function railwayEnvironment(device) {
             float rightTrack = p.z < 200.0 ? step(${track / 2}, p.x) : 0.0;
             float base = mix(${origin(runs[0])}, ${origin(runs[1])}, rightTrack);
             float trackX = rightTrack * ${track};
-            if (restingOnSiding > 0.5) {
+            // During the morning exchange Gordon is on the goods road
+            // while Thomas needs the regular yard and platform panoramas.
+            if (restingOnSiding > 0.5 && p.z >= ${runs[4].start}.0 && p.z < ${runs[4].end}.0) {
                 float goodsRoad = step(${track / 2}, -p.x);
                 base = mix(${origin(runs[4])}, ${origin(runs[3])}, goodsRoad);
                 trackX = -goodsRoad * ${track};

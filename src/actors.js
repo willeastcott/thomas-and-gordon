@@ -3,9 +3,9 @@ import { lidAngle } from './water.js';
 import { cylinderSteam, steamDepth } from './drains.js';
 import { opening, reveal, runUp, nextMorning, onSiding, crossing, chase, chaseEnd, inValley, alongside } from './direction.js';
 import { boarding } from './boarding.js';
-import { performanceFor } from './reply.js';
+import { exchangeOut, performanceFor } from './reply.js';
 import { breezeTime, gust } from './weather.js';
-import { approach, bump, coupling, pickupZ, thomasStroke, tenderStroke } from './buffers.js';
+import { approach, bump, coachStop, coupling, pickupZ, thomasStroke, tenderStroke } from './buffers.js';
 import { chassis, curveTravel, drinkZ, pointsZ, clearTime, forwardTime } from './siding.js';
 import { arc, centre, radius, valleyZ } from './curve.js';
 import { carrying, gear, links, rest, drivingRadius } from './motion.js';
@@ -14,7 +14,7 @@ import { app, camera, node, part, draw, paint, texture, col, random, min, max, s
 const bridgeSpeed = 17;
 // These edits change the position of a train discontinuously. Velocity
 // samples and the steam already in the air must belong to the same take.
-const takes = [0, opening.bridge, opening.station, opening.end, 44.41, 64.25, reveal, nextMorning, 179, crossing, chaseEnd, alongside];
+const takes = [0, opening.bridge, opening.station, opening.end, 44.41, 64.25, reveal, nextMorning, exchangeOut, crossing, chaseEnd, alongside];
 const takeStart = (t) => takes.findLast((start) => start <= t) ?? -Infinity;
 const sampleStep = (t, start) => t < start + 0.01 ? 0.01 : -0.01;
 const vapour = texture(128, (g, s) => {
@@ -294,7 +294,7 @@ function outsideMotion(base, engine, buffers) {
         for (const { axle, radius } of trucks) axle.setLocalEulerAngles((distance / radius) * degrees, 0, 0);
         // Back onto the coaches, then move the die block into forward gear.
         // Shorten the stroke at speed without changing the length of any rod.
-        const reverse = range(t, 178, 179) - range(t, 186.2, 188.5);
+        const reverse = range(t, exchangeOut - 1, exchangeOut) - range(t, 186.2, 188.5);
         const cutoff = 0.297 - 0.495 * reverse - 0.15 * range(abs(speed), 6, 23);
         sides.forEach((side, i) => {
             const pose = links(gear(angle, i, cutoff));
@@ -365,6 +365,7 @@ function locomotive(tag) {
 }
 
 export const OFFSET = 3.85 + 13.41 * 3 + 13.425;
+const berthZ = -8.5;
 // Buffer-to-buffer length of the four-wheel stock in tools/teak.py.
 const teakLength = 11.1;
 export const finish = 1229.5;
@@ -375,7 +376,7 @@ function distance(t, start, end) {
     return u <= 0 ? 0 : u >= 1 ? t - (start + end) * 0.5 : (end - start) * u ** 3 * (1 - u * 0.5);
 }
 function run(t) {
-    return -8.5 + 11 * distance(t, 221, 249) + 13 * distance(t, 248, 266) - 24 * distance(t, 292.8, 304.2);
+    return berthZ + 11 * distance(t, 221, 249) + 13 * distance(t, 248, 266) - 24 * distance(t, 292.8, 304.2);
 }
 export function positions(t) {
     let x = 5.6,
@@ -403,30 +404,36 @@ export function positions(t) {
         cz = z - 3.85 - 6.705;
     } else if (t < reveal) {
         z = 45 + 15.5 * range(t, 65, 73.96);
-    } else if (t < nextMorning) {
-        // The dead-end goods road is left of the through line. Line up
-        // the two faces, allowing for Gordon's longer smokebox.
-        gx = -5.6;
-        gz = 80.5;
-        x = 0;
-        z = gz - 20 + 23 * range(t, 86.2, 93.71) + 32 * range(t, 101.53, 108);
-    } else if (t < 179) {
-        x = cx = 0;
-        gx = 5.6;
-        gz = 1;
-        const push = 0.85 * (1 - (1 - min(1, max(0, (t - bump) / 1.78))) ** 3);
-        // After the bump Thomas propels all three coaches out of the yard.
-        // His cab passes the platform ramp on “fussed into the station”.
-        const rest = pickupZ + push + (-8.5 - pickupZ - 0.85) * range(t, 145.67, 178);
-        const compression = thomasStroke(t);
-        z = rest - approach(t, 123.53, bump, 46, 2.7) + 0.55 * compression;
-        cz = rest + 10.555 - 0.45 * compression;
     } else if (t < 314.5) {
-        x = cx = 0;
-        gx = 0;
-        z = run(t);
-        cz = z + 10.555;
-        gz = z + OFFSET + approach(t, 181.36, coupling, 9, 1.55) - tenderStroke(t);
+        x = gx = cx = 0;
+        const express = run(t);
+        if (onSiding(t)) {
+            // Both the afternoon rest and the morning exchange use the goods road.
+            gx = -5.6;
+            gz = 80.5;
+        } else {
+            // Cut in after Gordon has cleared the points. He is already
+            // reversing and eases down to 1.55 m/s as the buffers meet.
+            const remaining = max(0, coupling - t);
+            gz = express + OFFSET + remaining * (1.55 + 0.045 * remaining) - tenderStroke(t);
+        }
+        if (t < nextMorning) {
+            // Allow for Gordon's longer smokebox when Thomas draws level.
+            z = gz - 20 + 23 * range(t, 86.2, 93.71) + 32 * range(t, 101.53, 108);
+        } else if (t < coachStop) {
+            const push = 0.85 * (1 - (1 - min(1, max(0, (t - bump) / 1.78))) ** 3);
+            // Reach the ramp on “fussed into the station” and let the
+            // coaches roll to a stop in the wide shot after the exchange.
+            const u = range(t, 145.67, coachStop);
+            const travel = u + 0.3 * u * (1 - u);
+            const rest = pickupZ + push + (berthZ - pickupZ - 0.85) * travel;
+            const compression = thomasStroke(t);
+            z = rest - approach(t, 123.53, bump, 46, 2.7) + 0.55 * compression;
+            cz = rest + 10.555 - 0.45 * compression;
+        } else {
+            z = express;
+            cz = z + 10.555;
+        }
     } else {
         // Back on the straight until even the front buffers are clear.
         // Wait for the blades to move, then take the diverging road.
@@ -458,7 +465,7 @@ function expressions(t) {
         T = 'smug';
         tx = -3 - 21 * range(t, 69.86, 73.46);
     }
-    if (onSiding(t)) {
+    if (t >= reveal && t < nextMorning) {
         T = t < 101.51 ? 'smug' : 'grin';
         G = t < 85.8 ? 'tired' : t < 93.42 ? 'doze' : t < 96.2 ? 'gasp' : t < 110.42 ? 'sour' : 'smug';
         // Gordon only looks towards Thomas when the whistle wakes him.
@@ -466,14 +473,14 @@ function expressions(t) {
         tx = -22;
         ty = 7;
     }
-    if (t >= nextMorning && t < 179) {
+    if (t >= nextMorning && t < exchangeOut) {
         T = t < 123.89 ? 'doze' : t < 131.83 ? 'yawn' : t < 140.9 ? 'sour' : t < 145 ? 'gasp' : t < 169 ? 'tired' : 'sour';
         tx = t > 162 ? 19 : -3;
         ty = t < 135 ? 1 : 6;
         G = 'sour';
-        gx = -19;
+        gx = 24;
     }
-    if (t >= 179 && t < 248) {
+    if (t >= exchangeOut && t < 248) {
         G = t < 188 ? 'smug' : t < 218 ? 'grin' : 'sour';
         tx = 7 + 16 * (range(t, 209.08, 209.56) - range(t, 215.7, 216.15));
         gx = -11;
@@ -552,7 +559,7 @@ export function cast() {
         titles(intro, cx, cz);
         const face = expressions(t);
         const speed = (key) => max(-30, min(30, (q[key] - p[key]) / dt));
-        thomas.animate(t, x, z, speed('z'), face.T, face.tx, face.ty, !onSiding(t) || t >= runUp, p.yaw);
+        thomas.animate(t, x, z, speed('z'), face.T, face.tx, face.ty, t < reveal || t >= runUp, p.yaw);
         express?.(t, p, face, speed('gz'));
     }
     return { animate, addStory };
@@ -570,7 +577,7 @@ function expressTrain() {
     });
     const board = boarding(coaches, contact, positions(190));
     return (t, { gx, gz, cx, cz }, face, speed) => {
-        gordon.animate(t, gx, gz, speed, face.G, face.gx, face.gy, t < 0 || onSiding(t) || t >= 162.82);
+        gordon.animate(t, gx, gz, speed, face.G, face.gx, face.gy, t < 0 || t >= reveal);
         coaches.forEach((e, i) => {
             if (i === 0) coachBuffers[i].rear.setLocalPosition(0, 0, thomasStroke(t) * 0.5);
             if (i === 2) coachBuffers[i].front.setLocalPosition(0, 0, -tenderStroke(t) * 0.5);
