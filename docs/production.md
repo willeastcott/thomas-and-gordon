@@ -8,7 +8,9 @@ The soundtrack drives the 84 shots in [direction.js](../src/direction.js). Each 
 
 The [opening sets](../src/opening.js) use the first windmill frame of the supplied 25 fps title reference as time zero (frame 195 of `videoplayback (1).mp4`). The bridge and station cuts land at 13.84 and 19.56 seconds. The 4:3 compositions extend sideways to fill the player. The windshaft rises 21° towards the hub and a second camera reflects the slatted sails, reeds and bank in the pond. On the bridge, the shadow range extends from 54 to 148 m to reach the trees at the far end of the cutting.
 
-The [opening trees](../src/opening-trees.js) combine tapered branches and leaf sprays. Four tree meshes share a cutout texture generated at startup. The bridge parapet uses individual stones with chamfered edges. At Ffarquhar the [forecourt](../src/forecourt.js) uses one continuous ground texture so the wheel tracks line up with the gravel road and lamp island.
+The [trees](../src/trees.js) in the opening, along the main line and around the viaduct share four elm shapes with tapered branches. The crowns, hedgerows and distant woodland use one cutout texture generated at startup. The breeze moves the leaves in the colour, depth and shadow passes. The line has its own layout seed so editing a tree leaves the houses and hills in place.
+
+The bridge parapet uses individual stones with chamfered edges. At Ffarquhar the [forecourt](../src/forecourt.js) uses one continuous ground texture so the wheel tracks line up with the gravel road and lamp island. Both ramps continue the platform paving, edge stones and horizontal brick courses.
 
 Thomas pulls [Annie and Clarabel](../tools/teak.py) until the cut to the story at 31.64 seconds. Annie faces Thomas and Clarabel looks back. The two painted expressions sit between recessed end windows. Each coach has four spoked wheels on two axles. Their buffers set the spacing, leaving 1.13 m between the wooden ends. The wheel rotation follows distance travelled, including when seeking backwards.
 
@@ -113,7 +115,7 @@ The sun, bounce light and mirror fills are directional. Disabling clustered ligh
 
 Rigid opaque meshes use a shared material to generate linear depth and shadow programs. Instancing still selects a separate transform path. Set `movesVertices` on any material that changes positions in a vertex shader, as the wind and head-turn materials do. This keeps silhouettes aligned across passes. The main camera and mirrors have different lighting. Each view shares a normal transform across the baked instanced scenery. Steam uses the chimney radius to select clipping, while the cab and coach glazing use the same shader with mirror sampling disabled for the cab.
 
-The 84-shot audit with the new opening trees linked 57 programs during opening preparation and 15 while preparing the story. No new programs linked during the 252 sampled playback frames. With parallel shader compilation available, the player requests the story shaders between frames and restores the current pose before drawing. This uses the optional PlayCanvas 2.25 `precompileScene` implementation, which is internal to the engine. Without it the renderer compiles on first use. Check the audit for new links during playback after upgrading PlayCanvas.
+The 84-shot audit with shared woodland linked 57 programs during opening preparation and 16 while preparing the story. No new programs linked during the 252 sampled playback frames. With parallel shader compilation available, the player requests the story shaders between frames and restores the current pose before drawing. This uses the optional PlayCanvas 2.25 `precompileScene` implementation, which is internal to the engine. Without it the renderer compiles on first use. Check the audit for new links during playback after upgrading PlayCanvas.
 
 ## Rebuilding the soundtrack
 

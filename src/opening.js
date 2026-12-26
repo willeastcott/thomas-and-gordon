@@ -1,31 +1,12 @@
 import * as pc from 'playcanvas';
-import { app, Batch, camera, col, draw, node, paint, part, PI, cos, sin, random, texture, sun, withSeed } from './engine.js';
+import { app, Batch, camera, col, draw, node, paint, part, PI, cos, sin, random, rod, texture, sun, withSeed } from './engine.js';
 import { figure } from './boarding.js';
 import { opening, inValley } from './direction.js';
 import { platformFence } from './platforms.js';
-import { openingTrees } from './opening-trees.js';
 import { forecourt } from './forecourt.js';
 
 const iron = 0x292728, stone = 0xb9a68c, ivory = 0xeee4cc, green = 0x304e40;
 const tau = PI * 2;
-
-// Round members, including bicycle spokes and lamp brackets, share a mesh
-// with the rest of the set. Build a ring perpendicular to the member.
-function rod(batch, from, to, radius, colour = iron, top = radius, sides = 8) {
-    const axis = new pc.Vec3(...to).sub(new pc.Vec3(...from)).normalize();
-    const u = new pc.Vec3().cross(axis, Math.abs(axis.y) > 0.9 ? pc.Vec3.RIGHT : pc.Vec3.UP).normalize();
-    const v = new pc.Vec3().cross(axis, u);
-    const start = batch.p.length / 3;
-    for (let i = 0; i < sides; i++) {
-        const a = i * tau / sides;
-        const n = u.clone().mulScalar(cos(a)).addScaled(v, sin(a));
-        for (const [p, r] of [[from, radius], [to, top]]) {
-            batch.vertex(p[0] + r * n.x, p[1] + r * n.y, p[2] + r * n.z, n.x, n.y, n.z, colour);
-        }
-        const j = start + i * 2, k = start + ((i + 1) % sides) * 2;
-        batch.f.push(j, k, j + 1, k, k + 1, j + 1);
-    }
-}
 
 // Reflect the local scenery without a shadow pass. Both water views are
 // mutually exclusive with the side-window mirror.
@@ -511,7 +492,7 @@ function station(set, tree) {
     figure('Lady', set, -4.6, 1.12, 4, 136);
     for (const [x, z] of [[15.74, 13.7], [9, -32], [-1.87, 26]]) lamp(yard, x, z);
     lorry(set);
-    withSeed(3105, () => forecourt(set, yard, rod));
+    withSeed(3105, () => forecourt(set, yard));
     yard.add(set);
     for (let j = 0; j < 21; j++) tree(random(-35, -22), j * 5 - 65, random(0.82, 1.35));
     tree(-13.1, 24.5, 1.56);
@@ -528,10 +509,10 @@ function station(set, tree) {
 }
 
 // The sets share one railway line, with each cut changing the surroundings.
-export function titleSets({ ties, steel, polished, timber, grass, leaf, ballast }) {
+export function titleSets({ ties, steel, polished, timber, grass, leaf, ballast, woodland }) {
     const stage = node('Opening railway', app.root, 0, 0, opening.track);
     const pond = node('Mill pond', stage), overpass = node('Overbridge', stage), platform = node('Ffarquhar', stage);
-    const { trees, bough } = withSeed(6293, () => openingTrees(rod, leaf));
+    const { trees, bough } = woodland;
     const rotate = millPond(pond, grass, leaf);
     withSeed(5615, () => bridge(overpass, trees(overpass), bough));
     withSeed(1358, () => station(platform, trees(platform)));

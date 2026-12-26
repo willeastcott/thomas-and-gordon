@@ -12,6 +12,9 @@ export const range = (t, a, b) => smooth((t - a) / (b - a));
 // Preserve the layout after moving the ballast to its own random stream.
 let seed = 2898400048;
 export const random = (a = 0, b = 1) => mix(a, b, (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
+export function setSeed(value) {
+    seed = value;
+}
 export function withSeed(initial, build) {
     const saved = seed;
     seed = initial;
@@ -434,6 +437,24 @@ export function part(name, parent, x = 0, y = 0, z = 0, rot = 0) {
     const e = draw(name, mesh, material, parent, x + pivot.x, y + pivot.y, z + pivot.z, !name.endsWith('Glass'));
     if (rot) e.setLocalEulerAngles(0, rot, 0);
     return e;
+}
+
+// Round members, including bicycle spokes and lamp brackets, share a mesh
+// with the rest of the set. Build a ring perpendicular to the member.
+export function rod(batch, from, to, radius, colour = 0x292728, top = radius, sides = 8) {
+    const axis = new pc.Vec3(...to).sub(new pc.Vec3(...from)).normalize();
+    const u = new pc.Vec3().cross(axis, Math.abs(axis.y) > 0.9 ? pc.Vec3.RIGHT : pc.Vec3.UP).normalize();
+    const v = new pc.Vec3().cross(axis, u);
+    const start = batch.p.length / 3;
+    for (let i = 0; i < sides; i++) {
+        const a = i * (2 * PI) / sides;
+        const n = u.clone().mulScalar(cos(a)).addScaled(v, sin(a));
+        for (const [p, r] of [[from, radius], [to, top]]) {
+            batch.vertex(p[0] + r * n.x, p[1] + r * n.y, p[2] + r * n.z, n.x, n.y, n.z, colour);
+        }
+        const j = start + i * 2, k = start + ((i + 1) % sides) * 2;
+        batch.f.push(j, k, j + 1, k, k + 1, j + 1);
+    }
 }
 
 // Small static batches keep the CPU cost independent of the number of sleepers,

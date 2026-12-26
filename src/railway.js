@@ -1,6 +1,7 @@
 import { permanentWay } from './ballast.js';
 import { tracks, waterPoints, polished, timber } from './track.js';
 import { instanceScenery } from './instancing.js';
+import { createWoodland } from './trees.js';
 import { titleSets } from './opening.js';
 import { behindPlatform, knapford, platformFence, wayside } from './platforms.js';
 import { onSiding } from './direction.js';
@@ -28,46 +29,12 @@ import {
     cos,
     sin,
     abs,
-    floor,
+    setSeed,
     range
 } from './engine.js';
 
 const grass = pasture();
 const leaf = sway(paint({ gloss: 0.08 }));
-const brights = [0xe6b64e, 0xfffcde, 0xd97545, 0xf6d973];
-const foliage = [0x658442, 0x537446, 0x9ca84d, 0x748e39, 0x46744c, 0x77994a];
-const treeTypes = [];
-function makeTree(type) {
-    const m = new Batch();
-    const h = random(3, 5);
-    m.box(0, h * 0.45, 0, 0.44, h, 0.481, 0x554331);
-    for (let j = 0; j < 20; j++) {
-        const a = j * 2.39,
-            y = j * 0.146;
-        const radius = (1 - j / 21) * 2.657;
-        const x = cos(a) * radius,
-            z = sin(a) * radius;
-        const colour = foliage[(type + (j % 3 === 0 ? 1 : 0)) % 6];
-        m.blob(x, h + y, z, random(1.4, 2.1), random(1.53, 2.484), 1.83, colour, 0.25, 6, 9, 0.284);
-        for (let i = 0; i < 5; i++) {
-            const angle = random(0, PI * 2);
-            m.blob(
-                x + 1.505 * sin(angle),
-                h + y + random(-0.83, 1.64),
-                z + 1.55 * cos(angle),
-                0.78,
-                0.877,
-                0.784,
-                colour,
-                0.34,
-                4,
-                6,
-                0.22
-            );
-        }
-    }
-    return m.mesh();
-}
 function fence(style) {
     const m = new Batch();
     const c = style ? 0xe8e0cd : 0x806344;
@@ -76,17 +43,6 @@ function fence(style) {
         if (style) for (let k = 1; k < 8; k++) m.box(0, 0.394, i * 2 - 3.93 + k * 0.25, 0.095, 1.404, 0.141, c);
     }
     for (let y of [0.133, 0.756]) m.box(0.052, y, 0, 0.091, 0.109, 8, c);
-    return m.mesh();
-}
-function bank() {
-    const m = new Batch();
-    for (let j = 0; j < 34; j++) {
-        const z = random(-8, 8),
-            x = random(-0.72, 0.72);
-        m.blob(x, random(-0.24, 0.434), z, 1.208, random(0.735, 1.545), 1.77, foliage[j % 6], 0.313, 4, 7, 0.25);
-    }
-    for (let j = 0; j < 68; j++)
-        m.blob(random(-1.6, 1.6), random(0.5, 1.38), random(-8, 8), 0.065, 0.071, 0.061, brights[j % 4], 0.17, 3, 4);
     return m.mesh();
 }
 function telegraph() {
@@ -103,19 +59,16 @@ export function buildRailway() {
     // story has loaded the station that normally supplies this uniform.
     app.graphicsDevice.scope.resolve('restingOnSiding').setValue(0);
     const breeze = weather();
-    const [ties, steel] = tracks(),
-        hedge = bank();
-    for (let i = 0; i < 6; i++) treeTypes.push(makeTree(i));
+    const [ties, steel] = tracks();
+    const woodland = withSeed(6293, () => createWoodland(leaf));
     const { place: ballast, stone } = permanentWay();
-    // Keep the original trees and reeds when the title sets are built
-    // before the route. Neither layout depends on download timing.
-    const titles = withSeed(3099733278, () => titleSets({ ties, steel, polished, timber, grass, leaf, ballast }));
+    const titles = withSeed(3099733278, () => titleSets({ ties, steel, polished, timber, grass, leaf, ballast, woodland }));
     instanceScenery();
     let visible, stations, valley;
     async function addStory() {
-        visible = await countryside(ties, steel, hedge, ballast);
+        visible = await countryside(ties, steel, ballast, woodland);
         stations = buildStations();
-        valley = await buildValley({ grass, stone, leaf, treeTypes, hedge });
+        valley = await buildValley({ grass, stone, leaf, woodland });
         instanceScenery();
         valley(-1);
     }
@@ -129,12 +82,15 @@ export function buildRailway() {
     return { animate, addStory };
 }
 
-async function countryside(ties, steel, hedge, ballast) {
+async function countryside(ties, steel, ballast, woodland) {
     const pole = telegraph(), railing = fence(0), white = fence(1);
     const field = new Batch();
     const plantGrass = await verges();
     field.box(0, -0.599, 0, 350, 0.466, 32, 0xffffff);
     const land = field.mesh();
+    // Start the route at its original seed so changes to the tree meshes
+    // cannot move the houses, hills and gardens reflected in the engines.
+    setSeed(3175611793);
     const tiles = [];
     let started = performance.now();
     for (let z = -144; z < 1500; z += 32) {
@@ -201,28 +157,19 @@ async function countryside(ties, steel, hedge, ballast) {
                         draw('Fence', town ? white : railing, matte, tile, edge, 0, offset);
                 }
                 if (dz < 0) {
-                    for (const offset of [-8, 8]) draw('Hedge', hedge, leaf, tile, edge + 2.041 * s, 0, dz + offset);
+                    for (const offset of [-8, 8]) woodland.hedge(tile, edge + 2.041 * s, 0, dz + offset);
                     for (let j = 0; j < 4; j++) {
-                        const tree = draw('Elm', treeTypes[j], leaf, tile, edge + (6 + j % 2 * 4) * s, -0.32, dz + 7 * j - 13);
                         const r = 0.79 + 0.27 * (j % 3);
-                        tree.setLocalScale(r, r, r);
+                        woodland.plant(tile, edge + (6 + j % 2 * 4) * s, -0.32, dz + 7 * j - 13, r, r, 97 * j, j / 4);
                     }
                 }
             }
             for (let j = 0; j < 2; j++) {
-                if (!town || z > 38) draw('Hedge', hedge, leaf, tile, behindHall ? -16.8 : edge + 2.041 * s, 0, j * 16 - 8);
+                if (!town || z > 38) woodland.hedge(tile, behindHall ? -16.8 : edge + 2.041 * s, 0, j * 16 - 8);
                 const x = town ? s * random(16, 28) - (behindHall ? 4 : 0) : edge + s * random(9, 17);
-                const tree = draw(
-                    'Elm',
-                    treeTypes[floor(random(0, 6))],
-                    leaf,
-                    tile,
-                    x,
-                    -0.32,
-                    j * 16 + random(-12, -4)
-                );
+                const variant = random(), offset = j * 16 + random(-12, -4);
                 const r = random(0.574, 1.144);
-                tree.setLocalScale(r, r * random(0.861, 1.381), r);
+                woodland.plant(tile, x, -0.32, offset, r, r * random(0.861, 1.381), offset * 31, variant);
             }
             if (town || random() < 0.48) {
                 const house = part('House', tile, s * random(18, 33) + 2.8, -0.348, random(-12, 12), 90 * s);
@@ -230,19 +177,11 @@ async function countryside(ties, steel, hedge, ballast) {
                 const f = random(0.7, 1.237);
                 house.setLocalScale(f, f, f);
             }
-            for (let j = 0; j < 5; j++)
-                bushes.blob(
-                    s * random(26, 42),
-                    -0.45,
-                    random(-16, 16),
-                    5.87,
-                    random(3.043, 8.094),
-                    6.95,
-                    foliage[j],
-                    0.227,
-                    5,
-                    9
-                );
+            for (let j = 0; j < 5; j++) {
+                const x = s * random(26, 42), offset = random(-16, 16), height = random(3.043, 8.094);
+                bushes.blob(x, -0.45, offset, 3.7, height * 0.63, 3.7, 0x38492a, 0.227, 5, 9);
+                woodland.thicket(tile, x, -0.4, offset, 5.85, height * 0.92, j);
+            }
         }
         if ((!town || z > 41) && (z + 9 < wayside.wall[0] || z + 9 > wayside.wall[1]))
             draw('Post', pole, matte, tile, town ? -8.77 : -3.79, 0, 9);

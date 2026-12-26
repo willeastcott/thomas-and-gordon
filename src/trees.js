@@ -1,5 +1,5 @@
 import * as pc from 'playcanvas';
-import { Batch, cos, draw, paint, PI, random, sin, texture } from './engine.js';
+import { Batch, cos, draw, paint, PI, random, rod, sin, texture } from './engine.js';
 import { sway } from './weather.js';
 
 // Two sprays of leaves share a single cutout texture. Forks, bark and the
@@ -45,6 +45,8 @@ function leafSprays() {
         twig(256, 504, 0, 395, 5, 2);
         twig(768, 504, 0, 375, 5, 2);
     }, 512);
+    // The cards face many directions. Keep grazing-angle samples cheap.
+    atlas.anisotropy = 2;
     return sway(paint({ diffuseMap: atlas, opacityMap: atlas, opacityMapChannel: 'a', alphaTest: 0.32,
         cull: pc.CULLFACE_NONE, gloss: 0.06 }));
 }
@@ -70,7 +72,47 @@ function spray(batch, start, end, size, colour, light) {
     batch.f.push(index, index + 1, index + 2, index + 2, index + 1, index + 3);
 }
 
-export function openingTrees(rod, bark) {
+// Smaller clusters behind the elms share a crown mesh. Splay the shoots
+// outward around a shaded centre so the outline breaks up against the sky.
+function crownMesh(colour) {
+    const tips = new Batch();
+    for (let i = 0; i < 72; i++) {
+        const a = i * 2.4, y = 1.38 * (i / 72) - 0.39;
+        const r = Math.sqrt(1 - y * y);
+        const dir = new pc.Vec3(r * cos(a), y, r * sin(a));
+        const start = dir.clone().mulScalar(0.33);
+        const end = dir.mulScalar(random(0.85, 1.22));
+        end.y += 0.12;
+        spray(tips, start, end, random(0.36, 0.57), colour, random(0.86, 1.08) + y * 0.21);
+    }
+    return tips.mesh();
+}
+
+// A 16 m length of hedgerow. The solid core shades the stems, with
+// cutout shoots and small flowers breaking up the top and the sides.
+function hedgerow() {
+    const core = new Batch(), tips = new Batch();
+    const colours = [0x809047, 0x7f873e, 0x66773b, 0x88984f];
+    const flowers = [0xe6b64e, 0xfffcde, 0xd97545, 0xf6d973];
+    for (let j = 0; j < 19; j++) {
+        const x = random(-0.31, 0.31), z = (j - 9) * 0.86;
+        const height = random(0.94, 1.54);
+        core.blob(x, -0.07, z, 0.86, height * 0.76, 1.06, 0x485927, 0.18, 4, 7);
+        for (let i = 0; i < 22; i++) {
+            const a = i * 2.4, y = (i + 1) / 22, r = Math.sqrt(1 - y * y);
+            const reach = 1.39 * r * cos(a);
+            const root = new pc.Vec3(x + reach * 0.38, 0.42 * height * y - 0.16, z);
+            const end = new pc.Vec3(x + reach, height * y + random(-0.06, 0.19), z + r * sin(a));
+            spray(tips, root, end, random(0.42, 0.74), colours[j % 4], random(0.88, 1.16));
+            if (i % 6 === 3) {
+                core.blob(end.x * 0.85, end.y * 0.84, end.z, 0.045, 0.047, 0.044, flowers[j % 4], 0.12, 2, 4);
+            }
+        }
+    }
+    return [core.mesh(), tips.mesh()];
+}
+
+export function createWoodland(bark) {
     const leaves = leafSprays();
     const branch = (b, from, to, w, tip) => rod(b, [from.x, from.y, from.z], [to.x, to.y, to.z], w, 0x513f30, tip, 5);
     function elm(colour) {
@@ -97,15 +139,27 @@ export function openingTrees(rod, bark) {
         return [wood.mesh(), crown.mesh()];
     }
     const elms = [0x8c955d, 0x657847, 0x78844c, 0x93904e].map(elm);
-    function place(parent, x, z, scale) {
-        const meshes = elms[Math.floor(random(0, elms.length))];
-        const h = scale * random(0.9, 1.22);
-        const turn = random(0, 360);
-        for (const [i, mesh] of meshes.entries()) {
-            const tree = draw('Elm', mesh, i ? leaves : bark, parent, x, -0.34, z);
-            tree.setLocalScale(scale, h, scale);
+    const crowns = [0x788647, 0x657947].map(crownMesh);
+    const [bank, shoots] = hedgerow();
+    function hedge(parent, x, y, z, angle = 0) {
+        draw('Hedge', bank, bark, parent, x, y, z).setLocalEulerAngles(0, angle, 0);
+        draw('Hedge', shoots, leaves, parent, x, y, z, false).setLocalEulerAngles(0, angle, 0);
+    }
+    function plant(parent, x, y, z, width, height, turn, variant) {
+        const [wood, crown] = elms[Math.floor(variant * elms.length)];
+        for (const tree of [draw('Elm', wood, bark, parent, x, y, z), draw('Elm', crown, leaves, parent, x, y, z)]) {
+            tree.setLocalScale(width, height, width);
             tree.setLocalEulerAngles(0, turn, 0);
         }
+    }
+    const trees = parent => (x, z, scale) => {
+        const variant = random();
+        plant(parent, x, -0.34, z, scale, scale * random(0.9, 1.22), random(0, 360), variant);
+    };
+    function thicket(parent, x, y, z, radius, height, index) {
+        const tips = draw('Elm', crowns[index % crowns.length], leaves, parent, x, y, z, false);
+        tips.setLocalScale(radius, height, radius);
+        tips.setLocalEulerAngles(0, index * 137.5, 0);
     }
     function bough(parent, x, y, z, direction, length) {
         const wood = new Batch(), crown = new Batch();
@@ -124,5 +178,5 @@ export function openingTrees(rod, bark) {
         wood.add(parent, bark);
         crown.add(parent, leaves);
     }
-    return { trees: parent => (x, z, scale) => place(parent, x, z, scale), bough };
+    return { trees, bough, plant, thicket, hedge };
 }

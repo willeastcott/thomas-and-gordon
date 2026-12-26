@@ -159,12 +159,12 @@ function landscape(set, grass) {
     peaks.add(set, undefined, false);
 }
 
-function lineside(set, { leaf, treeTypes, hedge }) {
+function lineside(set, { leaf, woodland }) {
     function tree(x, s, scale) {
         const point = arc(s, x);
-        const elm = draw('Elm', pick(treeTypes), leaf, set, point.x, ground(x, s) - 0.4, point.z);
-        elm.setLocalScale(scale, scale * random(0.89, 1.39), scale);
-        elm.setLocalEulerAngles(0, random(-180, 180), 0);
+        const variant = random();
+        woodland.plant(set, point.x, ground(x, s) - 0.4, point.z, scale,
+            scale * random(0.89, 1.39), random(-180, 180), variant);
     }
     const copses = new Batch();
     for (let i = 0; i < 60; i++) {
@@ -177,7 +177,9 @@ function lineside(set, { leaf, treeTypes, hedge }) {
             const p = arc(b, a), r = random(1.3, 3.35);
             // Low scrub next to the line, taller woodland up the valley.
             const height = 0.8 + 0.92 * range(abs(a - 2.8), 18, 55);
-            copses.blob(p.x, ground(a, b) + 0.4, p.z, r, r * height, r, c, 0.24, 5, 7, 0.35);
+            const y = ground(a, b) + 0.4;
+            copses.blob(p.x, y, p.z, r * 0.61, r * height * 0.61, r * 0.61, c, 0.24, 5, 7, 0.16);
+            woodland.thicket(set, p.x, y, p.z, r, r * height, j);
         }
     }
     copses.add(set, leaf, false);
@@ -188,8 +190,7 @@ function lineside(set, { leaf, treeTypes, hedge }) {
         for (let i = 0; i < 14; i++) {
             const x = sign === 1 ? 11 : -5.4, s = 84 + 16 * i;
             const p = arc(s, x);
-            draw('Hedge', hedge, leaf, set, p.x, ground(x, s) - 0.38, p.z)
-                .setLocalEulerAngles(0, p.yaw * 180 / PI, 0);
+            woodland.hedge(set, p.x, ground(x, s) - 0.38, p.z, p.yaw * 180 / PI);
             if (i < 9) tree(x + sign * random(4, 11), s + random(-6, 6), random(0.65, 1.14));
         }
     }

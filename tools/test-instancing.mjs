@@ -31,6 +31,17 @@ async function capture(instanced) {
             if (braces.length !== centres.length - 1 || braces.some((z, i) => z !== centres[i])) {
                 throw Error('Each pair of bays must share braces, with none outside the canopy');
             }
+            const crowns = renders.filter(c => c.entity.name === 'Elm' && c.castShadows && c.meshInstances[0].material.alphaTest);
+            const meshes = (set) => new Set(crowns
+                .filter(c => c.entity.parent.name.startsWith(set))
+                .map(c => c.meshInstances[0].mesh));
+            const opening = meshes('Ffarquhar');
+            for (const set of ['Lineside ', 'Valley']) {
+                const trees = meshes(set);
+                if (!trees.size || [...trees].some(mesh => !opening.has(mesh))) {
+                    throw Error('Missing shared elm crowns in ' + set);
+                }
+            }
         }
         const audio = document.querySelector('audio');
         audio.pause();

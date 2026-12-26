@@ -1,4 +1,4 @@
-import { Batch, paint, random, texture, withSeed } from './engine.js';
+import { Batch, paint, random, rod, texture, withSeed } from './engine.js';
 
 // One continuous patch in yard coordinates. The metalled road beside the
 // railway branches into two gravel wheel tracks around the lamp island.
@@ -92,7 +92,7 @@ function saloon(set, x, z, angle, enamel) {
     car.setLocalEulerAngles(0, angle, 0);
 }
 
-export function forecourt(set, yard, rod) {
+export function forecourt(set, yard) {
     const surface = new Batch();
     for (const [u, v] of [[0, 0], [0, 1], [1, 1], [1, 0]]) {
         surface.vertex(2 + width * u, -0.336, -24 + depth * v, 0, 1, 0, 0xffffff, 1, u, v);
