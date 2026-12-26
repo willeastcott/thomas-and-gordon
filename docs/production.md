@@ -14,7 +14,7 @@ The player picks a new phase for the breeze on each replay. The scenery, steam a
 
 The canvas keeps its 16:9 layout in CSS pixels. PlayCanvas applies the device pixel ratio once, capped at 2. A 393 × 221 CSS pixel picture on a 3× phone renders at 786 × 442. Larger displays can render above 1080p.
 
-The browser preloads `intro.glb` alongside the [cover](../public/media/cover.webp) and requests the audio metadata. The player prepares the pond, bridge and station shots behind the cover with the recording at zero. These three shots use 32 parts in `intro.glb` (8.34 MB before HTTP compression), including Thomas’s face. Thomas keeps the same mesh when the story starts.
+The browser preloads `intro.glb` alongside the [cover](../public/media/cover.webp) and requests the audio metadata. The player prepares the pond, bridge and station shots behind the cover with the recording at zero. These three shots use 32 parts in `intro.glb` (8.35 MB before HTTP compression), including Thomas’s face. Thomas keeps the same mesh when the story starts.
 
 Once the opening is playable, the player loads the remaining 94 parts, including Gordon’s face, from `railway.glb` (13.49 MB) alongside the scenery reflection atlas (1.6 MB). The cover becomes a live view when both engines are ready. If the opening finishes first or the viewer seeks ahead, the player pauses the recording until it can render the requested shot. Pausing during the wait cancels automatic playback. The offline file embeds both libraries and follows the same sequence locally.
 
@@ -59,7 +59,7 @@ The chimney puffs and low steam use camera-facing planes. Each puff starts at th
 
 Each engine has one face mesh. Thomas uses 41 Blender shape keys and Gordon uses 42. Fixed mode snaps to eight presets for Thomas and six for Gordon at the original expression cues. The face holds those weights until the next cue while the eye pivots follow the action. Press **V** to switch modes at the same instant, even while paused. Both modes use the same cameras. The reverse angles look past the last coach so it stays in shot when Thomas speaks. For close-ups the camera uses full-resolution depth of field with five blur rings. The focus distance and range follow the subject.
 
-In animated mode the [performance timeline](../src/reply.js) combines [dialogue cues](../src/dialogue.js) with silent reactions. It samples mouth, brows, lids and gaze from the recording time so a seek reproduces the pose without playing the preceding frames. Each mouth has a recessed interior, lips and an upper tooth edge. Thomas’s lids meet below the centre of each eye. The upper lid rolls up to the middle of the pupil as he wakes. A single easing curve carries both lids through the intermediate shapes. As the eyes open fully, the corners draw back first. The lower lid settles while the upper edge continues into the rim of the socket. Gordon’s lids wrap around his eyeballs behind the ledges of his cheeks.
+In animated mode the [performance timeline](../src/reply.js) combines [dialogue cues](../src/dialogue.js) with silent reactions. It samples mouth, brows, lids and gaze from the recording time so a seek reproduces the pose without playing the preceding frames. Each mouth has a recessed interior, lips and an upper tooth edge. Thomas’s lids meet below the centre of each eye. His exhausted expression uses the same moving edges so the sloping upper lids can close over his eyes at the water crane. The upper lid rolls up to the middle of the pupil as he wakes. A single easing curve carries both lids through the intermediate shapes. As the eyes open fully, the corners draw back first. The lower lid settles while the upper edge continues into the rim of the socket. Gordon’s lids wrap around his eyeballs behind the ledges of his cheeks.
 
 Only animated mode plays the blink cues. Each pair in the timeline gives the instant the lids meet and the duration of the entire blink, in seconds. The lids close quickly and reopen more slowly. Both rigs separate the brows from the lids, so a blink preserves the expression and the direction of the eyes. Gordon uses a separate set of intermediate shapes when alert to keep his raised forehead out of the blink.
 
@@ -148,7 +148,7 @@ Run `npm ci` and `npm run build` first. The browser tests use the locally instal
 
 | Command | Coverage |
 | --- | --- |
-| `npm test` | Model geometry, linear ETC1S mipmaps, linkage checks, embedded audio, playback, seeking and replay |
+| `npm test` | Model geometry, Thomas’s eyelid closure, linear ETC1S mipmaps, linkage checks, embedded audio, playback, seeking and replay |
 | `npm run test:streaming` | Opening with a delayed story download, seeking, automatic pause and recovery from a failed request |
 | `npm run audit:shaders` | Unique GLSL, linked programs, pass counts, material usage and binds across the whole story |
 | `npm run test:life` | Framing across all shots, pointer, touch, simulated tilt, reduced motion and reverse seeks |

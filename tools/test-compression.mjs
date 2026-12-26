@@ -41,6 +41,45 @@ assert(total < source.length);
 // The 14 master sculpts are replaced by two rigs. Only the sour maps remain.
 assert.equal(nodes.size, original.listNodes().length - 14 + 2);
 
+// Between the drooping and closed poses the mesh should expose a single
+// opening per eye. A second strip of exposed eyeball means the lid cut through it.
+function checkTiredLids(mesh) {
+    const [face] = mesh.listPrimitives();
+    const base = face.getAttribute('POSITION').getArray();
+    const names = mesh.getExtras().targetNames;
+    const delta = (name) => face.listTargets()[names.indexOf(name)].getAttribute('POSITION').getArray();
+    const tired = delta('Spent'), closed = delta('Sleeping');
+    const columns = new Map();
+    const scale = 0.868, eyeX = 0.403;
+    for (let i = 0; i < base.length; i += 3) {
+        const x = base[i] / scale;
+        if (Math.abs(Math.abs(x) - eyeX) > 0.14 || !closed[i + 1]) continue;
+        if (!columns.has(x)) columns.set(x, []);
+        columns.get(x).push(i);
+    }
+    for (const sign of [-1, 1]) assert([...columns.keys()].some((x) => x * sign > 0), 'Missing lid profiles');
+    for (const [x, column] of columns) {
+        column.sort((a, b) => base[a + 1] - base[b + 1]);
+        const radiusSq = 0.256 ** 2 - (Math.abs(x) - eyeX) ** 2;
+        for (let step = 0; step <= 80; step++) {
+            const t = step / 80;
+            const at = (i) => base[i] + (1 - t) * tired[i] + t * closed[i];
+            let openings = 0, inside = false;
+            for (const i of column) {
+                // In the local coordinates used by thomas_face in faces.py.
+                const z = (at(i + 1) - 2.91) / scale - 0.217;
+                const depth = (at(i + 2) - 2.675) / scale - 0.092;
+                const exposed = z * z + depth * depth < radiusSq;
+                if (exposed && !inside) openings++;
+                inside = exposed;
+            }
+            assert(openings <= 1, 'Split eyelid at x=' + x + ', closure=' + t);
+            if (t === 0 || t === 1) assert.equal(openings, 1 - t);
+        }
+    }
+}
+checkTiredLids(nodes.get('Tface').getMesh());
+
 for (const node of original.listNodes()) {
     const name = node.getName();
     const plate = /^[TG](grin|smug|sour|tired|gasp|doze|exhausted|yawn)$/.test(name);

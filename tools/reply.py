@@ -51,14 +51,25 @@ def smooth(t):
     t = max(0, min(1, t))
     return t*t*(3-2*t)
 
-def lid_surface(name):
-    # Transfer the original narrow eye openings and cheek folds to Thomas's
-    # shared topology. Invert the disc mapping in faces.py to sample its grid.
+def spent_lids(a):
+    # The upper lid slopes away from the nose on the worn-out casting.
+    u = a-.405
+    return .284-.505*u-.112*u*u, .021+1.35*u*u+.08*u
+
+def spent_surface():
+    # Keep the worn-out cheeks, brow ridge and folds. Undo the aperture
+    # from faces.py at the original vertices, before resampling the grid.
+    # The moving rim loops below will cut the new opening.
     with bpy.data.libraries.load(str(root/'models'/'Railway.blend')) as (_, data):
-        data.meshes = ['Faceplate '+name]
+        data.meshes = ['Faceplate exhausted']
     original=data.meshes[0]
     assert len(original.vertices)==145*145+8*144
-    heights=[(-v.co.y-2.675)/.868 for v in original.vertices]
+    heights=[]
+    for v in original.vertices[:145*145]:
+        a,z = abs(v.co.x)/.868,(v.co.z-2.91)/.868
+        top,bottom = spent_lids(a)
+        aperture = smooth((top-z+.014)/.05)*smooth((z-bottom+.02)/.055)*smooth((a-.123)/.066)
+        heights.append((-v.co.y-2.675)/.868+.212*aperture*smooth((.936-a)/.273))
     bpy.data.meshes.remove(original)
     def depth(x,z):
         d=2+x*x-z*z
@@ -71,7 +82,7 @@ def lid_surface(name):
         return (1-t)*((1-s)*heights[k]+s*heights[k+1])+t*((1-s)*heights[k+145]+s*heights[k+146])
     return depth
 
-spent = lid_surface('exhausted')
+spent = spent_surface()
 
 # Heights at the centre of each eye (top, bottom), brow height and slope.
 # The meeting line is below the pupil. The upper lid does most of the work.
@@ -92,7 +103,11 @@ def eye_row(a, row, span, z, pose):
     t = min(1,(u/.238)**2)
     arc = sqrt(max(.045,1-t))
     open_top,open_bottom = .229+.242*arc,.229-.238*arc
-    if pose in ('Rousing','Retract'):
+    if pose=='Spent':
+        hi,lo = spent_lids(a)
+        top = hi+.010
+        bottom = min(lo-.004,top-.012)
+    elif pose in ('Rousing','Retract'):
         # The corners withdraw first. Keep the centre of each margin on
         # the ball while the ends travel out past the circular opening.
         hi,lo,_,_ = lid_keys[pose]
@@ -126,6 +141,10 @@ def cover_eye(a,z,h,row,pose):
     if r2>=.122 or not 16<row<67: return h
     # The upper and lower margins follow the .256-radius eye at depth .092.
     inset = min(row-30,43-row)
+    if pose=='Spent':
+        # Turn only the strip between the two rims behind the eye.
+        fold = smooth((inset+.35)/4.3)*smooth((.258-abs(u))/.052)
+        return h-.212*fold
     if pose in ('Rousing','Retract'):
         # Keep a thin, rounded edge up to the intersection of the ball
         # with the socket. The lower lid finishes its shorter arc first.
@@ -155,6 +174,7 @@ def face(pose):
     w, top, bend, gap, purse, tooth, tilt = poses.get(pose, poses['Basis'])
     alert = pose == 'Lift'
     cross = pose == 'Scowl'
+    lidded = pose in lid_keys or pose=='Spent'
     verts, faces, colors, uv = [], [], [], []
     def add(x,z,h, color, tex=(.421,.924)):
         verts.append((.868*x, -2.675-.868*h, 2.91+.868*z))
@@ -258,7 +278,7 @@ def face(pose):
                     x = x0
                     rest_z = span*(-.25+1.25*(row-13)/(count-13))
                     z0 = eye_row(abs(x),row,span,rest_z,'Basis')
-                    z = eye_row(abs(x),row,span,rest_z,pose) if pose in lid_keys else z0
+                    z = eye_row(abs(x),row,span,rest_z,pose) if lidded else z0
                 else:
                     t = row/(13 if upper else count)
                     f = t*(.53+.47*t)
@@ -268,7 +288,7 @@ def face(pose):
                     x += (x0-x)*smooth(t)
                 z = eye_shift(x,z)
                 h = lip(x,z,edge,upper) if z<-.245 else surface(x,z)
-                if upper and pose in lid_keys:
+                if upper and lidded:
                     h=cover_eye(abs(x),z,h,row,pose)
                 if row==count or abs(i)==columns: h=.05
                 # The original map has a dark line beneath the old lip inset.
