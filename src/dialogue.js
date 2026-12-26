@@ -227,8 +227,9 @@ export const gordon = [
         mouth: [
             [264.03,'Smirk'],
             ...chuckle([264.22,264.382,264.548,264.713,264.881,265.04,265.192,265.349,
-                265.507,265.665,265.816,265.97,266.122,266.275,266.438,266.589,266.736,266.90]),
-            [267.201,'Broad'], [267.43,'Smirk'],
+                265.507,265.665,265.816,265.97,266.122,266.275]),
+            // Finish the last "ha" and hold the smile through the chuffing.
+            [266.42,'Broad'], [266.49,'Smirk'], [269.04,'Smirk'],
             // The four "faster"s push ahead of the rhythm of the wheels.
             ...[269.234,269.566,269.883,270.206].flatMap((t, i) => [
                 [t-.096,'Bite'], [t,i===0 ? 'Laugh' : 'Broad'],
