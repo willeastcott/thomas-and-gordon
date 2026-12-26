@@ -1,21 +1,22 @@
 import * as pc from 'playcanvas';
 import atlas from './wheel-shade.json';
 
-// Each row is a circle of visibility samples around a fixed axle. The tyre
-// still has its ordinary UV bake for its own details and the rotating spokes.
-export function wheelShade(device) {
-    const visibility = new pc.Texture(device, {
-        name: 'Chassis and rail visibility',
-        width: atlas.width,
-        height: atlas.height,
+function lookup(device, name, { width, height, rgba }, addressU) {
+    return new pc.Texture(device, {
+        name, width, height, addressU,
         format: pc.PIXELFORMAT_RGBA8,
-        addressU: pc.ADDRESS_REPEAT,
         addressV: pc.ADDRESS_CLAMP_TO_EDGE,
         mipmaps: false,
         minFilter: pc.FILTER_LINEAR,
         magFilter: pc.FILTER_LINEAR,
-        levels: [Uint8Array.from(atob(atlas.rgba), (c) => c.charCodeAt(0))]
+        levels: [Uint8Array.from(atob(rgba), (c) => c.charCodeAt(0))]
     });
+}
+
+// Each row is a circle of visibility samples around a fixed axle. The tyre
+// still has its ordinary UV bake for its own details and the rotating spokes.
+export function wheelShade(device) {
+    const visibility = lookup(device, 'Chassis and rail visibility', atlas, pc.ADDRESS_REPEAT);
     const standardAO = pc.ShaderChunks.get(device).get('aoPS');
     return (material, name, centreX) => {
         const [left, right] = atlas.rows[name];
@@ -72,5 +73,62 @@ export function wheelShade(device) {
         );
         material.setParameter('wheelRows', rows);
         material.setParameter('wheelVisibility', visibility);
+    };
+}
+
+// The long flat rods span several pockets of shade between their end
+// vertices. Sample per fragment in the chassis frame, independent of the
+// rotation of the individual links or Gordon's heading on the viaduct.
+export function gearShade(device) {
+    const { origin, extent, inner, pitch } = atlas.gear;
+    const visibility = lookup(device, 'Valve gear visibility', atlas.gear, pc.ADDRESS_CLAMP_TO_EDGE);
+    const ao = `
+        #define getAO getLinkAO
+        ${pc.ShaderChunks.get(device).get('aoPS')}
+        #undef getAO
+        uniform sampler2D gearVisibility;
+        uniform vec4 gearFrame;
+        uniform vec4 gearBars[6];
+        // A bar only screens metal behind it. The penumbra widens and
+        // fades with separation, leaving the bar's own edges unshaded.
+        float barShadow(vec2 point, vec4 bar, float separation, float radius) {
+            vec2 axis = bar.zw - bar.xy;
+            vec2 p = point - bar.xy;
+            p -= axis * clamp(dot(p, axis) / dot(axis, axis), 0.0, 1.0);
+            float width = radius + 0.68 * max(0.0, separation);
+            float depth = smoothstep(0.05, 0.10, separation) * (1.0 - smoothstep(0.10, 0.37, separation));
+            return depth * (1.0 - smoothstep(0.0, width * width, dot(p, p)));
+        }
+        void getAO() {
+            getLinkAO();
+            vec2 delta = vPositionW.xz - gearFrame.xy;
+            float side = dot(delta, gearFrame.zw);
+            float lateral = abs(side);
+            float aft = delta.x * gearFrame.w - delta.y * gearFrame.z;
+            vec2 point = vec2(aft, vPositionW.y);
+            vec2 uv = (point - vec2(${origin})) / vec2(${extent});
+            // One filtered lookup, with RGBA running from the inside
+            // coupling rods out to the radius bar.
+            vec4 field = texture2D(gearVisibility, uv);
+            float slice = clamp((lateral - ${inner}) / ${pitch}, 0.0, 3.0);
+            vec4 weights = max(vec4(0.0), 1.0 - abs(slice - vec4(0.0, 1.0, 2.0, 3.0)));
+            float light = dot(field, weights);
+            // PlayCanvas attenuates both reflection colour and strength.
+            // Keep the visibility linear and let the bevels catch a glint.
+            float face = abs(dot(normalize(vNormalW).xz, gearFrame.zw));
+            float shade = mix(0.20, 1.0, light);
+            // Centre planes and half widths from tools/motion.py.
+            int i = side > 0.0 ? 0 : 3;
+            float mainRod = barShadow(point, gearBars[i], 1.419 - lateral, 0.066);
+            float eccentric = barShadow(point, gearBars[i+1], 1.597 - lateral, 0.043);
+            float radiusBar = barShadow(point, gearBars[i+2], 1.675 - lateral, 0.035);
+            shade *= 1.0 - 0.34 * max(mainRod, max(eccentric, radiusBar));
+            shade = mix(sqrt(shade), shade, smoothstep(0.36, 0.98, face));
+            dAo *= mix(1.0, shade, material_aoIntensity);
+        }
+    `;
+    return (material) => {
+        material.getShaderChunks().set('aoPS', ao);
+        material.setParameter('gearVisibility', visibility);
     };
 }

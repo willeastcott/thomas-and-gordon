@@ -129,7 +129,7 @@ export const shots = [
     [350.71, 'T', [5.46, 3.48, 9.41, 0, 2.38, 1, 33], [9.94, 4.74, 13, -1, 2.08, 0, 31]]
 ];
 // All three title shots use the same track outside the main railway.
-export const opening = { track: -600, bridge: shots[1][0], station: shots[2][0], end: shots[3][0] };
+export const opening = { track: -600, millAzimuth: -138, bridge: shots[1][0], station: shots[2][0], end: shots[3][0] };
 const cover = [-1, 'pair', [9, 4.12, 21.5, -5.39, 2.51, 1.3, 29.3]];
 const morning = sky.azimuth;
 const clouds = sky.cloudCoverage;
@@ -216,7 +216,7 @@ export function direct(t, p, view) {
     frame.dof.focusRange = inValley(t) ? 92 : anchor === 'intro' ? (start === 0 ? 205 : 68) : max(2.5, distance * 0.48);
     if (start === exchangeOut) frame.dof.focusRange = 24;
     // Set the key light before CameraFrame updates the sky and shadow map.
-    sky.azimuth = inValley(t) ? 58 : t >= opening.bridge && t < opening.end ? 53 : morning;
+    sky.azimuth = inValley(t) ? 58 : t >= 0 && t < opening.end ? (t < opening.bridge ? opening.millAzimuth : 53) : morning;
     sky.cloudCoverage = inValley(t) ? 0.31 : clouds;
     // Keep the canopy bars from obscuring the expressions on both engines.
     sun.light.shadowIntensity = besideCoach ? 0.36 : inExchange(t) ? 0.39 : 1;

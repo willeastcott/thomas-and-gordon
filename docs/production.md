@@ -6,7 +6,11 @@
 
 The soundtrack drives the 84 shots in [direction.js](../src/direction.js). Each shot has a time, an anchor, a camera position, a target and a vertical field of view. A moving anchor follows an engine or coach. The player interpolates the camera relative to it, then applies the viewer’s orbit around the subject. Travel is limited near the platform columns, wagons and water crane.
 
-The [opening sets](../src/opening.js) use the first windmill frame of the supplied 25 fps title reference as time zero (frame 195 of `videoplayback (1).mp4`). The bridge and station cuts land at 13.84 and 19.56 seconds. The 4:3 compositions extend sideways to fill the player. The windshaft rises 21° towards the hub and a second camera reflects the slatted sails, reeds and bank in the pond. On the bridge, the shadow range extends from 54 to 148 m to reach the trees at the far end of the cutting.
+The [opening sets](../src/opening.js) use the first windmill frame of the supplied 25 fps title reference as time zero (frame 195 of `videoplayback (1).mp4`). The bridge and station cuts land at 13.84 and 19.56 seconds. The 4:3 compositions extend sideways to fill the player.
+
+The [windmill](../src/windmill.js) has a tapered brick tower and a shaft that rises 21° towards the hub. Its four sails make a quarter turn every 55 frames. The opening uses an 85 m shadow range so the shutters cast moving shadows on the brickwork. The bridge uses 148 m to reach the trees at the far end of the cutting. The range returns to 54 m at the station.
+
+The [mill pond](../src/pond.js) combines an 896 × 504 reflection of the mill, reeds and bank with the DynamicSky environment. The reflection camera clears to transparent so the sky shows through between the sails. The reeds and lily pads share a map that darkens the water and damps the ripples at their roots. Wind and expanding rings follow the playback clock.
 
 The [trees](../src/trees.js) in the opening, along the main line and around the viaduct share four elm shapes with tapered branches. The crowns, hedgerows and distant woodland use one cutout texture generated at startup. The breeze moves the leaves in the colour, depth and shadow passes. The line has its own layout seed so editing a tree leaves the houses and hills in place.
 
@@ -111,6 +115,8 @@ The cover and probe atlas use WebP. The web and offline players use KTX2 ambient
 
 The wheel maps rotate with their own hubs and spokes. A separate 128 × 24 texture stores visibility beneath the fixed frames and near the rails. Each tyre samples a row by angle around its axle. Red, green and blue represent the outer face, tread and inner flange. The lookup approximates sleepers as a continuous surface and excludes the moving rods.
 
+Gordon’s valve gear moves through a [96 × 20 visibility map](../src/wheel-shade.js) fixed to the chassis. The four channels sample different distances from the centreline. The [bake](../tools/wheel_shade.py) averages seven wheel angles so the rods never carry a frozen imprint of the spokes. In each frame the main rod, eccentric rod and radius bar also shade the links directly behind them. The 21 parts share one texture and use their existing material pass. Hold **A** during the close-up at **3:44** to compare the steel with and without ambient occlusion.
+
 ## Shader audit
 
 Run `npm run audit:shaders` after building. The [audit](../tools/audit-shaders.mjs) records WebGL shader source, attribute locations and program links from startup. It then samples the start, middle and end of each shot in Chrome at 960 × 540. The report in `.work/shaders.json` includes the meshes using each program. A program bind counts a call to `useProgram` with a program during the sampled frames. Several draws can share a bind.
@@ -129,7 +135,7 @@ The sun, bounce light and mirror fills are directional. Disabling clustered ligh
 
 Rigid opaque meshes use a shared material to generate linear depth and shadow programs. Instancing still selects a separate transform path. Set `movesVertices` on any material that changes positions in a vertex shader, as the wind and head-turn materials do. This keeps silhouettes aligned across passes. The main camera and mirrors have different lighting. Each view shares a normal transform across the baked instanced scenery. The exhaust shader uses the outlet type to restrict clipping at the lip to chimney steam. Cab and coach glazing share a shader with mirror sampling disabled for the cab.
 
-The 84-shot audit with the shared steam renderer linked 58 programs during opening preparation and 17 while preparing the story. No new programs linked during the 252 sampled playback frames. With parallel shader compilation available, the player requests the story shaders between frames and restores the current pose before drawing. This uses the optional PlayCanvas 2.25 `precompileScene` implementation, which is internal to the engine. Without it the renderer compiles on first use. Check the audit for new links during playback after upgrading PlayCanvas.
+The 84-shot audit with the revised mill pond linked 59 programs during opening preparation and 18 while preparing the story. No new programs linked during the 252 sampled playback frames. With parallel shader compilation available, the player requests the story shaders between frames and restores the current pose before drawing. This uses the optional PlayCanvas 2.25 `precompileScene` implementation, which is internal to the engine. Without it the renderer compiles on first use. Check the audit for new links during playback after upgrading PlayCanvas.
 
 ## Rebuilding the soundtrack
 
@@ -181,7 +187,7 @@ Run `npm ci` and `npm run build` first. The browser tests use the locally instal
 | `npm run test:instancing` | WebGL draw counts and per-pass triangle totals with and without instancing across all shots |
 | `npm run test:depth` | Equal-depth comparisons at the beginning, middle and end of each shot |
 | `npm run test:dof` | Blur stability under a one-pixel camera shift |
-| `npm run test:wheel-shade` | Wheel visibility over a full revolution |
+| `npm run test:wheel-shade` | Wheel visibility over a full revolution and coupling rod shading at both ends of a stroke |
 | `npm run storyboard` | Fifteen live frames in [storyboard.jpg](storyboard.jpg) |
 | `node tools/preview.mjs --living` | Silent parallax and scenery clip in `previews/`. Requires FFmpeg. |
 

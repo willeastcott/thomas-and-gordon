@@ -133,6 +133,10 @@ function outsideMotion(base, engine, buffers) {
     const bodySplit = separateTender(engine, tank);
     const frameSplit = separateTender(frame, underframe);
     buffers.reparent(tank);
+    const gearFrame = new Float32Array(4);
+    const gearUniform = app.graphicsDevice.scope.resolve('gearFrame');
+    const gearBars = new Float32Array(24);
+    const barsUniform = app.graphicsDevice.scope.resolve('gearBars[0]');
     part('GearGuides', base);
     const trucks = carrying.map(([aft, radius], i) => ({ axle: wheelset('Gcarry' + i, i >= 3 ? underframe : base), radius, aft }));
     let onBend;
@@ -144,6 +148,13 @@ function outsideMotion(base, engine, buffers) {
         }))
     );
     return (t, angle, distance, speed) => {
+        // All 21 pieces share the chassis centre and axle direction.
+        const origin = base.getPosition(), axle = base.right;
+        gearFrame[0] = origin.x;
+        gearFrame[1] = origin.z;
+        gearFrame[2] = axle.x;
+        gearFrame[3] = axle.z;
+        gearUniform.setValue(gearFrame);
         const curved = inValley(t);
         if (curved !== onBend) {
             onBend = curved;
@@ -169,13 +180,24 @@ function outsideMotion(base, engine, buffers) {
         const reverse = range(t, exchangeOut - 1, exchangeOut) - range(t, 186.2, 188.5);
         const cutoff = 0.297 - 0.495 * reverse - 0.15 * range(abs(speed), 6, 23);
         sides.forEach((side, i) => {
-            const pose = links(gear(angle, i, cutoff));
+            const pins = gear(angle, i, cutoff);
+            const pose = links(pins);
+            // Endpoints of the three rods that cross other links, in
+            // the same aft/height plane as the chassis visibility map.
+            const start = i * 12;
+            gearBars.set(pins.crank, start);
+            gearBars.set(pins.crosshead, start + 2);
+            gearBars.set(pins.eccentric, start + 4);
+            gearBars.set(pins.heel, start + 6);
+            gearBars.set(pins.die, start + 8);
+            gearBars.set(pins.head, start + 10);
             for (const { key, entity, rotation } of side) {
                 const [[aft, up], tilt] = pose[key];
                 entity.setLocalPosition(0, up, -aft);
                 entity.setLocalEulerAngles((tilt - rotation) * degrees, 0, 0);
             }
         });
+        barsUniform.setValue(gearBars);
     };
 }
 function footplate(tag, body) {

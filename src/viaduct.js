@@ -200,6 +200,31 @@ function lineside(set, { leaf, woodland }) {
     }
 }
 
+function riverSurface(image) {
+    const surface = paint({ useLighting: false, useSkybox: false });
+    surface.shaderChunksVersion = '2.25';
+    surface.getShaderChunks().set('emissivePS', `
+        uniform sampler2D pond;
+        uniform vec4 railBreeze;
+        void getEmission() {
+            vec4 screen = matrix_viewProjection * vec4(vPositionW, 1.0);
+            vec2 uv = 0.5 + screen.xy / screen.w * vec2(0.5, -0.5);
+            vec2 p = vPositionW.xz;
+            float t = railBreeze.x;
+            // Oblique, less regular ripples for the flowing water.
+            p += vec2(p.y*0.47 + 0.32*sin(p.y*2.7+t), -p.x*0.57);
+            float wave = sin(p.x*7.0 + 1.4*sin(p.y*1.6+t) + t*1.6) + 0.6*sin(dot(p,vec2(17.0,2.8))-t);
+            float ripple = sin(p.x*3.1 + p.y*1.9 + wave*0.52 - t*0.7);
+            uv += vec2(ripple*0.003, wave*0.009);
+            vec3 reflected = texture2D(pond, uv).rgb;
+            dEmission = reflected * (0.31 + (0.035*wave + 0.049*ripple) * 0.56) + vec3(0.005, 0.067, 0.097);
+        }
+    `);
+    surface.setParameter('pond', image);
+    surface.update();
+    return surface;
+}
+
 function riverbanks(set) {
     const banks = new Batch();
     for (const sign of [-1, 1]) {
@@ -280,7 +305,7 @@ export async function buildValley(props) {
     const bridge = node('Valley masonry', set);
     withSeed(238711, () => viaduct(bridge));
     const reflect = waterReflection(set, bridge.findComponents('render'),
-        { x: 0, y: water, width: 360, depth: 40, far: 190, name: 'River', tint: [0.005, 0.067, 0.097, 1] });
+        { x: 0, y: water, width: 360, depth: 40, far: 190, name: 'River', material: riverSurface });
     await new Promise(requestAnimationFrame);
     withSeed(2297, () => landscape(set, props.grass));
     await new Promise(requestAnimationFrame);

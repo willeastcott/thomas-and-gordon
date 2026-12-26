@@ -62,7 +62,7 @@ export function buildRailway() {
     const [ties, steel] = tracks();
     const woodland = withSeed(6293, () => createWoodland(leaf));
     const { place: ballast, stone } = permanentWay();
-    const titles = withSeed(3099733278, () => titleSets({ ties, steel, polished, timber, grass, leaf, ballast, woodland }));
+    const titles = withSeed(3474932957, () => titleSets({ ties, steel, polished, timber, grass, leaf, ballast, woodland }));
     instanceScenery();
     let visible, stations, depot, valley;
     async function addStory() {

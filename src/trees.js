@@ -88,28 +88,37 @@ function crownMesh(colour) {
     return tips.mesh();
 }
 
-// A 16 m length of hedgerow. The solid core shades the stems, with
-// cutout shoots and small flowers breaking up the top and the sides.
-function hedgerow() {
+// The same low bank of stems, leaf sprays and flowers can form a clipped
+// 16 m hedge or irregular groups along the pond. Batch each material once.
+function shrubs(wild = false) {
     const core = new Batch(), tips = new Batch();
     const colours = [0x809047, 0x7f873e, 0x66773b, 0x88984f];
     const flowers = [0xe6b64e, 0xfffcde, 0xd97545, 0xf6d973];
-    for (let j = 0; j < 19; j++) {
-        const x = random(-0.31, 0.31), z = (j - 9) * 0.86;
-        const height = random(0.94, 1.54);
-        core.blob(x, -0.07, z, 0.86, height * 0.76, 1.06, 0x485927, 0.18, 4, 7);
+    function bush(x, base, z, height, j, width = 1) {
+        core.blob(x, base - 0.07, z, 0.86 * width, height * 0.76, 1.06 * width, wild ? 0x344426 : 0x485927, 0.18, 4, 7);
         for (let i = 0; i < 22; i++) {
-            const a = i * 2.4, y = (i + 1) / 22, r = Math.sqrt(1 - y * y);
+            const a = i * 2.4, y = (i + 1) / 22, r = width * Math.sqrt(1 - y * y);
             const reach = 1.39 * r * cos(a);
-            const root = new pc.Vec3(x + reach * 0.38, 0.42 * height * y - 0.16, z);
-            const end = new pc.Vec3(x + reach, height * y + random(-0.06, 0.19), z + r * sin(a));
-            spray(tips, root, end, random(0.42, 0.74), colours[j % 4], random(0.88, 1.16));
+            const root = new pc.Vec3(x + reach * 0.38, base + 0.42 * height * y - 0.16, z);
+            const end = new pc.Vec3(x + reach, base + height * y + random(-0.06, 0.19), z + r * sin(a));
+            spray(tips, root, end, width * random(0.42, 0.74), colours[j % 4], random(0.88, 1.16));
             if (i % 6 === 3) {
-                core.blob(end.x * 0.85, end.y * 0.84, end.z, 0.045, 0.047, 0.044, flowers[j % 4], 0.12, 2, 4);
+                core.blob(wild ? x + reach * 0.85 : end.x * 0.85, base + (end.y - base) * 0.84, end.z,
+                    0.045, 0.047, 0.044, flowers[j % 4], 0.12, 2, 4);
+            }
+        }
+        // Untrimmed waterside shoots hang down over the shaded stems.
+        if (wild) {
+            for (let i = 0; i < 10; i++) {
+                const a = i * 0.31 - 1.4;
+                const dx = -width * cos(a), dz = width * sin(a);
+                const stem = new pc.Vec3(x + dx * 0.58, base + height * 0.71, z + dz * 0.73);
+                const tip = new pc.Vec3(x + dx * 1.26, base + random(-0.1, 0.42) * height, z + dz * 1.38);
+                spray(tips, stem, tip, width * 0.52, colours[j % 4], random(0.82, 1.15));
             }
         }
     }
-    return [core.mesh(), tips.mesh()];
+    return { core, tips, bush };
 }
 
 export function createWoodland(bark) {
@@ -140,7 +149,16 @@ export function createWoodland(bark) {
     }
     const elms = [0x8c955d, 0x657847, 0x78844c, 0x93904e].map(elm);
     const crowns = [0x788647, 0x657947].map(crownMesh);
-    const [bank, shoots] = hedgerow();
+    const row = shrubs();
+    for (let j = 0; j < 19; j++) {
+        row.bush(random(-0.31, 0.31), 0, (j - 9) * 0.86, random(0.94, 1.54), j);
+    }
+    const bank = row.core.mesh(), shoots = row.tips.mesh();
+    function undergrowth(parent, place) {
+        const { core, tips, bush } = shrubs(true);
+        place(bush);
+        return [core.add(parent, bark).render, tips.add(parent, leaves, false).render];
+    }
     function hedge(parent, x, y, z, angle = 0) {
         draw('Hedge', bank, bark, parent, x, y, z).setLocalEulerAngles(0, angle, 0);
         draw('Hedge', shoots, leaves, parent, x, y, z, false).setLocalEulerAngles(0, angle, 0);
@@ -178,5 +196,5 @@ export function createWoodland(bark) {
         wood.add(parent, bark);
         crown.add(parent, leaves);
     }
-    return { trees, bough, plant, thicket, hedge };
+    return { trees, bough, plant, thicket, hedge, undergrowth };
 }

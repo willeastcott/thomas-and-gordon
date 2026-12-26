@@ -4,13 +4,17 @@ import { figure } from './boarding.js';
 import { opening, inValley, nextMorning, clockInsert } from './direction.js';
 import { platformFence } from './platforms.js';
 import { forecourt } from './forecourt.js';
+import { windmill } from './windmill.js';
+import { shoreline } from './pond.js';
 
 const iron = 0x292728, stone = 0xb9a68c, ivory = 0xeee4cc, green = 0x304e40;
 const tau = PI * 2;
 
 // Reflect the local scenery without a shadow pass. Both water views are
 // mutually exclusive with the side-window mirror.
-export function waterReflection(set, scenery, { x, y, width, depth, near = 25, far, name, tint = [0.009, 0.017, 0.014, 0] }) {
+export function waterReflection(set, scenery, {
+    x, y, width, depth, near = 25, far, name, material, resolution = 512, clearColor = col('8091a6'), azimuth = -47
+}) {
     const layer = new pc.Layer({ name: name + ' reflection' });
     app.scene.layers.pushOpaque(layer);
     for (const component of scenery) {
@@ -18,45 +22,20 @@ export function waterReflection(set, scenery, { x, y, width, depth, near = 25, f
     }
     const fill = node(name + ' light', set);
     fill.addComponent('light', { type: 'directional', intensity: 1.65, layers: [layer.id] });
-    fill.setEulerAngles(56, -47, 0);
+    fill.setEulerAngles(56, azimuth, 0);
     const mirror = node(name + ' camera', set);
     mirror.enabled = false;
     const image = new pc.Texture(app.graphicsDevice, {
-        name: name + ' reflection', width: 512, height: 288, format: pc.PIXELFORMAT_SRGBA8,
+        name: name + ' reflection', width: resolution, height: resolution * 9 / 16, format: pc.PIXELFORMAT_SRGBA8,
         mipmaps: false, addressU: pc.ADDRESS_CLAMP_TO_EDGE, addressV: pc.ADDRESS_CLAMP_TO_EDGE
     });
     mirror.addComponent('camera', {
-        priority: -6, layers: [layer.id], clearColor: col('8091a6'), nearClip: near, farClip: far,
+        priority: -6, layers: [layer.id], clearColor, nearClip: near, farClip: far,
         renderTarget: new pc.RenderTarget({ colorBuffer: image, depth: true })
     });
     const water = new Batch();
     water.box(x, y - 0.05, 0, width, 0.1, depth, 0x11202b);
-    const surface = paint({ useLighting: false, useSkybox: false });
-    surface.shaderChunksVersion = '2.25';
-    surface.getShaderChunks().set('emissivePS', `
-        uniform sampler2D pond;
-        uniform vec4 railBreeze;
-        uniform vec4 waterTint;
-        void getEmission() {
-            vec4 screen = matrix_viewProjection * vec4(vPositionW, 1.0);
-            vec2 uv = 0.5 + screen.xy / screen.w * vec2(0.5, -0.5);
-            vec2 p = vPositionW.xz;
-            float t = railBreeze.x;
-            // Oblique, less regular ripples for the flowing water.
-            p += waterTint.w * vec2(p.y*0.47 + 0.32*sin(p.y*2.7+t), -p.x*0.57);
-            float wave = sin(p.x*7.0 + 1.4*sin(p.y*1.6+t) + t*1.6) + 0.6*sin(dot(p,vec2(17.0,2.8))-t);
-            float ripple = sin(p.x*3.1 + p.y*1.9 + wave*0.52 - t*0.7);
-            // Shelter the near reeds so their reflections meet the stalks.
-            float chop = mix(0.23 + 0.77 * smoothstep(20.0, 48.0, screen.w), 1.0, waterTint.w);
-            uv += vec2(ripple*0.003, wave*0.009) * chop;
-            vec3 reflected = texture2D(pond, uv).rgb;
-            dEmission = reflected * (0.31 + (0.035*wave + 0.049*ripple) * (1.0-0.44*waterTint.w)) + waterTint.rgb;
-        }
-    `);
-    surface.setParameter('pond', image);
-    surface.setParameter('waterTint', new Float32Array(tint));
-    surface.update();
-    water.add(set, surface, false);
+    water.add(set, material(image), false);
     return (enabled = true) => {
         mirror.enabled = enabled;
         if (!enabled) return;
@@ -68,97 +47,13 @@ export function waterReflection(set, scenery, { x, y, width, depth, near = 25, f
     };
 }
 
-function millPond(set, grass, leaf) {
-    const mill = node('Windmill', set, -80, -0.5, 13.31);
-    mill.setLocalEulerAngles(0, -139, 0);
-    const tower = new Batch(), sails = new Batch();
-    const column = (y, h, r, top, colour) => rod(tower, [0, y, 0], [0, y + h, 0], r, colour, top, 12);
-    column(-0.2, 3.34, 3.38, 3.28, 0x896557);
-    column(3.14, 0.59, 3.55, 2.64, 0x423431);
-    for (let i = 0; i < 38; i++) {
-        const r = 2.64 - i * 0.018;
-        column(3.73 + i * 0.21, 0.21, r, r - 0.018, [0x553229, 0x59352a, 0x5d392f][i % 3]);
-    }
-    column(11.71, 1.15, 2.12, 0, 0x423633);
-    for (const s of [-1, 1]) {
-        tower.box(0, 1.27, 3.29 * s, 1.56, 2.64, 0.16, stone);
-        tower.box(0, 1.2, 3.39 * s, 1.34, 2.4, 0.08, green);
-        for (const y of [5.1, 8.5]) {
-            const x = s * (2.68 - (y - 3.7) * 0.09);
-            tower.box(x, y, 0, 0.18, 1.19, 0.93, stone);
-            tower.box(x + s * 0.105, y, 0, 0.06, 1.02, 0.79, 0x252423);
-        }
-    }
-    // The shaft rises out of the mill. Its fixed inclination is separate
-    // from the spin so the upper sail leans back throughout the turn.
-    const pitch = 21;
-    const hub = [0, 11.39, 3.12];
-    const rise = Math.tan(pitch * PI / 180);
-    rod(tower, [0, hub[1] - hub[2] * rise, 0], hub, 0.36);
-    for (let j = 0; j < 5; j++) tower.box(0, 0.13 + j * 0.48, 3.44, 1.33, 0.03, 0.06, 0x514134);
-    tower.box(0, 0.24, 3.93, 2.01, 0.236, 1.14, 0x74624b);
-    tower.box(0, 0.13, 4.25, 2.26, 0.15, 1.44, 0x6b5b4d);
-    tower.add(mill);
-    for (let i = 0; i < 4; i++) {
-        const a = i * PI / 2;
-        const point = (r, w) => [r * cos(a) - w * sin(a), r * sin(a) + w * cos(a), 0];
-        rod(sails, point(0, 0), point(8.88, 0), 0.095, 0x91674a, 0.065);
-        rod(sails, point(1.4, 1.26), point(8.88, 1.26), 0.056, 0xdec8a5);
-        // Leave sky visible between the shutters as the sail turns.
-        for (let j = 0; j < 16; j++) {
-            const r = 1.62 + j * 0.454;
-            sails.box(...point(r, 0.63), i % 2 ? 1.24 : 0.34, i % 2 ? 0.34 : 1.24, 0.048,
-                j % 3 ? 0xe7d3b1 : 0xf7e9d4);
-        }
-        for (const r of [1.4, 3.21, 5.03, 6.85, 8.86]) rod(sails, point(r, 0), point(r, 1.26), 0.044, 0xffefd7);
-    }
-    sails.blob(0, 0, 0, 0.41, 0.41, 0.35, iron, 0);
-    const shaft = node('Windshaft', mill, ...hub);
-    shaft.setLocalEulerAngles(-pitch, 0, 0);
-    const rotor = sails.add(shaft);
-    const bank = new Batch(), cover = new Batch();
-    bank.box(-23, -1.08, 0, 126, 1.4, 220, 0xffffff);
-    const track = new Batch();
-    track.box(0, -0.29, 0, 4.52, 0.435, 220, 0x645443);
-    track.add(set, undefined, false);
-    for (let i = 0; i < 84; i++) {
-        const z = random(-42, 42);
-        bank.blob(random(-96, -86), -1.93, z, random(3, 10), random(1.12, 2.06), 5, 0xffffff);
-        cover.blob(random(-96, -89), -0.63, z, 2.4, random(0.28, 1.3), 2.5, i % 2 ? 0x617331 : 0x42633b);
-    }
-    bank.add(set, grass, false);
-    for (let i = 0; i < 245; i++) {
-        const z = random(-51, 51);
-        cover.blob(random(-92, -83), 0.09, z, 0.84, random(0.4, 1.15), 0.82,
-            [0x6a6c38, 0x406132, 0x406346, 0x926038][i % 4], 0.32, 4, 7);
-    }
-    // Clumps at different distances give the pond a near bank, islets and a
-    // broken reflection of the sky. Each stalk has a different lean.
-    const reeds = new Batch(), pads = new Batch();
-    for (let j = 0; j < 80; j++) {
-        const x = random(-126, -98), z = random(-16, 16);
-        const height = random(0.48, 1.8);
-        pads.blob(x, -1.27, z, 0.74, 0.169, 0.7, 0x473825);
-        for (let k = 0; k < 34; k++) {
-            const dx = random(-0.8, 0.8), dz = random(-0.8, 0.8);
-            const y = -1.1 + height * random(0.6, 1.26);
-            const p = [x + dx, y, z + dz];
-            const c = [0x9e5727, 0x977435, 0x725229, 0xad6d32, 0x596830][k % 5];
-            rod(reeds, [x + dx * 0.4, -1.13, z + dz * 0.5], p, 0.036, c, 0.005, 3);
-            if (k % 5 === 0) rod(reeds, p, [p[0], y + 0.27, p[2]], 0.054, 0x753f1d, 0.042, 5);
-        }
-    }
-    for (let j = 0; j < 140; j++) {
-        const x = random(-132, -105), z = random(-16, 16);
-        for (let i = 0; i < 6; i++) {
-            pads.blob(x + random(-0.9, 0.9), -1.112, z + random(-0.76, 0.76),
-                0.24, 0.023, 0.21, i % 2 ? 0x536024 : 0x647433, 0.21, 3, 7);
-        }
-    }
-    pads.add(set, leaf);
-    const rushes = draw('Reeds', reeds.mesh(), leaf, set);
-    const reflect = waterReflection(set, [...mill.findComponents('render'), cover.add(set, leaf).render, rushes.render],
-        { x: -125, y: -1.13, width: 80, depth: 115, near: 8, far: 90, name: 'Pond', tint: [0.003, 0.005, 0.009, 0] });
+function millPond(set, grass, leaf, woodland) {
+    const { mill, rotor } = windmill(set);
+    const { scenery, material, water } = shoreline(set, grass, leaf, woodland);
+    const reflect = waterReflection(set, [...mill.findComponents('render'), ...scenery], {
+        x: -125, y: water, width: 80, depth: 115, near: 8, far: 90, name: 'Pond', material,
+        resolution: 896, clearColor: new pc.Color(0, 0, 0, 0), azimuth: opening.millAzimuth
+    });
     return (t) => {
         // The reference advances a quarter turn in 55 frames at 25 fps.
         rotor.setLocalEulerAngles(0, 0, 18 - (90 * 25 / 55) * t);
@@ -513,7 +408,7 @@ export function titleSets({ ties, steel, polished, timber, grass, leaf, ballast,
     const stage = node('Opening railway', app.root, 0, 0, opening.track);
     const pond = node('Mill pond', stage), overpass = node('Overbridge', stage), platform = node('Ffarquhar', stage);
     const { trees, bough } = woodland;
-    const rotate = millPond(pond, grass, leaf);
+    const rotate = withSeed(3099733278, () => millPond(pond, grass, leaf, woodland));
     withSeed(5615, () => bridge(overpass, trees(overpass), bough));
     withSeed(1358, () => station(platform, trees(platform)));
     withSeed(2669, () => cutting(overpass, trees(overpass), grass, leaf));
@@ -545,10 +440,13 @@ export function titleSets({ ties, steel, polished, timber, grass, leaf, ballast,
         const valley = inValley(t);
         const onBridge = (t >= opening.bridge && t < opening.station) || valley;
         const offset = valley ? 0 : onBridge ? -5.6 : 5.6;
-        if (trackOffset !== offset) {
+        // Include the sails and their moving shadows on the far bank.
+        const atMill = stage.enabled && t < opening.bridge;
+        const reach = onBridge ? 148 : atMill ? 85 : shadowDistance;
+        if (trackOffset !== offset || sun.light.shadowDistance !== reach) {
             trackOffset = offset;
-            sun.light.shadowDistance = onBridge ? 148 : shadowDistance;
-            sun.light.cascadeDistribution = onBridge ? 0.96 : cascadeDistribution;
+            sun.light.shadowDistance = reach;
+            sun.light.cascadeDistribution = onBridge ? 0.96 : atMill ? 0.7 : cascadeDistribution;
             grass.setParameter('secondTrackX', offset);
         }
         const roundhouse = t >= nextMorning && t < clockInsert;

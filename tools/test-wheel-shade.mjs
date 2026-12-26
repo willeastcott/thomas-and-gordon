@@ -14,11 +14,12 @@ try {
     await page.goto(server.resolvedUrls.local[0]);
     await page.waitForSelector('#stage[data-story="ready"]');
     await page.locator('#start').click();
-    const rows = await page.evaluate(async () => {
+    const { rows, motion } = await page.evaluate(async () => {
         const { app, canvas, texture } = await import('/src/engine.js');
         const audio = document.querySelector('audio');
         audio.pause();
-        Object.defineProperty(audio, 'currentTime', { get: () => 35.99 });
+        let time = 35.99;
+        Object.defineProperty(audio, 'currentTime', { get: () => time });
         const wheels = app.root.findComponents('render').filter((c) => c.entity.name.startsWith('TyreTw'));
         const white = texture(4, (g) => {
             g.fillStyle = '#fff';
@@ -28,12 +29,8 @@ try {
         const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
         ctx.canvas.width = canvas.width;
         ctx.canvas.height = canvas.height;
-        const capture = (angle, lookup) =>
+        const capture = () =>
             new Promise((resolve) => {
-                for (const { entity, meshInstances } of wheels) {
-                    entity.setLocalEulerAngles(angle, 0, 0);
-                    meshInstances[0].material.setParameter('wheelVisibility', lookup);
-                }
                 app.once('frameend', () => {
                     ctx.drawImage(canvas, 0, 0);
                     resolve(ctx.getImageData(0, 0, canvas.width, canvas.height).data);
@@ -42,8 +39,13 @@ try {
             });
         const rows = [];
         for (let angle = 0; angle <= 360; angle += 30) {
-            const a = await capture(angle, white);
-            const b = await capture(angle, map);
+            for (const { entity, meshInstances } of wheels) {
+                entity.setLocalEulerAngles(angle, 0, 0);
+                meshInstances[0].material.setParameter('wheelVisibility', white);
+            }
+            const a = await capture();
+            for (const { meshInstances } of wheels) meshInstances[0].material.setParameter('wheelVisibility', map);
+            const b = await capture();
             function dimming(x0, y0, x1, y1) {
                 let light = 0,
                     shaded = 0;
@@ -63,7 +65,30 @@ try {
                 contact: dimming(315, 484, 440, 516)
             });
         }
-        return rows;
+        // Isolate Gordon's coupling rod against the rear driver. Only the
+        // chassis lookup changes between the two frames, even in steam.
+        const rod = app.root.findByName('GearCoupling0');
+        const steel = rod.render.meshInstances[0].material;
+        const field = steel.getParameter('gearVisibility').data;
+        const motion = [];
+        for (const t of [229.12, 226.9, 229.12]) {
+            time = t;
+            steel.setParameter('gearVisibility', white);
+            const clear = await capture();
+            steel.setParameter('gearVisibility', field);
+            const shaded = await capture();
+            let before = 0, after = 0;
+            for (let y = 206; y < 406; y++) {
+                for (let x = 875; x < 984; x++) {
+                    const i = (y * canvas.width + x) * 4 + 1;
+                    if (clear[i] < 105 || clear[i] - shaded[i] < 8) continue;
+                    before += clear[i];
+                    after += shaded[i];
+                }
+            }
+            motion.push({ time, height: rod.getLocalPosition().y, dimming: Math.round(100 * (1 - after / before)) });
+        }
+        return { rows, motion };
     });
     console.table(rows);
     for (const key of ['top', 'contact']) {
@@ -72,6 +97,11 @@ try {
         assert(Math.max(...values) - Math.min(...values) < 6, key + ' shade rotated with the tyre');
     }
     assert(rows.every((row) => row.side < row.top && row.side < row.contact));
+    console.table(motion);
+    const [high, low, replay] = motion;
+    assert(high.height > low.height + 0.6 && low.dimming > 10);
+    assert(high.dimming > low.dimming + 6, 'The same rod should darken as it rises under the footplate');
+    assert.deepEqual(replay, high);
 } finally {
     await browser?.close();
     await server.close();

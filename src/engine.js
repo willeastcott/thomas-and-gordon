@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { engineFinish } from './livery.js';
 import { surfaceReflections, loadProbes } from './reflections.js';
-import { wheelShade } from './wheel-shade.js';
+import { wheelShade, gearShade } from './wheel-shade.js';
 
 export const { PI, sin, cos, sqrt, abs, min, max, floor } = Math;
 export const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -189,6 +189,7 @@ frame.update();
 
 const meshes = new Map();
 const shadeTyre = wheelShade(app.graphicsDevice);
+const shadeGear = gearShade(app.graphicsDevice);
 let aoEnabled = true, reflectionsEnabled = true;
 pc.meshoptInitialize({ decoder: MeshoptDecoder });
 // Start the transcoder alongside the opening download. PlayCanvas chooses
@@ -289,6 +290,7 @@ function registerModels(resource) {
         finish.aoMapUv = 0;
         finish.aoIntensity = aoEnabled ? 1 : 0;
         if (t.name.startsWith('Tyre')) shadeTyre(finish, t.name, t.getLocalPosition().x);
+        if (base === motionSteel) shadeGear(finish);
         finish.update();
         meshes.set(t.name, { mesh, pivot: t.getLocalPosition().clone(), material: finish });
     }
@@ -346,7 +348,7 @@ turnedSteel.getShaderChunks().set(
         #ifdef POLISHED_MOTION
             // The broad faces of the rods cross the horizon together. A
             // softer reflection here keeps the whole linkage from flashing.
-            float face = smoothstep(0.74, 0.97, abs(vNormalW.x));
+            float face = smoothstep(0.74, 0.97, abs(dot(vNormalW.xz, gearFrame.zw)));
             float band = 1.0 - smoothstep(0.0, 0.19+blur, abs(ray.z - 0.48*h - 0.19));
             vec3 soft = mix(vec3(0.23,0.27,0.32), vec3(0.72,0.78,0.84), smoothstep(-0.25,0.10,h));
             reflected = mix(reflected, soft + 0.46*band, 0.78*face);

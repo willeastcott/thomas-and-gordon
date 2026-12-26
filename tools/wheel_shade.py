@@ -1,10 +1,10 @@
-"""Light reaching the steel tyres from the fixed chassis and rail, in axle space."""
+"""Light reaching steel tyres and Gordon's outside motion, in chassis space."""
 from pathlib import Path
 from base64 import b64encode
 import json
 
 import numpy as np
-from scipy.ndimage import gaussian_filter1d
+from scipy.ndimage import gaussian_filter, gaussian_filter1d
 import warp as wp
 
 project = Path(__file__).resolve().parents[1]
@@ -33,7 +33,7 @@ def visibility(scene: wp.uint64, points: wp.array(dtype=wp.vec3),
     result[i] = 1.0 - total / 512.0
 
 
-def fixed_geometry(names):
+def fixed_geometry(names, phase=0):
     vertices, faces = [], []
 
     def add(v, f):
@@ -42,7 +42,14 @@ def fixed_geometry(names):
 
     for name in names:
         with np.load(source / (name + '.npz')) as part:
-            add(part['v'], part['f'])
+            v = part['v']
+            if phase and name.startswith('Gw'):
+                with np.load(source / ('Tyre' + name + '.npz')) as tyre:
+                    rim = tyre['v'][:, 1:]
+                axis = (rim.min(0) + rim.max(0)) / 2
+                c, s = np.cos(phase), np.sin(phase)
+                v[:, 1:] = (v[:, 1:] - axis) @ [[c, s], [-s, c]] + axis
+            add(v, part['f'])
 
     # The rail is continuous. Average the sleepers and ballast to a plane
     # so their individual shadows cannot travel along with the locomotive.
@@ -89,6 +96,39 @@ def wheel_rows(prefix, fixed, rows, lookup):
         lookup[path.stem] = [indices[0], indices[-1]]
 
 
+def motion_field():
+    # Four lateral slices through the swept volume, packed into RGBA.
+    # Both sides have the same frame and wheels. Omit the motion itself,
+    # including the guides, so it never samples a shadow of its rest pose.
+    w, h = 96, 20
+    aft, up, spacing = -4.6, 0.2, 1/12
+    inner, pitch = 1.24, 0.15
+    z, y, x = np.indices((h, w, 4))
+    grid = np.stack((inner + x*pitch, aft + (y+.5)*spacing, up + (z+.5)*spacing), axis=-1)
+    points = grid.reshape(-1, 3)
+    # Under a running plate the opening overhead and the light escaping
+    # past the wheels both affect how much sky the polished steel picks up.
+    normals = np.repeat([[0,0,1], [1,0,0], [-1,0,0]], len(points), axis=0)
+    origins = wp.array(np.tile(points, (3,1)), dtype=wp.vec3)
+    directions = wp.array(normals, dtype=wp.vec3)
+    result = wp.empty(len(normals), dtype=float)
+    field = np.zeros(len(points))
+    drivers = ['Gw0', 'Gw1', 'Gw2']
+    parts = ['Gordon', 'Gframe', *drivers, *('Tyre'+d for d in drivers)]
+    # Average the spokes and balance weights so no stationary spoke pattern
+    # can appear on the rods as they pass the driving wheels.
+    phases = np.arange(7) * (2*np.pi / 7)
+    for phase in phases:
+        mesh = fixed_geometry(parts, phase)
+        wp.launch(visibility, dim=len(normals), inputs=[mesh.id, origins, directions, result])
+        field += np.array([.55, .22, .23]) @ result.numpy().reshape(3, -1)
+    field = gaussian_filter(field.reshape(h, w, 4)/len(phases), (.68, .68, 0))
+    assert field[-4, 50, 0] < field[8, 50, 0], 'The footplate should shade the upper rods'
+    data = np.uint8(np.rint(np.clip(field, 0, 1)*255))
+    return dict(width=w, height=h, origin=[aft, up], extent=[w*spacing, h*spacing],
+                inner=inner, pitch=pitch, rgba=b64encode(data.tobytes()).decode())
+
+
 def bake():
     rows, lookup = [], {}
     wheel_rows('T', ['Thomas'], rows, lookup)
@@ -99,9 +139,9 @@ def bake():
     # Inline the small linear lookup as bytes, avoiding browser colour
     # conversion and additional network requests in the standalone player.
     target = project / 'src' / 'wheel-shade.json'
-    target.write_text(json.dumps(dict(width=width, height=len(rows), rows=lookup,
-                       rgba=b64encode(data.tobytes()).decode()), indent=2)+'\n', encoding='utf8')
-    print('Baked chassis and rail visibility for', len(rows), 'tyres.')
+    target.write_text(json.dumps(dict(width=width, height=len(rows), rows=lookup, gear=motion_field(),
+                       rgba=b64encode(data.tobytes()).decode()), indent=2)+'\n', encoding='utf8', newline='\n')
+    print('Baked chassis and rail visibility for', len(rows), "tyres and Gordon's valve gear.")
 
 
 if __name__ == '__main__':

@@ -175,6 +175,10 @@ try {
             pose(t);
             if (!valley.enabled || camera.camera.farClip < 400 || river.enabled !== (t < chase))
                 throw Error('Missing horizon or incorrect river reflection at ' + t);
+            const [x, z, ax, az] = app.graphicsDevice.scope.resolve('gearFrame').getValue();
+            const origin = engine.getPosition(), axle = engine.right;
+            if (Math.hypot(x - origin.x, z - origin.z, ax - axle.x, az - axle.z) > 0.0002)
+                throw Error('Valve gear shade lost the chassis on the bend at ' + t);
             for (const w of wheels) {
                 // Thomas has individual wheel pivots. Gordon's are on the axle centreline.
                 const offset = w.name.startsWith('Tw') ? Math.sign(w.getLocalPosition().x) * 1.065 : 0;
@@ -359,6 +363,13 @@ try {
         const nearest = reeds.meshInstances[0].aabb.getMin().x - pond.entity.getPosition().x;
         if (!reeds.layers.includes(pond.layers[0]) || pond.nearClip >= nearest)
             throw Error('All reed clumps must be in the pond reflection');
+        const millParts = app.root.findByName('Windmill').findComponents('render');
+        const foliage = app.root.findByName('Mill pond').findComponents('render').filter(
+            (r) => r.meshInstances.some((mi) => mi.material.alphaTest > 0)
+        );
+        if (pond.clearColor.a !== 0 || !foliage.length ||
+            [...millParts, ...foliage].some((r) => !r.layers.includes(pond.layers[0])))
+            throw Error('The pond must reflect the mill and leaf sprays with sky visible between them');
         const shadows = [6, opening.bridge, opening.station, 16, 192].map((t) => {
             pose(t);
             return sun.light.shadowDistance;
@@ -756,7 +767,8 @@ try {
                 motion.length === 21 &&
                 motion.every(
                     ({ meshInstances: [{ material: m }] }) =>
-                        m.metalness >= 0.94 && m.gloss >= 0.84 && m.aoMap && m.getShaderChunks().has('reflectionEnvPS')
+                        m.metalness >= 0.94 && m.gloss >= 0.84 && m.aoMap && m.getShaderChunks().has('reflectionEnvPS') &&
+                        m.getParameter('gearVisibility')?.data.width === 96
                 ),
             wheelMounts: tyres.every(
                 ({ entity, meshInstances }) =>
@@ -804,7 +816,7 @@ try {
         };
     });
     const [mill, bridge, station, revisit, story] = result.shadows;
-    assert(bridge > 130 && bridge === revisit && mill === station && mill === story && story < bridge);
+    assert(bridge > 130 && bridge === revisit && mill > 72 && mill < bridge && station === story && story === 54);
     assert(result.branch && result.stopped && Math.abs(result.slip) < 0.0001, JSON.stringify(result));
     assert(result.departure, 'The coaches must start in the yard and Thomas must reach the ramp on the arrival cue');
     assert(result.wheelError < 0.03, 'A driving tyre is off centre on the turnout by ' + result.wheelError);
