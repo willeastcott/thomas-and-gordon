@@ -19,7 +19,7 @@ const intro = new Set([
     'Thomas', 'TWhistle', 'TLid', 'TBuffer', 'Tr0', 'Tr1', 'TeyeL', 'TeyeR', 'Tsour',
     'ThomasGlass', 'TCrew', 'TDriver', 'TFireman',
     'TeakCoach', 'TeakCoachGlass', 'TeakAxle', 'Annie', 'Clarabel',
-    'SignalBox', 'Bench', 'Driver', 'Lady', 'LadyArm', 'LadyLeg'
+    'SignalBox', 'Bench', 'PersonBoy', 'PersonStation', 'PersonRose', 'PersonRoseArm', 'PersonStockingLeg'
 ]);
 for (let i = 0; i < 6; i++) {
     intro.add('Tw' + i);

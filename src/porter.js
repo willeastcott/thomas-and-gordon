@@ -1,5 +1,5 @@
-import { Batch, node, draw, part, matte, PI, cos, sin, range, clamp } from './engine.js';
-import { figure, walk } from './boarding.js';
+import { Batch, node, draw, matte, PI, cos, sin, range, clamp } from './engine.js';
+import { figure, walk } from './people.js';
 import { breezeTime } from './weather.js';
 
 function wheelset() {
@@ -34,9 +34,7 @@ function wheelset() {
 // The clear aisle runs behind the benches and cast-iron canopy pillars.
 export function luggageBarrow(town, contact) {
     const cart = node('Luggage barrow', town);
-    const { body, limbs } = figure('Porter', cart, 0, 0, 0, 0);
-    const head = part('PorterHead', body);
-    part('PorterSmile', head, 0, -1.539, 0).setLocalScale(1, 0.16, 1);
+    const { limbs, head } = figure('staff', cart);
     contact(cart, 1.37, 1.28, 2.45, 0.006);
     contact(cart, 0, 0.69, 0.88, 0.005);
     const load = new Batch();

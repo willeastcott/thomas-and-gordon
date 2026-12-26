@@ -77,11 +77,25 @@ for i,coach in enumerate(('Annie','Clarabel')):
         reverse=i and name=='TeakCoachGlass'
         teak.append((name,[0,0,dz-i*11.1],[-1,1,-1] if reverse else [1,1,1]))
 check('branch train',teak)
-for name in ('Man','Lady'):
-    check(name,[name,*[(name+limb,[0,0,0],[side,1,1]) for limb in ('Arm','Leg') for side in (-1,1)]])
-for name in ('Clerk','Visitor','Porter'):
-    check(name,[name,name+'Head',name+'Smile',*[(name+limb,[0,0,0],[side,1,1])
-          for limb in ('Arm','Leg') for side in (-1,1)]])
+cast = json.loads((Path(__file__).parent/'people/cast.json').read_text())
+extras = {node['name']:node.get('extras',{}) for node in glb['nodes']}
+for key,actor in cast.items():
+    if 'pose' not in actor:
+        role = key[1:].lower()
+        assert extras[key[0]+'Crew'][role]==key  # Checked in the cab above.
+        continue
+    name = 'Person'+key.capitalize()
+    rig = extras[name]['figure']
+    assembled = [name]
+    if actor['pose'] in ('walk','laugh','work'):
+        assembled.extend((rig[limb],[0,0,0],[side,1,1]) for limb in ('arm','leg') for side in (-1,1))
+    if actor['pose'] in ('laugh','work'): assembled.append(rig['head'])
+    if actor['pose']=='laugh': assembled.append(rig['smile'])
+    if actor['pose']=='signal': assembled.append(rig['flag'])
+    if actor['pose']=='walk':
+        assert rig['passenger'] and rig['skirt']==bool(actor.get('hem'))
+        assembled.append((rig['bag'],[0,0,0],[-1,1,1]))
+    check(name,assembled)
 check('wagons',[(name,[0,0,j*7.086],[1,1,1]) for j in range(2) for name in ('Mineral','MineralLoad')])
 check('platform ends',['Station',*[('Ramp',[s*4.6485,0,end*4],[s,1,end])
                                   for s in (-1,1) for end in (-1,1)]])
@@ -94,7 +108,7 @@ check('wayside',[('Wayside',[-7.66,0,23.89],[1,1,1]),
                  *[('Platform',[-1.8915,0,4+8*i],[-1,1,1]) for i in range(8)],
                  ('Ramp',[-1.8915,0,0],[-1,1,-1]),('Ramp',[-1.8915,0,64],[-1,1,1])])
 check('sheds',[('Shed',[x,0,0],[.73,1,1]) for x in [-5.6,0,5.6]])
-for pair in [('Flag','Guard'),('Mill','Sails'),('Clock','Hour','Minute'),('Signal','Arm')]:
+for pair in [('Mill','Sails'),('Clock','Hour','Minute'),('Signal','Arm')]:
     check(pair[0],pair)
 for name in parts.keys()-tested:
     check(name,[name])

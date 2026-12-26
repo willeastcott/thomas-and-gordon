@@ -33,26 +33,14 @@ export function coachReflections() {
         'Sails',
         'Bridge',
         'Ramp',
-        'Guard',
-        'Man',
-        'Lady',
-        'LadyArm',
-        'LadyLeg',
+        'Flag',
         'Boarding passengers',
-        'ManArm',
-        'ManLeg',
         'Suitcases',
         'Barrow axle',
-        'Porter',
-        'PorterArm',
-        'PorterLeg',
-        'PorterHead',
-        'PorterSmile',
         'Gull',
         'Wing',
         'Primaries',
         'Feet',
-        'Driver',
         'Mineral',
         'MineralLoad'
     ]);
@@ -89,7 +77,8 @@ export function coachReflections() {
     function register(names) {
         for (const component of app.root.findComponents('render')) {
             if (names.includes(component.entity.name)) windows.push(component.meshInstances[0]);
-            if (scenery.has(component.entity.name) && !component.layers.includes(layer.id)) {
+            const name = component.entity.name;
+            if ((name.startsWith('Person') || scenery.has(name)) && !component.layers.includes(layer.id)) {
                 component.layers = [...component.layers, layer.id];
             }
         }

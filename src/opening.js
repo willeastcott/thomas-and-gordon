@@ -1,6 +1,6 @@
 import * as pc from 'playcanvas';
 import { app, Batch, camera, col, draw, node, paint, part, PI, cos, sin, random, rod, texture, sun, withSeed } from './engine.js';
-import { figure } from './boarding.js';
+import { figure } from './people.js';
 import { opening, inValley, nextMorning, clockInsert } from './direction.js';
 import { platformFence } from './platforms.js';
 import { forecourt } from './forecourt.js';
@@ -157,35 +157,7 @@ function bridge(set, tree, bough) {
         stonework.box(i * 0.82, 7.166, 11.283, 0.808, 0.106, 0.78, flags[(i + 28) % 4]);
     }
     for (const x of [-10.8, 5.5]) stonework.box(x, 2.8, 13.42, 2.8, 7.1, 5.97, 0x79644a);
-    const boy = new Batch();
-    // Round off the turned wooden limbs where they meet at an angle.
-    const joint = ([x, y, z], r, colour) => {
-        for (let i = 0; i < 6; i++) {
-            const a = i * PI / 6, b = (i + 1) * PI / 6;
-            rod(boy, [x, y + r * cos(a), z], [x, y + r * cos(b), z], r * sin(a), colour, r * sin(b), 12);
-        }
-    };
-    for (const s of [-1, 1]) {
-        const leg = 0.116 * s;
-        rod(boy, [leg, 0.135, 0], [leg, 0.685, 0], 0.066, 0xdeb18e, 0.084, 12);
-        rod(boy, [leg, 0.082, -0.136], [leg, 0.082, 0.032], 0.078, iron, 0.081, 12);
-        joint([leg, 0.082, 0.032], 0.082, iron);
-        joint([leg, 0.082, -0.136], 0.079, iron);
-        rod(boy, [leg, 0.095, 0], [leg, 0.284, 0], 0.07, 0x353039, 0.079, 12);
-        rod(boy, [leg, 0.557, 0], [leg, 0.923, -0.018], 0.105, 0x332c28, 0.128, 12);
-        const shoulder = [0.162 * s, 1.332, -0.067], elbow = [0.276 * s, 1.265, -0.297];
-        joint(shoulder, 0.103, 0x344055);
-        joint(elbow, 0.083, 0x344055);
-        rod(boy, shoulder, elbow, 0.101, 0x344055, 0.081);
-        rod(boy, elbow, [0.238 * s, 1.354, -0.557], 0.079, 0x3f5069, 0.066);
-        boy.blob(0.238 * s, 1.346, -0.586, 0.073, 0.064, 0.098, 0xe7b690, 0.04);
-    }
-    rod(boy, [0, 0.891, -0.008], [0, 1.354, -0.083], 0.239, 0x394659, 0.213, 14);
-    rod(boy, [0, 1.303, -0.083], [0, 1.438, -0.114], 0.219, 0x394659, 0.107, 14);
-    rod(boy, [0, 1.424, -0.11], [0, 1.47, -0.13], 0.125, ivory, 0.115);
-    boy.blob(0, 1.578, -0.157, 0.162, 0.176, 0.168, 0xb65320, 0.04);
-    boy.blob(0, 1.72, -0.168, 0.179, 0.091, 0.197, 0x323d53, 0.035);
-    boy.add(set).setLocalPosition(-2.735, 7.221, 11.303);
+    figure('boy', set, -2.735, 7.221, 11.303, 180);
     bicycle(stonework, -1.156, 7.244, 11.349);
     stonework.add(set);
     part('SignalBox', set, 7.65, -0.34, -15.21).setLocalScale(0.946, 0.818, 1.35);
@@ -383,8 +355,8 @@ function station(set, tree) {
     nameBoard(set, -6.184, 4.798, 3.5, 5.82);
     nameBoard(set, -3.251, 3.43, 16.8, 3.6);
     for (const s of [-1, 1]) yard.box(-3.33, 2.43, 16.8 + s * 1.24, 0.13, 2.67, 0.13, green);
-    part('Driver', set, -4.57, 1.12, 2.66, 94);
-    figure('Lady', set, -4.6, 1.12, 4, 136);
+    figure('station', set, -4.57, 1.12, 2.66, 94);
+    figure('rose', set, -4.6, 1.12, 4, 136);
     for (const [x, z] of [[15.74, 13.7], [9, -32], [-1.87, 26]]) lamp(yard, x, z);
     lorry(set);
     withSeed(3105, () => forecourt(set, yard));

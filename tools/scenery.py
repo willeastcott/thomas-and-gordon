@@ -6,8 +6,6 @@ stone=paint('Bath stone','D9B687')
 plaster=paint('Plaster','F4E2BE')
 platform=paint('Platform','AA9D8F')
 wood=paint('Bench','97441D')
-uniform=paint('Serge','223557')
-skintone=paint('Peach','E2A076')
 def window(x,y,z,w,h,axis=1):
     p=[y,z]
     d=[w,h]
@@ -211,61 +209,6 @@ for x in (-1,1):
 for i in range(3):
     box('Slat',(0,i*.174-.182,.552),(2.664,.149,.061),wood,.017)
     box('Slat',(0,.21,.705+i*.164),(2.664,.053,.131),wood,.017)
-for i,(title,jacket,trouser) in enumerate((('Guard',uniform,graphite),('Driver',shade,uniform),('Lady',lake,claret),('Man',wood,slate),
-        ('Clerk',wood,slate),('Visitor',lake,claret),('Porter',uniform,graphite))):
-    start('10   '+title,(i*2,-25,0))
-    group(title)
-    walking_parts=[]
-    for s in (-1,1):
-        leg=[cyl('Trouser',(s*.115,0,.478),.103,.837,trouser,Z,.027,12),
-             oval('Shoe',(s*.117,-.056,.092),(.125,.21,.096),black,12)]
-        if s==1 and i==0: continue
-        arm=[link('Sleeve',(s*.234,0,1.397),(s*.325,-.086,.929),.086,jacket,.035,12),
-             sph('Hand',(s*.328,-.096,.899),.082,skintone,12)]
-        if i>=2:
-            sph('Coat shoulder',(s*.233,0,1.386),.092,jacket,12)
-            walking_parts.extend(leg+arm)
-            if s==1:
-                # The rig mirrors this side in PlayCanvas. Blender keeps
-                # the left sleeve and shoe in the assembled figure too.
-                register(title+'Leg',leg,(.115,0,.845))
-                register(title+'Arm',arm,(.234,0,1.397))
-    oval('Coat',(0,0,1.173),(.296,.186,.421),jacket,16)
-    cyl('Jacket',(0,0,.986),.268,.256,jacket,Z,.039,16).scale.y=.683
-    if i in (2,5): turn('Skirt',(0,0,0),[(.379,.291),(.249,1.054)],claret,Z,16)
-    for j in range(3): sph('Button',(0,-.188,1.037+j*.139),.023,gold,8)
-    sph('Neck',(0,0,1.54),.12,skintone,12)
-    if i>=4:
-        detail('laughter')
-        continue
-    oval('Head',(0,0,1.717),(.196,.186,.226),skintone,16)
-    sph('Nose',(0,-.179,1.689),.043,skintone,12)
-    wire('Smile',[(t*.061,-.171+.018*t*t,1.627+.017*t*t) for t in arc(-1,1,10)],.007,mouth)
-    for s in (-1,1):
-        oval('Ear',(s*.189,0,1.702),(.037,.038,.06),skintone,12)
-        sph('Eye',(s*.078,-.169,1.739),.018,graphite,12)
-        link('Brow',(s*.048,-.169,1.788),(s*.108,-.14,1.781),.009,black)
-        link('Collar',(s*.095,-.123,1.512),(s*.031,-.162,1.437),.025,ivory)
-    if i!=2:
-        slab('Tie',[(-.036,1.455),(0,1.49),(.036,1.455),(.016,1.425),(.056,1.278),(0,1.223),(-.056,1.278),(-.016,1.425)],-.193,-.17,red if not i else black,1)
-        box('Belt',(0,-.18,.997),(.354,.013,.043),black,.004)
-        box('Buckle',(0,-.203,.997),(.067,.017,.05),brass,.012)
-    cyl('Brim',(0,-.035,1.876),.226 if i!=2 else .315,.041,black if i!=2 else cream,Z,.008,20)
-    cyl('Hat',(0,0,1.941),.211,.154,jacket if i<3 else graphite,Z,.034,20)
-    if i<2:
-        cyl('Cap band',(0,0,1.916),.219,.026,black)
-        cyl('Badge',(0,-.216,1.964),.034,.017,brass,Y)
-        box('Pocket',(-.163,-.166,1.349),(.104,.033,.061),graphite,.014)
-        box('Badge',(-.163,-.187,1.38),(.121,.017,.023),brass)
-    if walking_parts:
-        register(title,[o for o in C.objects if o not in walking_parts])
-    if i==0:
-        sph('Shoulder',(.218,0,1.401),.111,jacket,20)
-        group('Flag',(.233,0,1.401))
-        link('Sleeve',(.23,0,1.401),(.76,0,1.401),.095,jacket,.019)
-        sph('Hand',(.774,0,1.401),.101,skintone)
-        cyl('Stick',(.789,0,1.767),.026,1.081,wood)
-        box('Flag',(1.18,0,2.031),(.805,.047,.525),paint('Go','13BA56'),.031)
 
 start('11   Stone road bridge',(1,36,0))
 group('Bridge')

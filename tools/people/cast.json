@@ -1,0 +1,22 @@
+{
+    "rose": {"pose": "walk", "coat": "b33742", "accent": "7f263c", "hat": "ffe2ad", "hair": "623320", "skin": "f2bd92", "style": "flower", "hem": 0.392},
+    "teal": {"pose": "walk", "coat": "25736e", "accent": "19434f", "hat": "23514c", "hair": "352723", "skin": "bd805c", "style": "bow", "hem": 0.339, "breadth": 0.191},
+    "ochre": {"pose": "walk", "coat": "db9040", "accent": "613639", "hat": "ffe5bd", "hair": "3c2b25", "skin": "995d40", "style": "band", "hem": 0.392, "breadth": 0.204},
+    "violet": {"pose": "walk", "coat": "725084", "accent": "43314f", "hat": "b5a2bd", "hair": "a59c90", "skin": "e9a781", "style": "bow", "hem": 0.339},
+    "navy": {"pose": "walk", "coat": "304365", "accent": "a3362f", "hat": "302a2b", "hair": "49392f", "skin": "e2a076", "style": "specs", "moustache": true, "breadth": 0.203},
+    "moss": {"pose": "walk", "coat": "556139", "accent": "c98d36", "hat": "685642", "hair": "40271e", "skin": "ab694b", "style": "cap", "moustache": true, "breadth": 0.19},
+    "tweed": {"pose": "walk", "coat": "97512c", "accent": "24414b", "hat": "493633", "hair": "583524", "skin": "f1ba8b", "style": "whiskers", "moustache": true},
+    "grey": {"pose": "walk", "coat": "54616b", "accent": "872d36", "hat": "212933", "hair": "a6a198", "skin": "e19f75", "style": "bowler"},
+    "clerk": {"pose": "laugh", "coat": "964623", "accent": "892634", "hat": "302a2b", "hair": "3a2c22", "skin": "c58b68", "style": "specs", "breadth": 0.192},
+    "visitor": {"pose": "laugh", "coat": "b33936", "accent": "892634", "hat": "ffe2ad", "hair": "5e3824", "skin": "eab48f", "style": "flower", "hem": 0.392, "breadth": 0.206},
+    "porter": {"pose": "laugh", "coat": "243451", "accent": "edaf48", "hair": "3a2c22", "skin": "d29c76", "style": "uniform", "breadth": 0.21},
+    "staff": {"pose": "work", "coat": "253e68", "accent": "a73329", "hair": "56342b", "skin": "c5865f", "style": "uniform", "breadth": 0.19},
+    "guard": {"pose": "signal", "coat": "1f2c46", "accent": "ac3832", "hair": "45352f", "skin": "e2a076", "style": "uniform", "moustache": true},
+    "station": {"pose": "stand", "coat": "304969", "accent": "a93228", "hair": "76432e", "skin": "efb486", "style": "uniform"},
+    "reader": {"pose": "read", "coat": "54616b", "accent": "872d36", "hat": "212933", "hair": "a6a198", "skin": "e6ae86", "style": "specs", "moustache": true},
+    "boy": {"pose": "lean", "coat": "394659", "accent": "344055", "hat": "323d53", "hair": "b65320", "skin": "e7b690", "style": "cap"},
+    "TDriver": {"skin": "dea079", "hair": "55332a"},
+    "TFireman": {"skin": "f1b489", "hair": "9b4a29"},
+    "GDriver": {"skin": "d99568", "hair": "564d49"},
+    "GFireman": {"skin": "a76242", "hair": "322521"}
+}

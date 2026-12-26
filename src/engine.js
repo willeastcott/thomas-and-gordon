@@ -265,7 +265,7 @@ export function useScenery(material) {
 }
 
 function registerModels(resource) {
-    const ranges = new Map(resource.data.gltf.nodes.map(n => [n.name, n.extras?.facing]));
+    const extras = new Map(resource.data.gltf.nodes.map(n => [n.name, n.extras]));
     const template = resource.instantiateRenderEntity();
     for (const render of template.findComponents('render')) {
         const t = render.entity;
@@ -284,7 +284,7 @@ function registerModels(resource) {
         if (t.name.startsWith('Tyre')) shadeTyre(finish, t.name, t.getLocalPosition().x);
         if (base === motionSteel) shadeGear(finish);
         finish.update();
-        meshes.set(t.name, { mesh, pivot: t.getLocalPosition().clone(), material: finish, facing: ranges.get(t.name) });
+        meshes.set(t.name, { mesh, pivot: t.getLocalPosition().clone(), material: finish, extras: extras.get(t.name) });
     }
     template.destroy();
 }
@@ -298,7 +298,7 @@ export async function loadIntro(progress) {
 // Keep a successful download if the other request needs retrying.
 let railway, atlas;
 export async function loadStory(progress) {
-    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb?v=facing', progress)
+    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb?v=people', progress)
         .catch((error) => { railway = null; throw error; });
     atlas ??= loadProbes(app.graphicsDevice).catch((error) => { atlas = null; throw error; });
     const [resource, probes] = await Promise.all([railway, atlas]);
@@ -432,12 +432,15 @@ function surface(name) {
     if (name.startsWith('Coach') || ['TeakCoach', 'Annie', 'Clarabel'].includes(name)) return lacquer;
     if (name === 'Gface') return gordonFace;
     if (name.includes('eye')) return eyes;
-    return /^[GT][a-z]+$/.test(name) && !['Guard', 'Tank'].includes(name) ? china : matte;
+    return /^[GT][a-z]+$/.test(name) && name !== 'Tank' ? china : matte;
+}
+export function modelExtras(name) {
+    return meshes.get(name).extras;
 }
 export function part(name, parent, x = 0, y = 0, z = 0, rot = 0) {
-    const { mesh, pivot, material, facing } = meshes.get(name);
+    const { mesh, pivot, material, extras } = meshes.get(name);
     const e = draw(name, mesh, material, parent, x + pivot.x, y + pivot.y, z + pivot.z, !name.endsWith('Glass'));
-    if (facing) selectFacing(e.render.meshInstances[0], camera.camera, facing);
+    if (extras?.facing) selectFacing(e.render.meshInstances[0], camera.camera, extras.facing);
     if (rot) e.setLocalEulerAngles(0, rot, 0);
     return e;
 }

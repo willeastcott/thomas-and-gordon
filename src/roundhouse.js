@@ -3,7 +3,7 @@ import { app, Batch, cos, draw, matte, node, paint, part, PI, random, range, rod
 import { shedReflections } from './reflections.js';
 import { shedFrontZ, turntableZ } from './buffers.js';
 import { depotTrack, gauge, polished, timber } from './track.js';
-import { figure } from './boarding.js';
+import { figure } from './people.js';
 import { nextMorning } from './direction.js';
 
 // The table pin is the origin of the whole set. Local -Z goes into road
@@ -505,9 +505,7 @@ function operator(set) {
         if (i % 4 === 0) rod(rim, handle(a), [0, 0, 0], 0.025, iron);
     }
     const wheel = draw('Handwheel', rim.mesh(), matte, set, x, 1.19, z + 0.37);
-    const { body, limbs } = figure('Porter', set, x, -0.086, z - 0.105, 0);
-    const head = part('PorterHead', body);
-    part('PorterSmile', head, 0, -1.539, 0).setLocalScale(1, 0.13, 1);
+    const { limbs, head } = figure('staff', set, x, -0.086, z - 0.105);
     // Keep both hands on the rim through the travel of the control.
     // Once the lock drops, the operator looks up towards the road.
     return (t, turn) => {

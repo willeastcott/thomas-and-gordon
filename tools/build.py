@@ -9,6 +9,7 @@ library = here / 'thomas' / 'base.py'
 exec(compile(library.read_text(encoding='utf-8'), str(library), 'exec'))
 sc.name = 'Thomas and Gordon'
 models = {}
+model_extras = {}
 origins = {}
 display = {}
 def register(name, objects, pivot=(0,0,0)):
@@ -120,7 +121,7 @@ detail('goods')
 detail('scenery')
 detail('teak')
 detail('wayside')
-detail('crew')
+detail('people/library')
 detail('occlusion')
 detail('livery')
 bpy.context.view_layer.update()
@@ -257,6 +258,8 @@ def pack():
                 pbrMetallicRoughness=dict(metallicFactor=0,roughnessFactor=.06,baseColorFactor=[1,1,1,.32]))
         doc['scenes'][0]['nodes'].append(len(doc['nodes']))
         doc['nodes'].append(dict(name=name,mesh=len(doc['meshes']),translation=axes(np.array([origins[name]]))[0].tolist()))
+        if name in model_extras:
+            doc['nodes'][-1]['extras'] = model_extras[name]
         doc['meshes'].append(dict(name=name,primitives=[dict(attributes=dict(POSITION=p,NORMAL=normal,COLOR_0=color,TEXCOORD_0=texcoords),indices=index,material=texture)]))
         if name in liveried:
             assert finish.shape==(count,2)

@@ -2,6 +2,7 @@ import * as pc from 'playcanvas';
 import { lidAngle } from './water.js';
 import { exhaust } from './exhaust.js';
 import { opening, pullingCoaches, reveal, runUp, nextMorning, onSiding, crossing, chaseEnd, inValley, alongside } from './direction.js';
+import { footplate } from './people.js';
 import { boarding } from './boarding.js';
 import { exchangeOut, performanceFor } from './reply.js';
 import { gust } from './weather.js';
@@ -200,29 +201,16 @@ function outsideMotion(base, engine, buffers) {
         barsUniform.setValue(gearBars);
     };
 }
-function footplate(tag, body) {
+function crewShift(tag, body) {
     const big = tag === 'G';
-    const crew = part(tag + 'Crew', body);
-    const driver = part(tag + 'Driver', crew);
-    const fireman = part(tag + 'Fireman', crew);
-    const neck = driver.getLocalPosition().clone();
+    const pose = footplate(tag, body);
     return (t) => {
-        // Change shifts at cuts. A stop for a signal, coupling or water
-        // still needs both men aboard, even when the wheels are stationary.
-        crew.enabled = big ? t >= nextMorning : (t >= 0 && t < nextMorning) || t >= 123.16;
-        if (!crew.enabled) return;
+        // Keep the crew aboard during stops for signals, coupling and water.
+        const onDuty = big ? t >= nextMorning : (t >= 0 && t < nextMorning) || t >= 123.16;
         const reverse = big
             ? range(t, exchangeOut - 1, exchangeOut) - range(t, coupling, coupling + 1.4)
             : range(t, 313.65, 314.62) - range(t, clearTime - 0.3, forwardTime + 0.25);
-        // Keep the driver's head just inside the sash on the straight.
-        // Lean out as he turns to see past the bunker or tender.
-        const lean = 0.105 * reverse + 0.022 * sin(t * 0.83);
-        driver.setLocalPosition(neck.x + lean, neck.y - 0.028 * reverse, neck.z);
-        driver.setLocalEulerAngles(1 + 6 * reverse + 1.5 * sin(t * 1.4), 6 + 130 * reverse + 5 * sin(t * 0.83), -4 - 10 * reverse);
-        // The fireman watches the door and glances up at the controls.
-        const glance = (t + (big ? 5 : 0)) % 12;
-        const up = range(glance, 3, 3.8) - range(glance, 5.2, 6);
-        fireman.setLocalEulerAngles(41 - 22 * up + 3 * sin(t * 1.5), (big ? 39 : 62) - 13 * up + 4 * cos(t * 0.71), -3);
+        pose(t, onDuty, reverse);
     };
 }
 
@@ -233,7 +221,7 @@ function locomotive(tag) {
     const engine = part(big ? 'Gordon' : 'Thomas', body);
     part(tag + 'Whistle', body);
     part(big ? 'GordonGlass' : 'ThomasGlass', body);
-    const crew = footplate(tag, body);
+    const crew = crewShift(tag, body);
     const buffers = part(big ? 'TenderBuffer' : 'TBuffer', body);
     const lid = big ? null : part('TLid', body);
     const wheels = Array.from({ length: big ? 3 : 6 }, (_, i) => wheelset(tag + 'w' + i, base));

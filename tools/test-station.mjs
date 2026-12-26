@@ -406,15 +406,51 @@ try {
         const slip = next.z - start.z - axle.getPosition().y * Math.atan2(Math.sin(rotation), Math.cos(rotation));
         const stopped = roll(29).angle === roll(31).angle;
         pose(121);
-        const waitingPair = app.root.children.filter(
-            (e) => ['Man', 'Lady'].includes(e.name) && Math.abs(e.getPosition().z - 14) < 2
-        );
+        const passengers = app.root.children.filter(e => e.tags.has('passenger'))
+            .sort((a, b) => a.getPosition().z - b.getPosition().z);
+        // All of the platform scenes share one rig, including mirrored limbs.
+        // Check a repeated outfit, both pieces of luggage and the special poses.
+        const figures = app.root.findByTag('passenger');
+        const rose = figures.filter(e => e.name === 'PersonRose');
+        const meshes = figures.map(e => e.render.meshInstances[0].mesh);
+        if (rose.length < 3 || new Set(rose.map(e => e.render.meshInstances[0].mesh)).size !== 1 ||
+            new Set(meshes).size !== 8 || figures.some(e => e.children.filter(c => c.tags.has('limb')).length !== 4)) {
+            throw Error('Expected shared walking models at Ffarquhar and both story stations');
+        }
+        for (const name of ['PersonBag', 'PersonCase']) {
+            const bag = app.root.findByName(name);
+            if (!bag.parent.name.endsWith('Arm') || bag.getLocalPosition().length() > 0.001) {
+                throw Error(name + ' must swing with its owner’s arm');
+            }
+        }
+        for (const name of ['PersonBoy', 'PersonReader', 'PersonGuard', 'PersonStaffHead', 'PersonStation',
+            'PersonClerkSmile', 'PersonVisitorSmile', 'PersonPorterSmile', 'TDriver', 'TFireman', 'GDriver', 'GFireman']) {
+            if (!app.root.findByName(name)?.render.meshInstances[0].material.aoMap) {
+                throw Error('Missing baked figure or detail on ' + name);
+            }
+        }
+        const waitingPair = passengers.filter(e => Math.abs(e.getPosition().z - 14) < 2);
+        const stops = passengers.map(e => e.getPosition().clone());
+        const gaps = stops.slice(1).map((p, i) => p.z - stops[i].z);
+        const spread = stops.map(p => p.x);
+        if (passengers.length !== 15 || new Set(passengers.map(e => e.render.meshInstances[0].mesh)).size < 6 ||
+            Math.max(...spread) - Math.min(...spread) < 1 || Math.max(...gaps) - Math.min(...gaps) < 2 ||
+            !passengers.some(e => e.forward.z > 0.6) || !passengers.some(e => e.forward.z < -0.6)) {
+            throw Error('Expected distinct groups facing different directions on the platform');
+        }
+        for (const e of passengers.filter(e => e.tags.has('skirt'))) {
+            const mesh = e.render.meshInstances[0].mesh, p = [], indices = [];
+            mesh.getPositions(p);
+            mesh.getIndices(indices);
+            const hem = indices.filter(i => p[3 * i + 1] < 0.45);
+            if (!hem.length || hem.some(i => Math.abs(p[3 * i + 2]) > 0.2)) throw Error('Check skirt depth at rest');
+        }
         const waitingModels = new Set(waitingPair.map((e) => e.render.meshInstances[0].mesh));
         pose(194.85);
         const distinctPair =
             waitingPair.length === 2 && waitingModels.size === 2 && waitingPair.every((e) => e.parent === coaches[1]);
         const seated = () =>
-            coaches.reduce((n, c) => n + c.children.filter((e) => e.name === 'Man' || e.name === 'Lady').length, 0);
+            coaches.reduce((n, c) => n + c.children.filter((e) => e.tags.has('passenger')).length, 0);
         const closed = () => doors.every((d) => d.forward.z < -0.99999);
         const phases = [];
         for (const t of [191.87, 192.96, 194.85, 248, 191.87, 194.85]) {
@@ -422,18 +458,37 @@ try {
             phases.push([closed(), doors.filter((d) => d.forward.z > 0).length, seated()]);
         }
         let closureClear = true;
-        for (let i = 0; i < 111; i++) {
-            pose(192.82 + i / 60);
+        const entrances = [...doors].sort((a, b) => a.getPosition().z - b.getPosition().z);
+        const crossed = new Set();
+        for (let i = 0; i < 180; i++) {
+            const t = 191.87 + i / 60;
+            pose(t);
+            for (const [j, passenger] of passengers.entries()) {
+                const p = passenger.getPosition();
+                if (p.x < -2.7 || p.x > -1.5) continue;
+                const door = entrances[j];
+                if (door.forward.z <= 0 || Math.abs(p.z - door.getPosition().z - 0.626) > 0.08) {
+                    throw Error('Passenger ' + j + ' missed the open doorway at ' + t);
+                }
+                crossed.add(passenger);
+            }
+            if (t < 192.82) continue;
             for (const door of doors) {
                 if (door.forward.z > 0) continue;
                 const centre = door.getLocalPosition().z + 0.626;
                 closureClear &&= door.parent.children.some(
                     (e) =>
-                        (e.name === 'Man' || e.name === 'Lady') &&
+                        (e.tags.has('passenger')) &&
                         Math.abs(e.getLocalPosition().z - centre) < 0.5 &&
                         e.getLocalPosition().x > -0.95
                 );
             }
+        }
+        if (crossed.size !== doors.length) throw Error('Not all passengers walked through a door');
+        pose(46);
+        pose(121);
+        if (passengers.some((e, i) => !e.enabled || e.parent !== app.root || e.getPosition().distance(stops[i]) > 0.001)) {
+            throw Error('Platform groups changed after seeking back across the day change');
         }
         const impacts = [];
         for (const [t, a, b] of [
@@ -891,6 +946,7 @@ try {
         assert(impact.peak > 0.05 && impact.peak < 0.08 && impact.settled < 0.004, JSON.stringify(impact));
         assert(impact.error < 0.001, 'Buffer faces separated or intersected: ' + JSON.stringify(impact));
     }
+    console.log('Verified the shared cast, luggage anchors and baked occlusion on both crews and platform figures.');
     console.log('Verified 15 doors and passengers, reverse seeking, contact and recovery of both buffer pairs.');
     assert(result.gap > 0, 'The flag sweep must clear the train');
     assert(result.maxChange < 1e-6, 'Thomas must stay attached for the departure and run');

@@ -108,6 +108,7 @@ export function instanceBoarding(parts) {
     }
     const views = viewSlots();
     for (const items of groups.values()) {
+        if (items.length < 2) continue;
         const { mesh, material, node: source } = items[0];
         const entity = node(source.name.endsWith('Door') ? 'Express doors' : 'Boarding passengers');
         scaledNormals(material);

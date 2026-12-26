@@ -46,8 +46,9 @@ npm run dev
 | [src](src/) | PlayCanvas scene, camera, animation, lighting and controls |
 | [public/basis](public/basis/) | Basis Universal WebAssembly transcoder and license for the compressed AO maps |
 | [public/media](public/media/) | Cover, reflection atlas, narration and WebVTT captions, plus generated opening and story models |
-| [models](models/) | Editable Blender scene, full-precision glTF export, shared face rigs and checksums for the 145 master ambient occlusion maps |
+| [models](models/) | Editable Blender scene, full-precision glTF export, shared face rigs and checksums for the 161 master ambient occlusion maps |
 | [tools](tools/) | Blender model generation, lighting bakes, packaging, captures and tests |
+| [tools/people](tools/people/) | Shared Blender figures, costumes and poses for passengers, railway staff and both engine crews |
 | [docs](docs/) | Storyboard and production notes |
 
 After building, run `npm test` with Google Chrome installed. The tests cover the linkage geometry, baked maps, controls, offline playback, seeking and replay. See the [production notes](docs/production.md) for additional tests and model builds.

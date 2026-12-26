@@ -4,14 +4,15 @@ import { instanceScenery } from './instancing.js';
 import { createWoodland } from './trees.js';
 import { titleSets } from './opening.js';
 import { behindPlatform, knapford, platformFence, wayside } from './platforms.js';
-import { onSiding, pullingCoaches } from './direction.js';
+import { nextMorning, onSiding, pullingCoaches } from './direction.js';
 import { buildValley } from './viaduct.js';
 import { pasture, verges } from './grass.js';
 import { sway, weather } from './weather.js';
 import { gulls } from './gulls.js';
 import { luggageBarrow } from './porter.js';
 import { spoutZ, waterStop } from './water.js';
-import { arrivals, figure, waitingPose } from './boarding.js';
+import { arrivals } from './boarding.js';
+import { figure, waitingPose } from './people.js';
 import { contact } from './actors.js';
 import { roundhouse } from './roundhouse.js';
 import { pointsZ, turnoutZ, sidingEnd, sidingX } from './siding.js';
@@ -201,17 +202,15 @@ async function countryside(ties, steel, ballast, woodland) {
 // Each rocks about the hips, with a different rhythm for the head and arms.
 function platformReaction(country) {
     const trio = [
-        ['Clerk', -3.48, 1231.25, 79, 1.055],
-        ['Visitor', -3.23, 1232.33, 99, 0.958],
-        ['Porter', -3.39, 1233.36, 114, 1.018]
+        ['clerk', -3.48, 1231.25, 79, 1.055],
+        ['visitor', -3.23, 1232.33, 99, 0.958],
+        ['porter', -3.39, 1233.36, 114, 1.018]
     ].map(([name, x, z, yaw, scale], i) => {
         const anchor = node('Onlooker', country, x, 1.091, z);
         anchor.setLocalEulerAngles(0, yaw, 0);
         anchor.setLocalScale(scale, scale, scale);
         contact(anchor, 0, 0.81, 0.62, 0.005);
-        const { body, limbs } = figure(name, anchor, 0, 0, 0, 0);
-        const head = part(name + 'Head', body);
-        const smile = part(name + 'Smile', head, 0, -1.539, 0);
+        const { body, limbs, head, smile } = figure(name, anchor);
         const delay = [0.13, 0, 0.24][i];
         return (t) => {
             const u = t - 305.67 - delay;
@@ -267,19 +266,28 @@ function buildStations() {
         part('Bench', town, -5.48, 1.098, z, 90);
         part('Bench', town, 10.43, 1.098, z, -90);
     }
+    const reader = figure('reader', town, -5.38, 1.68 - 0.858 * 0.93, 15.08, 74, 0.93).body;
+    contact(reader, 0.52, 0.82, 0.56, (1.096 - reader.getLocalPosition().y) / reader.getLocalScale().y);
     // The boarding parties live with their assigned coach doors.
     // People seeing them off stay clear of all the door swings.
     const waiting = [];
-    for (const z of [-3.85, 2.44, 8.19, 17.68, 23.88, 31.52]) {
-        const person = figure('Man', town, 10.82, 1.091, z, -79 + 16 * sin(z));
+    for (const [outfit, x, z, yaw, size] of [
+        ['grey', 9.18, -2.31, -42, 0.99],
+        ['teal', 9.83, -1.15, -132, 0.92],
+        ['tweed', 10.56, 7.72, -65, 1.04],
+        ['violet', 9.28, 17.56, -30, 0.9],
+        ['moss', 9.15, 18.77, -141, 0.84],
+        ['navy', 10.24, 29.5, -96, 1.01]
+    ]) {
+        const person = figure(outfit, town, x, 1.091, z, yaw, size);
+        contact(person.body, 0.025, 0.78, 0.56, 0.005);
         waiting.push({ body: person.body, pose: waitingPose(person, z) });
     }
-    for (const z of [-5.47, 21.65, 36.92]) part('Driver', town, -4.88, 1.091, z, 95);
-    part('Driver', town, -2.77, 1.091, -40, 71);
+    figure('station', town, -4.88, 1.091, 36.92, 151);
+    figure('station', town, -2.77, 1.091, -40, 71);
     // Keep the entire sweep, including the cloth, inside the platform.
-    const guard = part('Guard', town, -3.91, 1.091, 40.5, 14);
+    const { body: guard, flag } = figure('guard', town, -3.91, 1.091, 40.5, 14);
     contact(guard, 0.046, 0.77, 0.55, 0.004);
-    const flag = part('Flag', guard);
     part('Clock', town, -2.51, 5, 32.15);
     const hour = part('Hour', town, -2.51, 5, 32.15);
     const minute = part('Minute', town, -2.51, 5, 32.15);
@@ -339,22 +347,22 @@ function buildStations() {
     small.add(country);
     const react = platformReaction(country);
     const spectators = [];
-    for (let j = 2; j < 12; j++) {
-        const person = figure(
-            ['Guard', 'Lady', 'Man', 'Driver'][j % 4],
-            country,
-            random(-4.57, -2.63),
-            1.104,
-            1230 + j * 3,
-            random(20, 119)
-        );
-        if (person.limbs.length) spectators.push(waitingPose(person, j));
+    for (const [outfit, x, z, yaw, size] of [
+        ['moss', -4.13, 1236.2, 54, 1.03], ['teal', -3.72, 1237.3, 134, 0.96],
+        ['tweed', -3.09, 1241.8, 77, 1.04], ['violet', -4.11, 1246.1, 23, 0.94],
+        ['grey', -4.31, 1247.2, 146, 1.01], ['ochre', -3.29, 1252.7, 86, 0.97],
+        ['navy', -3.92, 1253.9, 128, 1.02], ['rose', -3.37, 1259.4, 101, 0.93],
+        ['moss', -4.19, 1260.2, 117, 0.84], ['teal', -3.51, 1264.6, 79, 1.01]
+    ]) {
+        const person = figure(outfit, country, x, 1.104, z, yaw, size);
+        contact(person.body, 0.025, 0.78, 0.56, 0.005);
+        spectators.push(waitingPose(person, z));
     }
     for (const offset of [-16.4, -3.6, 16.4]) part('Bench', country, -6.79, 1.103, hallZ + offset, 90);
     part('SignalBox', country, 13.43, -0.3, 1295);
     part('Tank', country, sidingX - 3.51, 0, spoutZ, 180);
     const fillTank = waterStop(country);
-    const driver = part('Driver', country, sidingX - 4.06, -0.366, spoutZ - 1.25, 45);
+    const driver = figure('station', country, sidingX - 4.06, -0.366, spoutZ - 1.25, 45).body;
     contact(driver, 0, 0.8, 0.55, 0.005);
     const fly = gulls();
     const barrow = luggageBarrow(town, contact);
@@ -367,6 +375,7 @@ function buildStations() {
         for (const rotor of sails) rotor.setLocalEulerAngles(0, 0, time * 19 + 6 * sin(time * 0.82));
         town.enabled = z > -350 && z < 298;
         if (town.enabled) {
+            reader.enabled = t >= nextMorning;
             barrow(t);
             disembarked(t);
         }

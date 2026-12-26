@@ -91,6 +91,9 @@ def unwrap(name,v,n,f,size):
             np.vstack((uv,rim)))
 
 def resolution(name):
+    if name.startswith('Person'):
+        if name.endswith(('Smile','Case','Bag')): return 128
+        if name.endswith(('Arm','Leg','Head')): return 256
     if name in ('Gordon','Thomas'): return 2048
     if name in ('Coach','TeakCoach','Gframe','Station','Wayside','Bridge','Shed','SignalBox','House','Mineral'): return 1024
     if name.startswith(('Gear','Tr')) or name.endswith('Whistle'): return 256

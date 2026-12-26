@@ -96,9 +96,9 @@ export async function bake() {
     });
     if (!app.scene.envAtlas) throw Error('Missing sky lighting');
     app.off('update');
-    const skip = new Set(['T', 'G', 'Coach', 'Billow', 'Man', 'Lady', 'Onlooker', 'Guard', 'Driver',
-        'Luggage barrow', 'Porter', 'Gulls', 'Near track']);
-    for (const e of app.root.find((e) => skip.has(e.name) || e.camera)) e.enabled = false;
+    const skip = new Set(['T', 'G', 'Coach', 'Billow', 'Onlooker', 'Boarding passengers',
+        'Luggage barrow', 'Gulls', 'Near track']);
+    for (const e of app.root.find((e) => skip.has(e.name) || e.name.startsWith('Person') || e.camera)) e.enabled = false;
     const tiles = app.root.children.filter((e) => e.name.startsWith('Lineside '));
     const device = app.graphicsDevice;
     const target = new pc.RenderTarget({

@@ -124,6 +124,9 @@ for (const node of original.listNodes()) {
         if (!name.endsWith('sour')) continue;
     }
     const copy = nodes.get(plate ? name[0] + 'face' : name);
+    for (const [key, value] of Object.entries(node.getExtras())) {
+        assert.deepEqual(copy.getExtras()[key], value, name + ' lost ' + key + ' during compression');
+    }
     const matrix = node.getMatrix();
     assert(copy.getMatrix().every((value, i) => value === matrix[i]), name + ' pivot');
     const [a] = node.getMesh().listPrimitives();
