@@ -145,7 +145,8 @@ export function exhaust(tag, body, release) {
             stream(new pc.Vec3(side * lateral, height, 3.56), 3, 10, 18, vent);
         } else {
             stream(new pc.Vec3(side * 1.37, 0.56, 1.97), 1, 10, 18, vent);
-            stream(new pc.Vec3(side * 0.16, 4.083, -0.759), 2, 30, 36, whistle);
+            const { lateral, height, aft } = thomas.whistle;
+            stream(new pc.Vec3(side * lateral, height, -aft), 2, 30, 36, whistle);
         }
     }
     if (big) stream(new pc.Vec3(0, 4.605, -3.192), 2, 40, 48, whistle);

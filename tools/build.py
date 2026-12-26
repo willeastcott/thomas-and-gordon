@@ -47,9 +47,6 @@ def cyl(name,p,r,length,m,axis=Z,b=.0,N=64):
         if name.startswith('Water filler neck'):
             oldcyl('Filler well',(p[0],p[1],3.245),.196,.012,dark,Z,0,48)
         return oldring(name,p,r,.182,length,m,axis,min(b,.006),64)
-    if name=='Whistle mouth':
-        # A low-sided dark insert intersected the brass neck at each facet.
-        return oldcyl(name,p,.069,.026,m,axis,b,32)
     return oldcyl(name,p,r,length,m,axis,b,min(N, 64 if r>.5 else 28 if r>.13 else 12))
 def ring(name,p,R,r,w,m,axis=Z,b=0,N=96):
     return oldring(name,p,R,r,w,m,axis,b,min(N,64 if R>.45 else 24))
@@ -73,9 +70,8 @@ display[root] = (3,0,0)
 assembly = train
 dynamic = set()
 polished_brass=paint('Polished whistle brass','F3C57B',.21,.88)
-whistles=[o for o in train.all_objects if o.name.startswith(
-    ('Whistle nut','Brass whistle','Whistle lip'))]
-assert len(whistles)==6, [o.name for o in whistles]
+whistles=[o for o in boiler.objects if o.name.startswith('Brass whistle')]
+assert len(whistles)==2*7, [o.name for o in whistles]
 for obj in whistles:
     obj.data.materials[0]=polished_brass
 register('TWhistle',whistles)

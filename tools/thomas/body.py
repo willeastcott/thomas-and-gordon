@@ -16,20 +16,20 @@ for s in (-1,1):
         cyl('Saddle bolt',(s*.684,y,1.611),.033,.028,gun,Z,.003,6)
     for a in arc(-.96,1.04,8):
         oval('Smokebox rivet',(s*.925*cos(a),-1.556,Z0+.925*sin(a)),(.015,.016,.015),black,16)
-# Hollow flared chimney. Curved seat conforms to the smokebox.
-def seat(name,y,rad,base,profile,m):
-    vs=[]; fs=[]; n=96
+# Conform the foot of a fitting to the barrel, even off the centreline.
+def seat(name,y,rad,base,profile,m,offset=0,n=96):
+    vs=[]; fs=[]
     for j,(r,h,conform) in enumerate(profile):
         for i in range(n):
             t=i*tau/n
             x=r*cos(t)
             v=r*sin(t)
-            vs.append((x,v,h+conform*(sqrt(rad**2-x*x)-rad)))
+            vs.append((x,v,h+conform*(sqrt(rad**2-(offset+x)**2)-rad)))
             if j:
                 a=(j-1)*n+i
                 b=(j-1)*n+(i+1)%n
                 fs.append((a,b,b+n,a+n))
-    return geo(name,vs,fs,m,(0,y,base),True)
+    return geo(name,vs,fs,m,(offset,y,base),True)
 seat('Chimney  •  saddle',-2.125,.907,Z0+.907,[(.341,-.014,1),(.34,.012,1),(.323,.031,1),(.291,.048,.8),(.246,.066,.38),(.23,.095,0),(.227,.118,0)],black)
 turn('Chimney  •  cast flared lip',(0,-2.125,Z0+.907),[
     (.229,.078),(.23,.13),(.23,.72),(.237,.773),(.252,.80),(.276,.816),(.283,.829),(.283,.862),(.272,.88),(.247,.897),(.245,.937),(.234,.951),(.209,.952),(.198,.943),(.195,.926),(.195,.141),(.198,.078)],black,Z,128,True)
@@ -44,22 +44,34 @@ bmesh.ops.holes_fill(bm,edges=[e for e in bm.edges if e.is_boundary],sides=0)
 bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
 bm.to_mesh(dome.data)
 bm.free()
-# Paired brass whistles with vertical mouths and acorn caps
-whistle_y=.759
-seat('Whistle plinth',whistle_y,.854,Z0+.854,[(.32,-.01,1),(.319,.021,1),(.303,.053,.5),(.295,.075,0)],black)
-cyl('Whistle base',(0,whistle_y,3.842),.292,.038,black,Z,.012)
+# Twin whistles. The painted pipes rise separately from the boiler.
+cab_front_y=1.185
+outlet=rig['thomas']['whistle']
 for s in (-1,1):
-    x=.16*s
-    y=whistle_y
-    cyl('Whistle nut',(x,y,3.884),.099,.063,brass,Z,.005,6)
-    turn('Brass whistle'+side(s),(x,y,3.906),[(.076,0),(.077,.035),(.059,.046),(.056,.118),(.077,.134),(.078,.156),(.064,.163),(.062,.194),(.079,.207),(.078,.374),(.068,.399),(.044,.412),(.028,.417),(.026,.476),(.019,.483)],brass,Z,56)
-    cyl('Whistle mouth',(x,y,4.083),.064,.029,graphite)
-    tor('Whistle lip',(x,y,4.116),.078,.006,brass)
+    x,y,z=s*outlet['lateral'],outlet['aft'],outlet['height']
+    valve=z-.23
+    seat('Whistle stem'+side(s),y,.854,Z0+.854,[
+        (.074,-.008,1),(.074,.007,1),(.07,.012,1),(.065,.016,1),
+        (.064,.024,1),(.064,valve-(Z0+.854),0)],blue,x,24)
+    # A square plug faces forward. The operating rod leads back into the cab.
+    turn('Brass whistle valve'+side(s),(x,y,valve),[
+        (.069,-.101),(.073,-.097),(.073,.092),(.072,.096),(.067,.10)],brass,Y,28)
+    box('Brass whistle plug',(x,y-.106,valve),(.022,.023,.022),brass,.002,n=1)
+    cyl('Brass whistle gland',(x,y+.12,valve),.031,.052,brass,Y,.002,6)
+    link('Brass whistle rod',(x,y+.14,valve),(x,cab_front_y,valve),.012,brass,N=10)
+    # Rounded cup, recessed throat and domed bell turned about the steam outlet.
+    turn('Brass whistle bell'+side(s),(x,y,z),[
+        (.052,-.192),(.052,-.126),(.054,-.114),(.065,-.099),(.074,-.081),
+        (.079,-.062),(.08,-.045),(.08,-.018),(.078,-.016),(.054,-.016),
+        (.051,-.013),(.051,.013),(.054,.016),(.078,.016),(.08,.018),
+        (.08,.153),(.079,.17),(.074,.19),(.064,.21),(.049,.228),
+        (.032,.241),(.015,.248)],brass,Z,32)
+    cyl('Brass whistle nut',(x,y,z+.254),.021,.021,brass,Z,.0015,6)
+    cyl('Brass whistle pin',(x,y,z+.274),.011,.03,brass,Z,.003,12)
 C=tanks
 # The main cab light sets the centreline of the whole entrance, from
 # the tank and bunker edges down to the two steps on the running board.
 rear_extension=.4
-cab_front_y=1.185
 cab_back_y=2.522+rear_extension
 opening_front,opening_back=1.698,cab_back_y-.117
 door_mid=(opening_front+opening_back)/2

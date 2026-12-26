@@ -10,7 +10,9 @@ export const thomas = {
     radius: 0.695,
     crank: 0.331,
     phase: crankPhase,
-    lateral: 1.064
+    lateral: 1.064,
+    // Centre of each whistle's annular opening, just ahead of the cab.
+    whistle: { lateral: 0.107, aft: 0.934, height: 4.18 }
 };
 
 // Gordon's two outside Walschaerts gears.

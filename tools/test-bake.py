@@ -30,9 +30,19 @@ deck,=fittings(frame,'Running board')
 rear=[p.co.z+deck.location.z for p in deck.data.vertices if p.co.y+deck.location.y>0]
 assert rear and min(rear)>1.469 and abs(max(rear)-1.534)<1e-5
 print('Verified Thomas lamp irons, frame plates and level rear deck.')
+barrel='02   Boiler & smokebox'
 cab_parts='04   Cab & brasswork'
 coal_parts='05   Coal bunker'
+wall,=fittings(cab_parts,'Front spectacle plate')
+cab_face=min((wall.matrix_local @ v.co).y for v in wall.data.vertices)
+assert not fittings(barrel,'Whistle plinth') and not fittings(barrel,'Whistle base')
 for side in (-1,1):
+    stem,=[o for o in fittings(barrel,'Whistle stem') if o.location.x*side>0]
+    valve,=[o for o in fittings(barrel,'Brass whistle valve') if o.location.x*side>0]
+    bell,=[o for o in fittings(barrel,'Brass whistle bell') if o.location.x*side>0]
+    gland,=[o for o in fittings(barrel,'Brass whistle gland') if o.location.x*side>0]
+    assert np.allclose(stem.location.xy,valve.location.xy) and np.allclose(valve.location.xy,bell.location.xy)
+    assert 0.03 < cab_face-max((gland.matrix_local @ v.co).y for v in gland.data.vertices) < 0.09
     uprights=sorted(o.location.y for o in fittings(cab_parts,'Window  •  brass upright') if side*o.location.x>0)
     assert len(uprights)==4 and uprights[1]-uprights[0]>.28 and uprights[3]-uprights[2]>1.08
     centre=(uprights[2]+uprights[3])/2
