@@ -1,164 +1,99 @@
-import * as pc from 'playcanvas';
-import { app, draw, node } from './engine.js';
+import { opening, waitingThomas } from './direction.js';
 import { cylinderDrain } from './motion.js';
+import { sin, cos, range, random, withSeed } from './engine.js';
+import { gust } from './weather.js';
 
-// "Gordon was ready to start". Gordon is still standing at the platform.
-// Drive the entire volume from the narration so a seek needs no warm-up.
-const open = 201.58;
-const clear = 203.51;
+// Both close releases happen at a standstill. Gordon blows forward from
+// the outside drain cocks. Thomas vents back along his wheels at Ffarquhar.
+const arrival = { lateral: 1.12, height: 0.53, forward: 2.58, bore: 0.041 };
 
-// Both the camera-facing puffs and the cylinder slices are transparent.
-// Compare the opaque scene with this fragment in perspective view metres.
-export const steamDepth = `
-    #include "screenDepthPS"
-    float steamFade(float width) {
-        float gap = getLinearScreenDepth() - 1.0 / gl_FragCoord.w;
-        return smoothstep(0.0, width, gap);
-    }
-`;
+export function cylinderSteam(big) {
+    const { lateral, height, forward, bore } = big ? cylinderDrain : arrival;
+    const start = big ? 201.58 : 28.7;
+    const cut = big ? waitingThomas : opening.end;
+    const direction = big ? 1 : -1;
+    const speed = big ? 23 : 10;
+    const drag = big ? 4.4 : 2.45;
+    const jet = [], clouds = [];
 
-// The camera stays ahead of both cylinders for this shot. Stack sections
-// of the two plumes from back to front in one draw. Each section depth-tests
-// against the wheels, beam and rails, including where the far jet is hidden.
-function plumeMesh() {
-    const positions = [],
-        samples = [],
-        indices = [];
-    const slices = 144;
-    const distance = (u) => u * (2.35 + 3.15 * u);
-    for (let i = 0; i < slices; i++) {
-        const back = distance(i / slices);
-        const front = distance((i + 1) / slices);
-        const z = (back + front) / 2;
-        const radius = 0.083 + z * (0.28 + 0.073 * z);
+    withSeed(big ? 60103 : 1946, () => {
         for (const side of [-1, 1]) {
-            const start = positions.length / 3;
-            for (const [x, y] of [
-                [-1, -1],
-                [1, -1],
-                [1, 1],
-                [-1, 1]
-            ]) {
-                // Trim the expanding quads at the ballast before rasterising.
-                const height = Math.max(y * radius, -cylinderDrain.height - 0.31);
-                positions.push(side * cylinderDrain.lateral + x * radius, height, z);
-                samples.push(side, front - back);
+            const open = start + (side < 0 ? 0.027 : 0);
+            // The jet travels further than its own width in a frame.
+            // Sample it in space and advect the texture through it. Invert
+            // distance = speed * age / (1 + drag * age) for flight time.
+            for (let d = 0.008; d < 2.7;) {
+                const radius = 1.32 * bore + d * (0.167 + 0.045 * d);
+                const age = d / (speed - drag * d);
+                jet.push({ side, open, d, radius, age, kind: 4, soot: 0 });
+                d += 0.42 * radius;
             }
-            indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+
+            // Shed irregular curls from the fast flow. Some lose most of
+            // their momentum beside the wheels and lift through the wash.
+            for (let born = open; born < cut; born += random(0.039, 0.092)) {
+                const lift = random() < 0.32;
+                clouds.push({
+                    side, open, born, kind: 5, soot: 0,
+                    drag: drag * (lift ? random(1.7, 3) : random(0.71, 1.14)),
+                    rise: lift ? random(0.75, 1.38) : random(0.24, 0.68),
+                    outward: random(0.21, 1.19),
+                    spread: random(0.72, 1.24),
+                    strength: lift ? random(0.21, 0.55) : random(0.82, 1.81),
+                    life: random(0.96, 1.62),
+                    phase: random(0, 6.28)
+                });
+            }
         }
-    }
-    const mesh = new pc.Mesh(app.graphicsDevice);
-    mesh.setPositions(positions);
-    mesh.setUvs(0, samples);
-    mesh.setIndices(indices);
-    mesh.update();
-    return mesh;
-}
-
-// A small repeating 3D noise field moves with the expanding steam. Use
-// a separate random stream so this has no effect on the scenery layout.
-function turbulence() {
-    const size = 48;
-    const noise = new pc.Texture(app.graphicsDevice, {
-        name: 'Drain turbulence',
-        width: size,
-        height: size,
-        depth: size,
-        volume: true,
-        format: pc.PIXELFORMAT_RGBA8,
-        mipmaps: false,
-        addressU: pc.ADDRESS_REPEAT,
-        addressV: pc.ADDRESS_REPEAT,
-        addressW: pc.ADDRESS_REPEAT,
-        minFilter: pc.FILTER_LINEAR,
-        magFilter: pc.FILTER_LINEAR
     });
-    let seed = 1984;
-    const bytes = noise.lock();
-    for (let i = 0; i < bytes.length; i++) {
-        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-        bytes[i] = seed >>> 24;
-    }
-    noise.unlock();
-    return noise;
-}
 
-const vertexGLSL = `
-    attribute vec3 vertex_position;
-    attribute vec2 vertex_texCoord0;
-    uniform mat4 matrix_model;
-    uniform mat4 matrix_viewProjection;
-    uniform float drainOffset;
-    varying vec3 local;
-    varying vec2 section;
-    void main() {
-        section = vertex_texCoord0;
-        local = vertex_position - vec3(section.x * drainOffset, 0.0, 0.0);
-        gl_Position = matrix_viewProjection * matrix_model * vec4(vertex_position, 1.0);
+    // Changes in pressure travel down the jet, then out into the billows.
+    function pressure(t) {
+        const surge = 1 + 0.21 * sin(t * 11.6) + 0.13 * cos(t * 19.7 + 0.6);
+        if (big) return surge * range(t, 0, 0.05);
+        return (0.39 + 0.13 * sin(t * 4.7)) * surge * range(t, 0, 0.21) * (1 - range(t, 1.85, 2.74));
     }
-`;
 
-const fragmentGLSL = `
-    ${steamDepth}
-    varying vec3 local;
-    varying vec2 section;
-    uniform highp sampler3D turbulence;
-    uniform float elapsed;
-    uniform float bore;
-    uniform float outletHeight;
-    void main() {
-        float side = section.x;
-        float z = local.z;
-        // The narrow jet shoots forward, slows as it entrains air and
-        // curls upwards. At each slice sample the pressure at emission.
-        float flight = z * (0.044 + 0.022*z);
-        float release = elapsed - flight - 0.017*side;
-        float pressure = smoothstep(0.0, 0.085, release) * (1.0 - smoothstep(0.94, 1.18, release));
-        if (pressure <= 0.0) discard;
-        float radius = bore + z * (0.123 + 0.040*z);
-        vec2 centre = vec2(side * z * 0.045, z * (0.046*z - 0.046));
-        vec2 offset = local.xy - centre;
-        // Rotate the sampling grid off the slice axes so the fine eddies
-        // cannot line up in vertical bands as the steam passes the camera.
-        vec3 flow = mat3(0.8,0.36,0.48, -0.6,0.48,0.64, 0.0,-0.8,0.6)
-                  * vec3(offset * 2.95, side * 11.0 - release * 6.5);
-        vec4 eddy = texture(turbulence, flow / 48.0) - 0.5;
-        vec4 roll = texture(turbulence, (flow * 2.43 + eddy.yzx + vec3(0.0,elapsed,0.0)) / 48.0) - 0.5;
-        float fine = texture(turbulence, (flow * 6.7 + 1.8*roll.zxy) / 48.0).x - 0.5;
-        float mixIn = smoothstep(0.0, 2.35, z);
-        vec2 q = offset / radius + (1.07*eddy.xy + 0.44*roll.xy) * mixIn;
-        float air = eddy.a + roll.a*0.69 + fine*0.36;
-        float edge = length(q) - mixIn * (air * 0.94 + 0.13);
-        float density = 1.0 - smoothstep(0.1, 1.14, edge);
-        density *= max(0.0, 1.0 + air*2.15*mixIn);
-        density *= 1.0 - smoothstep(2.28, 5.46, z - air*0.62);
-        density *= smoothstep(-0.31, 0.04, outletHeight + local.y);
-        if (density <= 0.0) discard;
-        density *= steamFade(min(0.16, 0.5*radius));
-        float light = clamp(0.64 + 0.32*q.y + 0.52*eddy.z + 0.29*roll.w, 0.0, 1.0);
-        vec3 colour = mix(vec3(0.45,0.53,0.64), vec3(1.08,1.07,1.035), light);
-        float opacity = 1.0 - exp(-1.58 * density * pressure * section.y / radius);
-        gl_FragColor = vec4(colour, opacity);
+    function update(t, origin) {
+        if (t < start || t >= cut) return false;
+        const z = origin.z + forward;
+        for (const p of jet) {
+            const { side, d, age } = p;
+            const release = t - p.open - age;
+            const flow = pressure(release);
+            p.density = 1.14 * flow * (1 - range(d, 0.91, 2.7));
+            if (p.density <= 0) continue;
+            const phase = release * 29 + side;
+            p.x = origin.x + side * (lateral + d * (0.085 + 0.055 * sin(phase)));
+            p.y = height + d * (0.022 * cos(phase) - 0.078);
+            p.z = z + direction * d;
+            p.u = side * 9 + sin(phase) * 0.35;
+            p.v = age * 4;
+            p.w = -release * 13;
+        }
+
+        for (const p of clouds) {
+            const h = t - p.born;
+            p.density = 0;
+            if (h <= 0 || h >= p.life) continue;
+            const { side, phase } = p;
+            const d = speed * h / (1 + p.drag * h);
+            const [wx, wz] = gust(p.born, z);
+            const drift = h * range(h, 0, 0.56);
+            const roll = phase + 2.4 * Math.log1p(5 * h);
+            const expansion = 1 - Math.exp(-2.2 * h);
+            const curl = expansion * (big ? 0.43 : 0.28);
+            p.x = origin.x + side * (lateral + expansion * p.outward + curl * sin(roll)) + wx * drift;
+            p.y = height - 0.21 * range(d, 0, 2) + p.rise * h + curl * cos(roll);
+            p.z = z + direction * (d + curl * sin(roll * 1.3)) + wz * drift;
+            p.age = h;
+            p.radius = 0.15 + (big ? 1.69 : 1.57) * expansion * p.spread;
+            p.density = p.strength * pressure(p.born - p.open) * range(h, 0.022, 0.15) * (1 - h / p.life) ** 1.27;
+            p.u = side * 9 + 0.61 * sin(roll);
+            p.v = phase + h * 0.65;
+            p.w = (p.open - p.born) * 7.6 - h * 0.41;
+        }
+        return true;
     }
-`;
-
-export function cylinderSteam(chassis) {
-    const material = new pc.ShaderMaterial({
-        uniqueName: 'CylinderSteam',
-        attributes: { vertex_position: pc.SEMANTIC_POSITION, vertex_texCoord0: pc.SEMANTIC_TEXCOORD0 },
-        vertexGLSL,
-        fragmentGLSL
-    });
-    material.blendType = pc.BLEND_NORMAL;
-    material.depthWrite = false;
-    material.setParameter('turbulence', turbulence());
-    material.setParameter('drainOffset', cylinderDrain.lateral);
-    material.setParameter('outletHeight', cylinderDrain.height);
-    material.setParameter('bore', cylinderDrain.bore);
-    const drains = node('Cylinder drain steam', chassis, 0, cylinderDrain.height, cylinderDrain.forward);
-    draw('Billow', plumeMesh(), material, drains, 0, 0, 0, false);
-    return (t) => {
-        drains.enabled = t >= open && t < clear;
-        if (drains.enabled) material.setParameter('elapsed', t - open);
-    };
+    return { parcels: jet.concat(clouds), update };
 }

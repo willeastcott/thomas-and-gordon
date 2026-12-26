@@ -3,12 +3,13 @@
 // splasher and measure both coupling rods from the same pitch.
 const { sin, cos, sqrt, PI, hypot, atan2, acos } = Math;
 const pitch = 1.925;
+export const crankPhase = -1.118;
 export const thomas = {
     axles: [0, 1, 2].map((i) => -1.774 + i * pitch),
     pitch,
     radius: 0.695,
     crank: 0.331,
-    phase: -1.118,
+    phase: crankPhase,
     lateral: 1.064
 };
 
@@ -43,7 +44,7 @@ const offset = (a, r, angle) => [a[0] + r * cos(angle), a[1] + r * sin(angle)];
 
 export function gear(angle, side, cutoff = 0.297) {
     // All three coupled pins on one side have identical throw and phase.
-    const phase = angle - 1.118 - (side * 2 * PI) / 3;
+    const phase = angle + crankPhase - (side * 2 * PI) / 3;
     const pins = driverY.map((y) => offset([y, drivingRadius], throwRadius, phase));
     const crank = pins[1];
     const crosshead = [crank[0] - sqrt(mainLength ** 2 - (crank[1] - pistonAxis) ** 2), pistonAxis];

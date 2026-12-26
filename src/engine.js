@@ -9,8 +9,8 @@ export const clamp = (x) => Math.max(0, Math.min(1, x));
 export const mix = (a, b, t) => a + (b - a) * t;
 export const smooth = (t) => ((t = clamp(t)), t * t * (3 - 2 * t));
 export const range = (t, a, b) => smooth((t - a) / (b - a));
-// Preserve the layout after moving the ballast to its own random stream.
-let seed = 2898400048;
+// Preserve the layout after separating the ballast and steam random streams.
+let seed = 1571360371;
 export const random = (a = 0, b = 1) => mix(a, b, (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
 export function setSeed(value) {
     seed = value;

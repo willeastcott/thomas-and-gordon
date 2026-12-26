@@ -443,16 +443,59 @@ try {
             pose(t);
             return hands.map((hand) => Number(hand.getLocalEulerAngles().z.toFixed(2)));
         });
-        const drains = engine.findByName('Cylinder drain steam');
-        const outlet = drains.getLocalPosition();
-        const jet = drains.children[0].render.meshInstances[0];
-        const steam = [200.86, 201.56, 201.8, 202.34, 203.53, 224.12, 202.34].map((t) => {
+        // Inspect the actual sorted draw data, including both sides of
+        // simultaneous releases. The time of emission identifies a puff.
+        function steamAt(t, tag, kind) {
             pose(t);
-            return drains.enabled ? Math.round(jet.material.getParameter('elapsed').data * 1000) : null;
-        });
-        const forward = outlet.z > 5 && outlet.y < 0.48 && jet.aabb.getMin().z >= drains.getPosition().z - 0.001;
-        const chimney = parts('Billow').filter((p) => p.material.getParameter('chimneyMouth')?.data[3] > 0);
-        const plume = chimney.filter((p) => p.material.getParameter('chimneyMouth').data[3] < 0.22);
+            const [batch] = parts(tag + ' exhaust');
+            const buffer = batch.instancingData.vertexBuffer;
+            const data = new Float32Array(buffer.lock());
+            const samples = [];
+            for (let i = 0; i < batch.instancingCount; i++) {
+                const j = i * buffer.format.size / 4;
+                if (data[j + 9] !== kind) continue;
+                const birth = Math.round((t - data[j + 7]) * 10000);
+                samples.push({ birth, age: data[j + 7], x: data[j], y: data[j + 1], z: data[j + 2],
+                    radius: data[j + 3], density: data[j + 8] });
+            }
+            return samples;
+        }
+        function exhaustAt(t, tag = 'T', kind = 0) {
+            return new Map(steamAt(t, tag, kind).map(p => [p.birth, p]));
+        }
+        const { cylinderDrain } = await import('/src/motion.js');
+        for (const t of [200.86, 201.56, 201.8, 202.34, 203.529, 203.53, 224.12, 202.34]) {
+            const jet = steamAt(t, 'G', 4), clouds = steamAt(t, 'G', 5);
+            if (t < 201.58 || t >= 203.53) {
+                if (jet.length || clouds.length) throw Error('Drain carried across the cut at ' + t);
+                continue;
+            }
+            const z = positions(t).gz + cylinderDrain.forward;
+            for (const side of [-1, 1]) {
+                const near = jet.filter(p => p.x * side > 0).sort((a, b) => a.z - b.z);
+                if (!near.length || near[0].z < z || near[0].z > z + 0.02 ||
+                    Math.abs(near[0].x - side * cylinderDrain.lateral) > 0.01 ||
+                    Math.abs(near[0].y - cylinderDrain.height) > 0.01 || near.at(-1).z < z + 1.8 ||
+                    !clouds.some(p => p.x * side > 0 && p.z > z + 1))
+                    throw Error('Expected continuous forward steam on both sides at ' + t);
+            }
+        }
+        const station = steamAt(30.35, 'T', 5);
+        const releases = station.filter(p => p.x > 0).map(p => p.birth).sort((a, b) => a - b);
+        const intervals = new Set(releases.slice(1).map((b, i) => b - releases[i]));
+        if (intervals.size < 5 || steamAt(opening.end, 'T', 5).length ||
+            JSON.stringify(station) !== JSON.stringify(steamAt(30.35, 'T', 5)))
+            throw Error('Station drain timing should vary within the shot and repeat exactly after seeking');
+        // Compare the newest steam just above the lip, before the puffs
+        // spread out. Both engines should have clear gaps only at low speed.
+        for (const [tag, start] of [['T', 147], ['G', 321.5]]) {
+            const flow = t => steamAt(t, tag, 0).filter(p => p.age <= 0.16).reduce((sum, p) => sum + p.density, 0);
+            const sample = t => Array.from({ length: 64 }, (_, i) => flow(t + i / 32));
+            const slow = sample(start), fast = sample(248);
+            const bursts = slow.filter((v, i) => v > 0.6 && slow[i - 1] <= 0.6);
+            if (bursts.length < 2 || Math.min(...slow) > 0.1 || Math.min(...fast) < 0.2)
+                throw Error('Expected separate starting chuffs and a continuous fast plume on ' + tag);
+        }
         // The zoom stays centred on the sleeping engine. No pre-wake
         // particles should reappear when scrubbing backwards from the yard.
         pose(nextMorning);
@@ -461,16 +504,20 @@ try {
         if (camera.getPosition().distance(sleepingView) > 0.001 || camera.camera.fov >= wide)
             throw Error('Expected a fixed camera zoom at the roundhouse');
         for (const t of [nextMorning, 116, 123.85, 124.3, 129, 115.9, 124.3]) {
-            pose(t);
-            const count = plume.filter(p => p.node.enabled).length;
-            const quiet = t < 123.89, building = !quiet && t < 125;
-            if ((quiet && count) || (building && (!count || count === plume.length)) || (t >= 125 && count !== plume.length))
+            const count = exhaustAt(t).size;
+            if (t < 123.89 ? count !== 0 : t < 125 ? count < 1 || count > 15 : count < 75)
                 throw Error('Unexpected wake-up steam at ' + t);
         }
-        const exhaustAt = (t) => {
-            pose(t);
-            return plume.map((p) => p.node.getPosition().clone());
-        };
+        for (const [tag, t] of [['T', 92.4], ['G', 167.8], ['T', 171.5], ['G', 188], ['T', 226.8]]) {
+            const whistle = exhaustAt(t, tag, 2);
+            if (!whistle.size || exhaustAt(t, tag === 'T' ? 'G' : 'T', 2).size)
+                throw Error('Wrong whistle outlet at ' + t);
+        }
+        // Compare the spread at the same age. The platform shot focuses
+        // on Gordon, so the renderer attenuates Thomas's distant steam.
+        const whistleSpread = t => steamAt(t, 'T', 2).find(p => Math.abs(p.age - 0.3) < 0.001).radius;
+        if (whistleSpread(94) > 0.8 * whistleSpread(171.8) || steamAt(94, 'T', 2).some(p => p.density > 0.5))
+            throw Error('Expected a narrow, light jet for the wake-up whistle');
         // Follow mature puffs in world space while the engine brakes,
         // changes direction and accelerates onto the diverging road.
         for (const t of [314.88, 315.82, 316.32, 317.04, 317.95]) {
@@ -478,8 +525,8 @@ try {
             const after = exhaustAt(t + 0.2);
             let tracked = 0;
             before.forEach((p, i) => {
-                const q = after[i];
-                if (p.y < 7.6 || q.y < p.y) return; // still near the lip or recycled
+                const q = after.get(i);
+                if (!q || p.y < 7.6) return; // dissipated or still near the lip
                 tracked++;
                 if (Math.hypot(q.x - p.x, q.z - p.z) > 0.55)
                     throw Error('A released puff followed the engine at ' + t);
@@ -487,18 +534,20 @@ try {
             if (tracked < 5) throw Error('Missing steam during the reversal');
         }
         const turning = exhaustAt(318.17);
-        const beside = exhaustAt(alongside);
-        // The shot opens in motion, with a trail up to 2.2 seconds old.
+        const beside = [...exhaustAt(alongside).values()];
+        // The shot opens in motion, with a trail up to three seconds old.
         const approachSpeed = (positions(alongside + 0.01).z - rolling.z) / 0.01;
         const lipZ = rolling.z + 2.125;
-        if (beside.some((p) => p.z < lipZ - 2.2 * approachSpeed - 4 || p.z > lipZ + 4))
+        if (beside.some((p) => p.z < lipZ - 3 * approachSpeed - 4 || p.z > lipZ + 4))
             throw Error('Steam from the approach carried across the cut');
-        if (exhaustAt(318.17).some((p, i) => p.distance(turning[i]) > 0.001))
-            throw Error('Steam changed after a backward seek');
-        const trail = [10, 16.4, 26, 16.4].map((t) => {
-            pose(t);
-            return chimney.reduce((sum, p) => sum + (p.node.enabled ? p.material.opacity : 0), 0);
-        });
+        const replay = exhaustAt(318.17);
+        if (replay.size !== turning.size || [...replay].some(([id, p]) => {
+            const q = turning.get(id);
+            return !q || p.x !== q.x || p.y !== q.y || p.z !== q.z || p.density !== q.density;
+        })) throw Error('Steam changed after a backward seek');
+        const trail = [10, 16.4, 26, 16.4].map(t =>
+            [...exhaustAt(t).values()].reduce((sum, p) => sum + p.density, 0)
+        );
         // The close-up must keep moving smoothly as Gordon drifts off.
         pose(80.02);
         const previous = camera.getPosition().clone();
@@ -740,9 +789,7 @@ try {
             shadows, branch, slip, stopped, departure,
             faces: snapshots.size, formats, wheelError,
             clockAngles, blade,
-            steam,
             trail,
-            forward,
             phases,
             distinctPair,
             closureClear,
@@ -775,24 +822,22 @@ try {
         [2.5, 30]
     ]);
     console.log('Verified both hands at 7:55, 7:59 and 8:00, then back to 7:55.');
-    assert.deepEqual(result.steam, [null, null, 220, 760, null, null, 760]);
-    assert(result.forward, 'The steam must start below the cylinders and travel forward');
     const [millSmoke, bridgeSmoke, stationSmoke, replaySmoke] = result.trail;
     assert(bridgeSmoke > Math.max(millSmoke, stationSmoke) * 2 && bridgeSmoke === replaySmoke);
-    console.log('Verified the cylinder drain cue, position, shutoff and reverse seek.');
+    console.log('Verified the starting chuffs, continuous fast exhaust and both sets of cylinder drains.');
     // Measure a real puff against an opaque card at three separations.
     // The test geometry is camera-relative and confined to this page.
     const levels = await page.evaluate(async () => {
         const { app, camera, node, paint, col } = await import('/src/engine.js');
         const audio = document.querySelector('audio');
         Object.defineProperty(audio, 'currentTime', { configurable: true, get: () => 37.96 });
-        const material = app.root.findComponents('render')
-            .filter((c) => c.entity.name === 'Billow')
-            .map((c) => c.meshInstances[0].material)
-            .find((m) => m.getParameter('softDistance') && m.getParameter('chimneyMouth')?.data[3] === 0);
-        const puff = node('Steam sample', camera, 0, 0, -1.2);
-        puff.addComponent('render', { type: 'plane', material, castShadows: false });
-        puff.setLocalEulerAngles(90, 0, 0);
+        app.renderNextFrame = true;
+        app.fire('update', 0);
+        const { steamCloud } = await import('/src/steam.js');
+        const draw = steamCloud('Sample', 1, new Float32Array(4));
+        const point = camera.getPosition().clone().add(camera.forward.clone().mulScalar(1.2));
+        draw([{ x: point.x, y: point.y, z: point.z, radius: 0.675, age: 0, density: 1.8,
+            kind: 1, soot: 0, u: 0, v: 0, w: 0 }]);
         const card = node('Backing', camera);
         card.addComponent('render', {
             type: 'box', castShadows: false, material: paint({ useLighting: false, emissive: col('161616') })
@@ -805,11 +850,6 @@ try {
             card.setLocalPosition(0, 0, -1.21 - gap);
             app.renderNextFrame = true;
             await new Promise((resolve) => {
-                app.once('prerender', () => {
-                    material.setParameter('softDistance', 0.5);
-                    material.opacity = 0.9;
-                    material.update();
-                });
                 app.once('postrender', () => {
                     const target = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
                     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);

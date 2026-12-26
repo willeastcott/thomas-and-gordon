@@ -8,6 +8,7 @@ export const reveal = 75.2;
 export const runUp = 88.1;
 export const nextMorning = 113.6;
 export const clockInsert = 117.47;
+export const waitingThomas = 203.53;
 export const onSiding = (t) => t >= reveal && t < exchangeOut;
 export const crossing = 276.2;
 export const chase = 280.3;
@@ -74,7 +75,7 @@ export const shots = [
     [198.56, 'world', [-2.13, 2.56, 45.42, -3.27, 2.45, 40.49, 36], [-1.97, 2.44, 45.16, -3.21, 2.59, 40.49, 36]],
     // Leave room under the beam and ahead of the cylinders for the drain jets.
     [200.86, 'G', [8.41, 1.56, 13.42, -0.52, 2.14, 4.12, 31.5], [7.15, 1.95, 13.89, -0.6, 2.12, 4.02, 31.9]],
-    [203.53, 'T', [4.57, 4.04, 5.3, 0, 2.26, 0.55, 41], [4.44, 3.72, 4.89, 0, 2.3, 0.82, 43]],
+    [waitingThomas, 'T', [4.57, 4.04, 5.3, 0, 2.26, 0.55, 41], [4.44, 3.72, 4.89, 0, 2.3, 0.82, 43]],
     // The narrator describes the usual routine. Thomas looks down the line
     // and waits, still attached to the coaches on this particular morning.
     [208.1, 'T', [3.58, 2.49, 4.13, 0, 2.94, 2.52, 31], [3.1, 2.88, 3.91, 0, 2.98, 2.6, 32]],
