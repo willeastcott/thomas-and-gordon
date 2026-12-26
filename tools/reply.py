@@ -182,7 +182,7 @@ def face(pose):
         uv.append(tex)
         return len(verts)-1
 
-    # The upper casting and nose use the very same relief as tools/faces.py.
+    # Start with the same relief as the master castings in tools/faces.py.
     def surface(x,z):
         a = abs(x)
         h = .05+.212*(max(0,1-x*x-z*z))**.45
@@ -194,7 +194,8 @@ def face(pose):
         h += .134*g(a-.553,z+.202,.275,.222)+.039*g(a-.345,z+.275,.25,.20)
         h += .092*g(x,z-.078,.132,.24)
         r = (x/.235)**2+((z+.089)/.176)**2
-        h += .218*sqrt(.5*(1-r+sqrt((1-r)**2+.035)))
+        button = .218*sqrt(.5*(1-r+sqrt((1-r)**2+.035)))
+        h += button
         h += .038*g(a-.173,z+.139,.082,.07)-.024*g(a-.136,z+.209,.047,.025)
         h -= .023*g(x,z+.263,.149,.032)
         h += .021*(gap/.21)*g(a-.487,z+.281,.203,.182)
@@ -208,7 +209,10 @@ def face(pose):
             if weight: h+=weight*(spent(x,z)-h)
             h+=.051*g(x,z+.375,.234,.096)+.061*g(x,z+.609,.293,.177)
             h-=.038*g(a-.231+.305*(z+.196),z+.434,.051,.182)
-        return h
+        # Round the steep shoulder of the button into the bridge on both
+        # sides. Apply the same correction to the resampled tired casting.
+        blend = smooth((z+.14)/.14)*smooth(2.6-r)
+        return h+blend*(.219/sqrt(1+r+8*r**3)-button)
 
     def eye_shift(x,z):
         # Move the skin under the painted brow with it, including its AO.
