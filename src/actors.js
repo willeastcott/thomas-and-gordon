@@ -1,19 +1,20 @@
 import * as pc from 'playcanvas';
 import { lidAngle } from './water.js';
 import { cylinderSteam, steamDepth } from './drains.js';
-import { opening, reveal, runUp, nextMorning, onSiding, alongside } from './direction.js';
+import { opening, reveal, runUp, nextMorning, onSiding, crossing, chase, chaseEnd, inValley, alongside } from './direction.js';
 import { boarding } from './boarding.js';
 import { performanceFor } from './reply.js';
 import { breezeTime, gust } from './weather.js';
 import { approach, bump, coupling, pickupZ, thomasStroke, tenderStroke } from './buffers.js';
 import { chassis, curveTravel, drinkZ, pointsZ, clearTime, forwardTime } from './siding.js';
+import { arc, centre, radius, valleyZ } from './curve.js';
 import { carrying, gear, links, rest, drivingRadius } from './motion.js';
-import { app, camera, node, part, paint, texture, col, random, min, max, sin, cos, abs, PI, range } from './engine.js';
+import { app, camera, node, part, draw, paint, texture, col, random, min, max, sin, cos, abs, PI, range } from './engine.js';
 
 const bridgeSpeed = 17;
 // These edits change the position of a train discontinuously. Velocity
 // samples and the steam already in the air must belong to the same take.
-const takes = [0, opening.bridge, opening.station, opening.end, 44.41, 64.25, reveal, nextMorning, 179, alongside];
+const takes = [0, opening.bridge, opening.station, opening.end, 44.41, 64.25, reveal, nextMorning, 179, crossing, chaseEnd, alongside];
 const takeStart = (t) => takes.findLast((start) => start <= t) ?? -Infinity;
 const sampleStep = (t, start) => t < start + 0.01 ? 0.01 : -0.01;
 const vapour = texture(128, (g, s) => {
@@ -99,7 +100,10 @@ function ride(t, big, z, speed) {
 // For a shot that opens in motion, extend its initial velocity backwards
 // to populate the trail without borrowing any positions from the last set.
 function release(big, lip, side, born, start) {
-    const t = max(born, start);
+    // At the cut to the valley the express is already at full speed.
+    // Place even the oldest puffs along the arc behind each chimney.
+    const valley = inValley(start);
+    const t = valley ? born : max(born, start);
     const dt = sampleStep(t, start);
     const p = positions(t), q = positions(t + dt);
     const z = big ? p.gz : p.z;
@@ -107,13 +111,14 @@ function release(big, lip, side, born, start) {
     const { lift, roll } = ride(t, big, z, speed);
     const dx = side ? side * (big ? 1.71 : 1.38) : -lip.y * sin(roll / degrees);
     const dz = side ? (big ? 4.24 : 2) : lip.z;
-    const yaw = big ? 0 : p.yaw || 0;
-    const turn = big ? 0 : ((q.yaw || 0) - yaw) / dt;
+    const curve = valley && arc(z - centre, big ? 0.008 : 0.004);
+    const yaw = valley ? curve.yaw : big ? 0 : p.yaw || 0;
+    const turn = valley ? speed / radius : big ? 0 : ((q.yaw || 0) - yaw) / dt;
     const ox = dx * cos(yaw) + dz * sin(yaw);
     const oz = dz * cos(yaw) - dx * sin(yaw);
-    const vx = (big ? 0 : (q.x - p.x) / dt) + turn * oz;
-    const vz = speed - turn * ox;
-    const x = (big ? p.gx : p.x) + ox + vx * (born - t);
+    const vx = (valley ? speed * sin(yaw) : big ? 0 : (q.x - p.x) / dt) + turn * oz;
+    const vz = (valley ? speed * cos(yaw) : speed) - turn * ox;
+    const x = (valley ? curve.x : big ? p.gx : p.x) + ox + vx * (born - t);
     const y = side ? 0.83 : lip.y * cos(roll / degrees) + lift;
     const [windX, windZ] = gust(born, z);
     const whistle = !big && ((t > 91.65 && t < 95) || (t > 129 && t < 131));
@@ -121,7 +126,7 @@ function release(big, lip, side, born, start) {
     const asleep = expressions(t)[big ? 'G' : 'T'] === 'doze';
     const pressure = strong ? 1.4 : asleep ? 0.1 : abs(speed) > 0.4 ? 1.13 : 0.64;
     return {
-        born, start, breeze: breezeTime(0), x, y, z: z + oz + vz * (born - t), vx, vz,
+        born, start, breeze: breezeTime(0), x, y, z: (valley ? curve.z + valleyZ : z) + oz + vz * (born - t), vx, vz,
         windX: windX + side * cos(yaw), windZ: windZ - side * sin(yaw),
         strong, pressure, vent: strong || abs(speed) > 1.3
     };
@@ -152,6 +157,7 @@ function exhaust(tag, body) {
         mouth[2] = centre.z;
         const titles = t >= 0 && t < opening.end;
         const bridge = t >= opening.bridge && t < opening.station;
+        const crossingView = t >= crossing && t < chase;
         const start = takeStart(t);
         const stop = titles && t > 28.7;
         const life = 2.2;
@@ -162,7 +168,7 @@ function exhaust(tag, body) {
                 return;
             }
             const jet = i >= 34;
-            const trail = bridge && !jet;
+            const trail = (bridge || crossingView) && !jet;
             const offset = jet ? (i - 34) / (stop ? 32 : 8) : i / 34;
             const phase = t / life + offset;
             const id = Math.floor(phase);
@@ -177,10 +183,11 @@ function exhaust(tag, body) {
             const a = phase - id;
             const h = a * life,
                 seed = i * 31 + id * 57;
-            const v = jet ? (stop ? 0.39 : 1.26) : trail ? 3.45 : strong ? 3.99 : 2.32;
+            const v = jet ? (stop ? 0.39 : 1.26) : crossingView ? 4.1 : trail ? 3.45 : strong ? 3.99 : 2.32;
             const size = jet
                 ? 0.37 + (stop ? 4.62 : 1.95) * Math.sqrt(a) + 0.15 * sin(seed)
-                : 2.16 * mouth[3] + Math.sqrt(a) * (trail ? 5.55 : 4.09) * range(h, 0, 0.54) + a * 0.25 * sin(seed);
+                : 2.16 * mouth[3] + Math.sqrt(a) * (crossingView ? 7.3 : trail ? 5.55 : 4.09) *
+                  range(h, 0, crossingView ? 0.28 : 0.54) + a * 0.25 * sin(seed);
             // Air drag quickly dissipates the initial horizontal momentum.
             // Nothing the locomotive does after release can move this puff.
             const carry = h - distance(h, 0.07, 0.39);
@@ -194,7 +201,8 @@ function exhaust(tag, body) {
             e.setRotation(camera.getRotation());
             e.rotateLocal(90, 0, seed * 29 + h * 27);
             let opacity = titles ? 0.068 : jet ? 0.225 : 0.48;
-            if (trail) {
+            if (crossingView && !jet) opacity = big ? 1 : 0.82;
+            if (trail && bridge) {
                 // Stop the plume at the leading edge of the bridge deck.
                 const underBridge = range(e.getLocalPosition().z - opening.track, 7.6, 10.4);
                 opacity = 0.61 * (1 - underBridge);
@@ -212,11 +220,49 @@ function wheelset(name, base) {
     part('Tyre' + name, axle).setLocalPosition(0, 0, 0);
     return axle;
 }
-function outsideMotion(base) {
-    part('Gframe', base);
+// The original body and frame each include the tender. Reuse their vertex
+// buffers, paint and AO, splitting only the triangle lists on the curve.
+// On the straight we keep the original two draws.
+function separateTender(source, pivot) {
+    const { mesh, material } = source.render.meshInstances[0];
+    const p = [], indices = [], front = [], rear = [];
+    mesh.getPositions(p);
+    mesh.getIndices(indices);
+    for (let i = 0; i < indices.length; i += 3) {
+        const a = 3 * indices[i], b = 3 * indices[i + 1], c = 3 * indices[i + 2];
+        const aft = -max(p[a + 2], p[b + 2], p[c + 2]);
+        const high = max(p[a + 1], p[b + 1], p[c + 1]);
+        // The narrow tender chassis extends under the footplate. The cab
+        // roof overhangs the drawbar at the other end of the height range.
+        const chassis = high < 1.34 && max(abs(p[a]), abs(p[b]), abs(p[c])) < 1.36;
+        const list = aft > (high > 4.5 ? 6.1 : chassis ? 5.73 : 5.87) ? rear : front;
+        list.push(indices[i], indices[i + 1], indices[i + 2]);
+    }
+    const pieces = [front, rear].map((triangles, i) => {
+        const part = new pc.Mesh(app.graphicsDevice);
+        part.vertexBuffer = mesh.vertexBuffer;
+        part.setIndices(triangles);
+        part.update();
+        part.aabb = mesh.aabb;
+        return draw(i ? 'Tender on curve' : 'Engine on curve', part, material, i ? pivot : source.parent, 0, 0, 0);
+    });
+    return (curved) => {
+        source.enabled = !curved;
+        for (const piece of pieces) piece.enabled = curved;
+    };
+}
+
+function outsideMotion(base, engine, buffers) {
+    const frame = part('Gframe', base);
+    const tank = node('Tender', engine.parent);
+    const underframe = node('Tender wheels', base);
+    const bodySplit = separateTender(engine, tank);
+    const frameSplit = separateTender(frame, underframe);
+    buffers.reparent(tank);
     part('GearGuides', base);
     const vent = cylinderSteam(base);
-    const trucks = carrying.map(([, radius], i) => ({ axle: wheelset('Gcarry' + i, base), radius }));
+    const trucks = carrying.map(([aft, radius], i) => ({ axle: wheelset('Gcarry' + i, i >= 3 ? underframe : base), radius, aft }));
+    let onBend;
     const sides = rest.map((pose, i) =>
         Object.entries(links(pose)).map(([key, [, rotation]]) => ({
             key,
@@ -225,6 +271,25 @@ function outsideMotion(base) {
         }))
     );
     return (t, angle, distance, speed) => {
+        const curved = inValley(t);
+        if (curved !== onBend) {
+            onBend = curved;
+            bodySplit(curved);
+            frameSplit(curved);
+            // Express the tender centre in Gordon's local coordinates.
+            const offset = carrying[4][0];
+            const p = arc(-offset, 0.006);
+            for (const pivot of [tank, underframe]) {
+                pivot.setLocalEulerAngles(0, curved ? p.yaw * degrees : 0, 0);
+                pivot.setLocalPosition(curved ? p.x - 0.008 + offset * sin(p.yaw) : 0, 0,
+                    curved ? p.z + offset * cos(p.yaw) : 0);
+            }
+            for (const { axle, aft } of trucks) {
+                const along = aft >= 7 ? offset - aft : -aft;
+                const x = along * along / (2 * radius) - (aft >= 7 ? 0.006 : 0.008);
+                axle.setLocalPosition(curved ? x : 0, axle.getLocalPosition().y, -aft);
+            }
+        }
         vent(t);
         for (const { axle, radius } of trucks) axle.setLocalEulerAngles((distance / radius) * degrees, 0, 0);
         // Back onto the coaches, then move the die block into forward gear.
@@ -245,19 +310,19 @@ function locomotive(tag) {
     const big = tag === 'G';
     const base = node(tag),
         body = node('Springs', base);
-    part(big ? 'Gordon' : 'Thomas', body);
+    const engine = part(big ? 'Gordon' : 'Thomas', body);
     part(tag + 'Whistle', body);
     if (big) part('GordonGlass', body);
     const buffers = part(big ? 'TenderBuffer' : 'TBuffer', body);
     const lid = big ? null : part('TLid', body);
     const wheels = Array.from({ length: big ? 3 : 6 }, (_, i) => wheelset(tag + 'w' + i, base));
     const rods = big ? [] : [0, 1].map((i) => part('Tr' + i, base));
-    const motion = big ? outsideMotion(base) : null;
+    const motion = big ? outsideMotion(base, engine, buffers) : null;
     const eyes = ['L', 'R'].map((id) => part(tag + 'eye' + id, body));
     const face = part(tag + 'face', body);
     const perform = performanceFor(face.render.meshInstances[0].morphInstance, big);
     contact(base, 0, 4.24, big ? 17 : 10.7);
-    if (big) contact(base, -9.6, 4.38, 10.5);
+    if (big) contact(buffers.parent, -9.6, 4.38, 10.5);
     const chimney = exhaust(tag, body);
     function animate(t, x, z, speed, mood, look, lift, active, yaw = 0) {
         base.enabled = active;
@@ -266,8 +331,10 @@ function locomotive(tag) {
         lid?.setLocalEulerAngles(lidAngle(t), 0, 0);
         buffers.setLocalPosition(0, 0, big ? tenderStroke(t) * 0.5 : -thomasStroke(t) * 0.5);
         const { angle, lift: heave, roll } = ride(t, big, z, speed);
-        base.setLocalPosition(x, 0, z);
-        if (!big) base.setLocalEulerAngles(0, yaw * degrees, 0);
+        const curve = inValley(t) && arc(z - centre, big ? 0.008 : 0.004);
+        if (curve) base.setLocalPosition(curve.x, 0, valleyZ + curve.z);
+        else base.setLocalPosition(x, 0, z);
+        base.setLocalEulerAngles(0, (curve ? curve.yaw : yaw) * degrees, 0);
         body.setLocalPosition(0, heave, 0);
         body.setLocalEulerAngles(0, 0, roll);
         chimney(t, true);
@@ -508,11 +575,12 @@ function expressTrain() {
             if (i === 0) coachBuffers[i].rear.setLocalPosition(0, 0, thomasStroke(t) * 0.5);
             if (i === 2) coachBuffers[i].front.setLocalPosition(0, 0, -tenderStroke(t) * 0.5);
             e.enabled = (t >= 44.41 && t < 64.25) || t >= nextMorning;
-            e.setLocalPosition(
-                cx,
-                0.007 * sin(t * 17 + i) * range(t, 140.9, 141.2) * (1 - range(t, 141.8, 143.6)),
-                cz + i * 13.41 * (t < 64.25 ? -1 : 1)
-            );
+            const z = cz + i * 13.41 * (t < 64.25 ? -1 : 1);
+            // The coach body spans the chord between its bogie centres.
+            const curve = inValley(t) && arc(z - centre, 4.4965 ** 2 / (2 * radius));
+            const lift = 0.007 * sin(t * 17 + i) * range(t, 140.9, 141.2) * (1 - range(t, 141.8, 143.6));
+            e.setLocalPosition(curve ? curve.x : cx, lift, curve ? valleyZ + curve.z : z);
+            e.setLocalEulerAngles(0, curve ? curve.yaw * degrees : 0, 0);
         });
         board(t);
     };

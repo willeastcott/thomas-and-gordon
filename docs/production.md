@@ -4,7 +4,7 @@
 
 ## Staging the railway
 
-The soundtrack drives the 83 shots in [direction.js](../src/direction.js). Each shot has a time, an anchor, a camera position, a target and a vertical field of view. A moving anchor follows an engine or coach. The player interpolates the camera relative to it, then applies the viewer’s orbit around the subject. Travel is limited near the platform columns, wagons and water crane.
+The soundtrack drives the 84 shots in [direction.js](../src/direction.js). Each shot has a time, an anchor, a camera position, a target and a vertical field of view. A moving anchor follows an engine or coach. The player interpolates the camera relative to it, then applies the viewer’s orbit around the subject. Travel is limited near the platform columns, wagons and water crane.
 
 The [opening sets](../src/opening.js) use the first windmill frame of the supplied 25 fps reference as time zero. The bridge and station cuts land at 13.84 and 19.60 seconds. The 4:3 compositions extend sideways to fill the player. The windshaft rises 21° towards the hub and a second camera reflects the turning sails and bank in the pond. On the bridge, the shadow range extends from 54 to 148 m to reach the trees at the far end of the cutting.
 
@@ -36,7 +36,8 @@ The [English captions](../public/media/story.vtt) follow the recording through a
 | 3:28 | Thomas looks down the line as the camera reveals the train. He stays coupled until the stop. |
 | 3:44 | The camera tracks Gordon’s valve gear as the express accelerates. |
 | 4:31 | Four gulls leave the fence by the bridge. |
-| 4:37 | The tracking shot keeps the distant trees and the next bridge in view throughout the chase. |
+| 4:36 | The whole express crosses a nine-arch stone viaduct over a river. |
+| 4:40 | The camera descends behind Thomas as the coaches sweep round the bend. |
 | 5:06 | Three onlookers laugh as Thomas arrives out of breath. |
 | 5:14 | Thomas uncouples, backs clear of the points at the approach ramp and takes the siding. |
 | 5:18 | Thomas rolls to a stop beside Gordon over one second. After a short pause, Gordon eases away on the main line. |
@@ -47,7 +48,7 @@ The [English captions](../public/media/story.vtt) follow the recording through a
 
 ### Track LOD follow-up
 
-Revisit distance-based levels of detail for the track. Keep the current close-up mesh and working points. Test a simpler instanced mesh for distant sections, starting with the 320 chair screws and then the chairs, sleeper bevels and rail profile. The 32 m straight section uses 14,632 triangles, including 5,120 for the screws. Compare GPU time and draw calls with the current version on desktop and mobile. Check the long view at 4:37 for visible transitions and the points at 5:17 for continuity.
+Revisit distance-based levels of detail for the track. Keep the current close-up mesh and working points. Test a simpler instanced mesh for distant sections, starting with the 320 chair screws and then the chairs, sleeper bevels and rail profile. The 32 m straight section uses 14,632 triangles, including 5,120 for the screws. Compare GPU time and draw calls with the current version on desktop and mobile. Check the long view at 4:40 for visible transitions and the points at 5:17 for continuity.
 
 ### Rendering
 
@@ -76,7 +77,9 @@ The black pupil and white of each eye follow the same sphere. Their surface norm
 
 Gordon has two leading axles, three coupled driving axles and one trailing axle. Each wheelset rolls at a rate set by its tyre radius. The 120° offset between outside crankpins follows the three-cylinder [Gresley A1](https://en.wikipedia.org/wiki/LNER_Gresley_Classes_A1_and_A3). The two outside [Walschaerts valve gears](https://railwaywondersoftheworld.com/valvegears2.html) connect the centre driver to a sliding crosshead. The solver constrains the valve spindle to its axis and keeps the rods at fixed lengths through changes of direction and cutoff. The internal cylinder and its conjugated gear are omitted.
 
-The [DynamicSkyEffect](https://api.playcanvas.com/engine/classes/DynamicSkyEffect.html) provides volumetric clouds and outdoor lighting. The enamel samples 511 panoramas along the tracks. The goods siding has a second set with the trucks removed, which both engines use while Gordon rests there. Open areas in the atlas reveal the sky. A shared mirror camera renders the scenery for the side windows of all three coaches, clipped at the glass plane.
+The [DynamicSkyEffect](https://api.playcanvas.com/engine/classes/DynamicSkyEffect.html) provides volumetric clouds and outdoor lighting. The enamel samples 511 panoramas along the tracks. The goods siding has a second set with the trucks removed, which both engines use while Gordon rests there. Open areas in the atlas reveal the sky. On straight track a shared mirror camera renders the scenery for the side windows of all three coaches, clipped at the glass plane.
+
+The [viaduct](../src/viaduct.js) is a separate set. The track, train, exhaust and following camera share a [158 m radius curve](../src/curve.js). Distances along the line still come from the story clock. Each coach spans its bogie centres and Gordon’s tender pivots independently. The engines and coach windows reflect the sky here. A small mirror camera reflects the arches in the river during the wide shot.
 
 [Hardware instancing](../src/instancing.js) groups repeated track sections, fences, trees and station buildings by mesh and material. Each camera and sun cascade has its own list of visible copies. The renderer tests each copy against the original tile limits and the view frustum, then uploads matrices only when the selection changes. Only add fixed, opaque objects to the list because their transforms are captured once when the railway is built.
 
@@ -100,11 +103,11 @@ Run `npm run audit:shaders` after building. The [audit](../tools/audit-shaders.m
 
 These measurements used the 82-shot edit of the two-stage player before and after shader sharing. Counts may vary with the engine, graphics device and camera. Program binds and draw calls measure different work.
 
-The sun, bounce light and two mirror fills are directional. Disabling clustered lighting removes the local-light grid and its shader code. On its own this leaves the program count unchanged. Revisit this choice if adding point or spot lights.
+The sun, bounce light and mirror fills are directional. Disabling clustered lighting removes the local-light grid and its shader code. On its own this leaves the program count unchanged. Revisit this choice if adding point or spot lights.
 
 Rigid opaque meshes use a shared material to generate linear depth and shadow programs. Instancing still selects a separate transform path. Set `movesVertices` on any material that changes positions in a vertex shader, as the wind and head-turn materials do. This keeps silhouettes aligned across passes. The main camera and mirrors have different lighting. Each view shares a normal transform across the baked instanced scenery. Steam uses the chimney radius to select clipping, while the cab and coach glazing use the same shader with mirror sampling disabled for the cab.
 
-The 83-shot audit including the polished track linked 47 programs during opening preparation and 14 while preparing the story. With parallel shader compilation available, the player requests the story shaders between frames and restores the current pose before drawing. This uses the optional PlayCanvas 2.25 `precompileScene` implementation, which is internal to the engine. Without it the renderer compiles on first use. Check the audit for new links during playback after upgrading PlayCanvas.
+The 84-shot audit including the viaduct linked 51 programs during opening preparation and 15 while preparing the story. No new programs linked during the 252 sampled playback frames. With parallel shader compilation available, the player requests the story shaders between frames and restores the current pose before drawing. This uses the optional PlayCanvas 2.25 `precompileScene` implementation, which is internal to the engine. Without it the renderer compiles on first use. Check the audit for new links during playback after upgrading PlayCanvas.
 
 ## Rebuilding the soundtrack
 

@@ -17,7 +17,7 @@ try {
     await page.locator('#start').click();
     const result = await page.evaluate(async () => {
         const { app, camera, sky, sun } = await import('/src/engine.js');
-        const { opening, alongside } = await import('/src/direction.js');
+        const { opening, alongside, crossing, chase, chaseEnd } = await import('/src/direction.js');
         const { positions, OFFSET } = await import('/src/actors.js');
         const { pointsZ, sidingX, railX, clearTime, forwardTime } = await import('/src/siding.js');
         const audio = document.querySelector('audio');
@@ -97,17 +97,38 @@ try {
             Math.abs(parts('Tface')[0].aabb.getMax().z - parts('Gface')[0].aabb.getMax().z) > 1)
             throw Error('Thomas must draw level on the centre road at the whistle');
 
-        const tiles = app.root.children.filter((e) => e.name.startsWith('Lineside '));
-        const horizon = [277, 278.68, 279.96, 279.98, 281.3, 282.23, 277].map((t) => {
+        // The entire valley stays in view for both shots. Check the actual
+        // axle and buffer transforms, including a reverse seek through the cut.
+        const { radius, valleyZ } = await import('/src/curve.js');
+        const valley = app.root.findByName('Valley'), river = app.root.findByName('River camera');
+        const wheels = renders.filter(c => /^(Tw|Gw|Gcarry)\d$/.test(c.entity.name)).map(c => c.entity);
+        const tenderPivot = engine.findByName('Tender');
+        if (wheels.length !== 15) throw Error('Expected all fifteen moving wheel assemblies');
+        const onRail = ({ x, z }, offset = 0) => Math.abs(Math.hypot(radius - x, z - valleyZ) - (radius - offset)) < 0.035;
+        const point = (car, z) => car.getWorldTransform().transformPoint(car.getPosition().clone().set(0, 0, z));
+        for (const t of [crossing, 277, 278.68, 279.96, chase - 0.01, chase, 281.3, 282.23, chaseEnd - 0.01, 277]) {
             pose(t);
-            if (camera.getPosition().z + camera.camera.farClip < 1060)
-                throw Error('The second bridge must stay inside the far plane throughout the chase');
-            return tiles.filter((tile) => tile.enabled).map((tile) => tile.name).join(',');
-        });
-        if (new Set(horizon).size !== 1 || !horizon[0].includes('Lineside 976'))
-            throw Error('Distant scenery changed mid-shot');
-        pose(282.24);
-        if (camera.camera.farClip !== 212) throw Error('Long view leaked into the next shot');
+            if (!valley.enabled || camera.camera.farClip < 400 || river.enabled !== (t < chase))
+                throw Error('Missing horizon or incorrect river reflection at ' + t);
+            for (const w of wheels) {
+                // Thomas has individual wheel pivots. Gordon's are on the axle centreline.
+                const offset = w.name.startsWith('Tw') ? Math.sign(w.getLocalPosition().x) * 1.065 : 0;
+                if (!onRail(w.getPosition(), offset)) throw Error(w.name + ' off the bend at ' + t);
+            }
+            let coupler = point(tank, 3.85);
+            for (const car of coaches) {
+                if (![4.4965, -4.4965].every(z => onRail(point(car, z)))) throw Error('Bogie off the bend at ' + t);
+                if (coupler.distance(point(car, -6.705)) > 0.09) throw Error('Gap between vehicles at ' + t);
+                coupler = point(car, 6.705);
+            }
+            if (coupler.distance(point(tenderPivot, -13.425)) > 0.09) throw Error('Detached tender at ' + t);
+        }
+        for (const t of [chaseEnd, crossing - 0.01]) {
+            pose(t);
+            if (valley.enabled || river.enabled || camera.camera.farClip !== 212 || sun.light.shadowDistance !== 54 ||
+                !engine.findByName('Gordon').enabled || tenderPivot.getLocalPosition().length() > 0.001)
+                throw Error('Valley state leaked onto the straight at ' + t);
+        }
 
         const approach = Math.min(...parts('Ramp').filter((m) => m.aabb.center.z > 1000).map((m) => m.aabb.getMin().z));
         if (pointsZ < approach || pointsZ - approach > 1) throw Error('Points must be by the approach ramp');
@@ -698,7 +719,7 @@ try {
     assert(result.maxChange < 1e-6, 'Thomas must stay attached for the departure and run');
     assert(Number.isFinite(result.clearance) && result.clearance > 0, 'Coach clearance ' + result.clearance);
     console.log('Minimum clearance past the coach', result.clearance);
-    console.log('Checked rail joints, switch tips and heels, the clear siding and chase horizon. Maximum wheel offset', result.wheelError);
+    console.log('Checked rail joints, switch tips and heels, siding, viaduct and curved express. Maximum siding wheel offset', result.wheelError);
     assert.deepEqual(result.flow, [false, true, true, true, false, false, true]);
     assert.equal(result.sky, 'volumetric');
     assert.deepEqual(result.blade, [false, true, true, true, false, true]);

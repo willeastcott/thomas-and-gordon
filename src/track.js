@@ -1,6 +1,7 @@
 import * as pc from 'playcanvas';
 import { app, Batch, draw, matte, paint, range, texture, withSeed, random } from './engine.js';
 import { branchX, pointsZ, railX, sidingX, clearTime, forwardTime } from './siding.js';
+import { bend } from './curve.js';
 
 const gauge = 1.065; // Centre of each tyre tread from the track centreline.
 const heel = 5.2, travel = 0.18;
@@ -289,6 +290,33 @@ function crossing(metal, width) {
     rail(metal, straight, fork, 32, { step: 32 });
     rail(metal, branch, fork, 32);
     return frog;
+}
+
+// A 32 m double-track panel for the valley long shots. Keep the crowned
+// section and rail seats, leaving the chair bolts for the close-ups.
+export function curvedTracks() {
+    const wood = new Batch(), metal = new Batch(), bed = new Batch();
+    for (const x of [0, 5.6]) {
+        const seats = [x - gauge, x + gauge];
+        for (const line of seats) rail(metal, () => line, 0, 32, { step: 1.6 });
+        for (let i = 0; i < 40; i++) {
+            const z = i * 0.8 - 15.6;
+            wood.box(x, tieTop - 0.07, z, 3.32, 0.14, 0.31, boards[i % boards.length]);
+            for (const line of seats) wood.box(line, -0.14, z, 0.43, 0.046, 0.247, 0x56493f);
+        }
+        for (let i = 0; i <= 80; i++) {
+            const z = i * 0.4 - 16;
+            const section = [-2.56, -1.72, -1, 0, 1, 1.72, 2.56];
+            for (const dx of section) {
+                const k = bed.p.length / 3, prev = k - section.length;
+                const edge = Math.abs(dx) > 2;
+                bed.vertex(x + dx, edge ? -0.39 : -0.214, z, edge ? Math.sign(dx) * 0.21 : 0, 1, 0,
+                    dx === 0 ? 0xb1a69d : 0xe9e3da, i % 2 ? 0.66 : 1, dx / 3.2, -z / 3.2);
+                if (i && dx > section[0]) bed.f.push(prev - 1, k - 1, prev, prev, k - 1, k);
+            }
+        }
+    }
+    return [bend(wood).mesh(), bend(metal).mesh(), bend(bed).mesh(true)];
 }
 
 export function tracks(turnout = 0) {

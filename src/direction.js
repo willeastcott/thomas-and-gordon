@@ -2,13 +2,16 @@ import { pourVisible } from './water.js';
 import { pickupZ } from './buffers.js';
 import { camera, frame, sky, sun, mix, min, max, range, sin, smooth } from './engine.js';
 import { inExchange, replyIn, replyOut, reverseAngle } from './reply.js';
+import { arc, centre, valleyZ } from './curve.js';
 
 export const reveal = 75.2;
 export const runUp = 88.1;
 export const nextMorning = 113.6;
 export const onSiding = (t) => t >= reveal && t < nextMorning;
-export const chase = 277;
-export const chaseEnd = 282.24;
+export const crossing = 276.2;
+export const chase = 280.3;
+export const chaseEnd = 283.5;
+export const inValley = (t) => t >= crossing && t < chaseEnd;
 export const alongside = 318.4;
 
 // Audio seconds, dolly anchor, then camera x,y,z and point of interest x,y,z,
@@ -90,7 +93,10 @@ export const shots = [
     [268.87, 'G', [-3.6, 2.89, 11.69, 0, 3.21, 5.59, 29], [-1.57, 2.65, 10.81, 0, 3.2, 5.72, 34]],
     [271.38, 'world', [6.21, 1.39, 692, 0, 2.97, 660, 22], [6.21, 1.39, 692, 0, 2.36, 684, 35]],
     [273.95, 'C', [8.7, 3.8, 28, 0, 2.24, 12, 25], [8.32, 2.15, 11.23, 0, 2.31, 5.52, 24]],
-    [chase, 'T', [9.4, 9, -14, 0, 2.15, 8.45, 31], [8.73, 5.23, -10.22, 0, 2.1, 6.81, 29]],
+    // Let the entire express cross the skyline. Pick up Thomas on the
+    // same curve as the last coach leaves the viaduct.
+    [crossing, 'valley', [73, -4.5, 26, 6, -4.9, -42, 34], [77, 3.5, 8, 4, -5.8, 43, 36]],
+    [chase, 'bend', [10.5, 23, -25, 3, 1.85, 13, 49], [10, 10, -16, 1, 1.42, 9.5, 40]],
     [chaseEnd, 'T', [5.75, 3.61, 5.31, 0, 2.59, 1.29, 36], [4.29, 2.66, 4.02, 0, 2.77, 1.97, 37]],
     [286.98, 'T', [4.97, 1.42, 1.91, 0, 0.91, 0, 26], [4.49, 0.74, -0.23, 0, 0.86, -0.82, 25]],
     [289.91, 'world', [7.68, 2.01, 1050, 0, 2.43, 1026, 24], [7.68, 2.01, 1050, 0, 2.67, 1059, 36]],
@@ -122,6 +128,7 @@ export const shots = [
 export const opening = { track: -600, bridge: shots[1][0], station: shots[2][0], end: shots[3][0] };
 const cover = [-1, 'pair', [9, 4.12, 21.5, -5.39, 2.51, 1.3, 29.3]];
 const morning = sky.azimuth;
+const clouds = sky.cloudCoverage;
 
 // A small orbit around the subject gives foreground and background different
 // travel, without changing focus or zoom. Allow less room by the canopy posts,
@@ -148,18 +155,30 @@ export function direct(t, p, view) {
     const end = shots[i + 1]?.[0] ?? 357.29;
     const u = (t - start) / (end - start);
     const { x, z, gx, gz, cx, cz } = p;
+    const bend = anchor === 'bend' && arc(z - centre);
     const [ox, oz] = {
         pair: [(x + gx) / 2, (z + gz) / 2],
         T: [x, z], G: [gx, gz], C: [cx, cz],
+        valley: [0, valleyZ], bend: bend && [bend.x, bend.z + valleyZ],
         world: [0, 0], intro: [0, opening.track], pickup: [0, pickupZ]
     }[anchor];
     let move = mix(u, smooth(u), 0.42);
+    if (start === crossing) move = u;
     if (start === opening.station) move = range(t, 21.2, 27.1);
     if (start === 39.86) move = range(t, 40.69, 43.89);
     if (start === 68.62) move = range(t, 68.62, 73.96);
     if (start === 99.46) move = .13 * move + .87 * range(t, 102.19, 107.09);
     if (start === 315.22) move = Math.pow(max(0, (t - 317.1) / (end - 317.1)), 1.65);
-    const [dx, h, dz, tx, y, tz, fov] = a.map((v, k) => mix(v, b[k], move));
+    const shot = a.map((v, k) => mix(v, b[k], move));
+    if (bend) {
+        const c = Math.cos(bend.yaw), s = sin(bend.yaw);
+        for (const i of [0, 3]) {
+            const x = shot[i], z = shot[i + 2];
+            shot[i] = c * x + s * z;
+            shot[i + 2] = c * z - s * x;
+        }
+    }
+    const [dx, h, dz, tx, y, tz, fov] = shot;
     const jump = range(t, 73.94, 74.12) - range(t, 74.12, 74.46);
     const jolt = 0.31 * jump + sin(21 * (t - 140.98)) * 0.033 * range(t, 140.91, 141.12) * (1 - range(t, 141, 141.69));
     const distance = Math.hypot(dx - tx, h - y, dz - tz);
@@ -179,18 +198,17 @@ export function direct(t, p, view) {
     }
     camera.lookAt(ox + tx, y, oz + tz);
     camera.camera.fov = fov;
-    // Keep the entire skyline, including the distant bridge, inside the
-    // frustum throughout the long forward-looking tracking shot.
-    camera.camera.farClip = start === chase ? 425 : 212;
+    camera.camera.farClip = inValley(t) ? 425 : 212;
     // Reserve precision for painted trim in wider shots, while allowing
     // close-ups of the crosshead, clock and buffer beams.
     // The boarding camera looks just past the nearest canopy column.
     // Include the corner of the coach in the foreground on Thomas's close-ups.
     camera.camera.nearClip = besideCoach ? 0.32 : start === 191.87 ? 1.64 : max(0.85, min(2.4, distance * 0.14));
     frame.dof.focusDistance = distance * 0.94;
-    frame.dof.focusRange = anchor === 'intro' ? (start === 0 ? 205 : 68) : max(2.5, distance * 0.48);
+    frame.dof.focusRange = inValley(t) ? 92 : anchor === 'intro' ? (start === 0 ? 205 : 68) : max(2.5, distance * 0.48);
     // Set the key light before CameraFrame updates the sky and shadow map.
-    sky.azimuth = t >= opening.bridge && t < opening.end ? 53 : morning;
+    sky.azimuth = inValley(t) ? 58 : t >= opening.bridge && t < opening.end ? 53 : morning;
+    sky.cloudCoverage = inValley(t) ? 0.31 : clouds;
     // Keep the canopy bars from obscuring the expressions on both engines.
     sun.light.shadowIntensity = besideCoach ? 0.36 : inExchange(t) ? 0.39 : 1;
     sky.seconds = Math.max(0, t);

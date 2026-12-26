@@ -208,8 +208,9 @@ export function permanentWay() {
         bed = embankment(random),
         loose = looseStone(random);
     const granite = paint({ gloss: 0.09 });
-    return (tile, detail, x, offset, turnout = 0) => {
+    const place = (tile, detail, x, offset, turnout = 0) => {
         draw('Ballast', turnout ? embankment(random, turnout) : bed, ballast, tile, x, 0, offset, false);
         if (!turnout) draw('Loose stone', loose, granite, detail, x, 0, offset, false);
     };
+    return { place, stone: ballast };
 }

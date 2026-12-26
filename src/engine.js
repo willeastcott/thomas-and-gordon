@@ -27,7 +27,7 @@ export const app = new pc.Application(canvas, {
     graphicsDeviceOptions: { antialias: true, alpha: false, powerPreference: 'high-performance' }
 });
 app.graphicsDevice.maxPixelRatio = 2;
-// The sun, bounce and both mirror fills are directional. No local
+// The sun, bounce and mirror fills are directional. No local
 // lights need a clustered grid, light textures or per-fragment lookup.
 app.scene.clusteredLightingEnabled = false;
 export function node(name, parent = app.root, x = 0, y = 0, z = 0) {

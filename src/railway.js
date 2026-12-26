@@ -3,7 +3,8 @@ import { tracks, waterPoints, polished, timber } from './track.js';
 import { instanceScenery } from './instancing.js';
 import { titleSets } from './opening.js';
 import { behindPlatform, knapford, platformFence, wayside } from './platforms.js';
-import { chase, chaseEnd, onSiding } from './direction.js';
+import { onSiding } from './direction.js';
+import { buildValley } from './viaduct.js';
 import { pasture, verges } from './grass.js';
 import { sway, weather } from './weather.js';
 import { gulls } from './gulls.js';
@@ -105,21 +106,24 @@ export function buildRailway() {
     const [ties, steel] = tracks(),
         hedge = bank();
     for (let i = 0; i < 6; i++) treeTypes.push(makeTree(i));
-    const ballast = permanentWay();
+    const { place: ballast, stone } = permanentWay();
     // Keep the original trees and reeds when the title sets are built
     // before the route. Neither layout depends on download timing.
     const titles = withSeed(3099733278, () => titleSets({ ties, steel, polished, timber, grass, leaf, treeTypes, ballast }));
     instanceScenery();
-    let visible, stations;
+    let visible, stations, valley;
     async function addStory() {
         visible = await countryside(ties, steel, hedge, ballast);
         stations = buildStations();
+        valley = await buildValley({ grass, stone, leaf, treeTypes, hedge });
         instanceScenery();
+        valley(-1);
     }
     function animate(t, z) {
         titles(t);
         const time = breeze(t);
-        visible?.(z, t >= chase && t < chaseEnd);
+        valley?.(t);
+        visible?.(z);
         stations?.(t, z, time);
     }
     return { animate, addStory };
@@ -245,12 +249,9 @@ async function countryside(ties, steel, hedge, ballast) {
         hills.add(tile, grass, false);
         bushes.add(tile, leaf, false);
     }
-    return (depth, longView) => {
-        // Along the express the camera travels from z=699 to 829 looking
-        // ahead. Keep the same distant silhouettes against the bright sky
-        // from cut to cut. Near grass and stones still follow the camera.
+    return (depth) => {
         for (const { tile, detail, z } of tiles) {
-            tile.enabled = longView ? z >= 656 && z <= 1072 : abs(z - depth) < 203;
+            tile.enabled = abs(z - depth) < 203;
             detail.enabled = abs(z - depth) < 52;
         }
     };

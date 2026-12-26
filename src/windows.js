@@ -1,9 +1,9 @@
 import * as pc from 'playcanvas';
-import { nextMorning, opening } from './direction.js';
+import { nextMorning, opening, inValley } from './direction.js';
 import { app, camera, col, node } from './engine.js';
 
-// Both trains run on a straight line. The windows along the visible
-// side therefore share a single reflection plane and a single small target.
+// The windows share one planar reflection on the straights. On the bend
+// each coach has its own heading, so the glass keeps its sky reflection.
 export function coachReflections() {
     const layer = new pc.Layer({ name: 'Window scenery' });
     app.scene.layers.pushOpaque(layer);
@@ -151,7 +151,7 @@ export function coachReflections() {
         distance = Math.abs(eye.x - p.cx) - 1.489;
         mirror.enabled =
             ((t >= opening.station && t < opening.end) || (t >= 44.41 && t < 64.25) || t >= nextMorning) &&
-            distance > 0.02 &&
+            !inValley(t) && distance > 0.02 &&
             Math.abs(eye.z - p.cz) < 94 &&
             normalSign * forward.x < 0.8;
         for (const glass of panes) glass.setParameter('paneX', mirror.enabled ? x : -100);

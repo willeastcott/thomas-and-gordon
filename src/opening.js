@@ -1,7 +1,7 @@
 import * as pc from 'playcanvas';
 import { app, Batch, camera, col, draw, node, paint, part, PI, cos, sin, random, texture, sun } from './engine.js';
 import { figure } from './boarding.js';
-import { opening } from './direction.js';
+import { opening, inValley } from './direction.js';
 import { platformFence } from './platforms.js';
 
 const iron = 0x292728, stone = 0xb9a68c, ivory = 0xeee4cc, green = 0x304e40;
@@ -25,53 +25,60 @@ function rod(batch, from, to, radius, colour = iron, top = radius, sides = 8) {
     }
 }
 
-// A small second view reflects only the bank and the turning mill. It never
-// renders at the same time as the coach mirror and needs no shadow pass.
-function millReflection(set, mill, vegetation) {
-    const layer = new pc.Layer({ name: 'Mill reflection' });
+// Reflect the local scenery without a shadow pass. Both water views are
+// mutually exclusive with the side-window mirror.
+export function waterReflection(set, scenery, { x, y, width, depth, far, name, tint = [0.009, 0.017, 0.014, 0] }) {
+    const layer = new pc.Layer({ name: name + ' reflection' });
     app.scene.layers.pushOpaque(layer);
-    for (const component of [...mill.findComponents('render'), vegetation.render]) {
+    for (const component of scenery) {
         component.layers = [...component.layers, layer.id];
     }
-    const fill = node('Pond light', set);
+    const fill = node(name + ' light', set);
     fill.addComponent('light', { type: 'directional', intensity: 1.65, layers: [layer.id] });
     fill.setEulerAngles(56, -47, 0);
-    const mirror = node('Pond camera', set);
+    const mirror = node(name + ' camera', set);
+    mirror.enabled = false;
     const image = new pc.Texture(app.graphicsDevice, {
-        name: 'Pond reflection', width: 512, height: 288, format: pc.PIXELFORMAT_SRGBA8,
+        name: name + ' reflection', width: 512, height: 288, format: pc.PIXELFORMAT_SRGBA8,
         mipmaps: false, addressU: pc.ADDRESS_CLAMP_TO_EDGE, addressV: pc.ADDRESS_CLAMP_TO_EDGE
     });
     mirror.addComponent('camera', {
-        priority: -6, layers: [layer.id], clearColor: col('8091a6'), nearClip: 25, farClip: 90,
+        priority: -6, layers: [layer.id], clearColor: col('8091a6'), nearClip: 25, farClip: far,
         renderTarget: new pc.RenderTarget({ colorBuffer: image, depth: true })
     });
     const water = new Batch();
-    water.box(-125, -1.18, 0, 80, 0.1, 115, 0x11202b);
+    water.box(x, y - 0.05, 0, width, 0.1, depth, 0x11202b);
     const surface = paint({ useLighting: false, useSkybox: false });
     surface.shaderChunksVersion = '2.25';
     surface.getShaderChunks().set('emissivePS', `
         uniform sampler2D pond;
         uniform vec4 railBreeze;
+        uniform vec4 waterTint;
         void getEmission() {
             vec4 screen = matrix_viewProjection * vec4(vPositionW, 1.0);
             vec2 uv = 0.5 + screen.xy / screen.w * vec2(0.5, -0.5);
             vec2 p = vPositionW.xz;
             float t = railBreeze.x;
+            // Oblique, less regular ripples for the flowing water.
+            p += waterTint.w * vec2(p.y*0.47 + 0.32*sin(p.y*2.7+t), -p.x*0.57);
             float wave = sin(p.x*7.0 + 1.4*sin(p.y*1.6+t) + t*1.6) + 0.6*sin(dot(p,vec2(17.0,2.8))-t);
             float ripple = sin(p.x*3.1 + p.y*1.9 + wave*0.52 - t*0.7);
             uv += vec2(ripple*0.003, wave*0.009);
             vec3 reflected = texture2D(pond, uv).rgb;
-            dEmission = reflected * (0.31 + 0.035*wave + 0.049*ripple) + vec3(0.009,0.017,0.014);
+            dEmission = reflected * (0.31 + (0.035*wave + 0.049*ripple) * (1.0-0.44*waterTint.w)) + waterTint.rgb;
         }
     `);
     surface.setParameter('pond', image);
+    surface.setParameter('waterTint', new Float32Array(tint));
     surface.update();
     water.add(set, surface, false);
-    return () => {
-        const { x, y, z } = camera.getPosition();
+    return (enabled = true) => {
+        mirror.enabled = enabled;
+        if (!enabled) return;
+        const { x, y: eye, z } = camera.getPosition();
         const f = camera.forward;
-        mirror.setPosition(x, -2.26 - y, z);
-        mirror.lookAt(x + f.x, -2.26 - y - f.y, z + f.z);
+        mirror.setPosition(x, 2 * y - eye, z);
+        mirror.lookAt(x + f.x, 2 * y - eye - f.y, z + f.z);
         mirror.camera.fov = camera.camera.fov;
     };
 }
@@ -138,7 +145,8 @@ function millPond(set, grass, leaf) {
         cover.blob(random(-92, -83), 0.09, z, 0.84, random(0.4, 1.15), 0.82,
             [0x6a6c38, 0x406132, 0x406346, 0x926038][i % 4], 0.32, 4, 7);
     }
-    const reflect = millReflection(set, mill, cover.add(set, leaf));
+    const reflect = waterReflection(set, [...mill.findComponents('render'), cover.add(set, leaf).render],
+        { x: -125, y: -1.13, width: 80, depth: 115, far: 90, name: 'Pond' });
     // Clumps at different distances give the pond a near bank, islets and a
     // broken reflection of the sky. Each stalk has a different lean.
     const reeds = new Batch();
@@ -500,20 +508,22 @@ export function titleSets({ ties, steel, polished, timber, grass, leaf, treeType
     }
     const fog = app.scene.fog;
     const { shadowDistance, cascadeDistribution } = sun.light;
-    let bridgeView = false;
+    let trackOffset = 5.6;
     const density = fog.density;
     return (t) => {
         stage.enabled = t >= 0 && t < opening.end;
         // This camera looks all the way down the cutting. Keep the first
         // cascade tight on the parapet and the far edge beyond the trees.
-        const onBridge = t >= opening.bridge && t < opening.station;
-        if (bridgeView !== onBridge) {
-            bridgeView = onBridge;
+        const valley = inValley(t);
+        const onBridge = (t >= opening.bridge && t < opening.station) || valley;
+        const offset = valley ? 0 : onBridge ? -5.6 : 5.6;
+        if (trackOffset !== offset) {
+            trackOffset = offset;
             sun.light.shadowDistance = onBridge ? 148 : shadowDistance;
             sun.light.cascadeDistribution = onBridge ? 0.96 : cascadeDistribution;
-            grass.setParameter('secondTrackX', onBridge ? -5.6 : 5.6);
+            grass.setParameter('secondTrackX', offset);
         }
-        fog.density = stage.enabled ? (onBridge ? 0.0074 : t < opening.bridge ? 0.0028 : 0.0039) : density;
+        fog.density = valley ? 0.0038 : stage.enabled ? (onBridge ? 0.0074 : t < opening.bridge ? 0.0028 : 0.0039) : density;
         if (!stage.enabled) return;
         pond.enabled = t < opening.bridge;
         ground.enabled = !pond.enabled;
