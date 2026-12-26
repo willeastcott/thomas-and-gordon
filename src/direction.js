@@ -7,6 +7,7 @@ import { arc, centre, valleyZ } from './curve.js';
 export const reveal = 75.2;
 export const runUp = 88.1;
 export const nextMorning = 113.6;
+export const clockInsert = 117.47;
 export const onSiding = (t) => t >= reveal && t < exchangeOut;
 export const crossing = 276.2;
 export const chase = 280.3;
@@ -42,13 +43,13 @@ export const shots = [
     [97.42, 'G', [1.51, 3.01, 10.23, 0, 3.32, 5.67, 33], [2.11, 2.84, 10.27, 0, 3.29, 5.74, 34]],
     [99.46, 'T', [2.42, 2.56, 6.63, 0, 2.86, 2.58, 29], [7.3, 2.28, 6.6, 0, 2.28, 0.78, 36]],
     [107.09, 'G', [4.32, 2.07, 12.72, 0, 3.11, 4.5, 31], [2.12, 3, 10.72, 0, 3.29, 5.68, 31]],
-    // Morning in the sheds and a late start.
-    [nextMorning, 'T', [-1.12, 1.75, 12.3, 0, 2.56, 1.79, 31], [1.28, 2.68, 10.61, 0, 2.59, 2.2, 32]],
-    [117.47, 'world', [-1, 4.36, 38, -2.51, 5, 32.15, 27]],
+    // Hold on Thomas between the doors. Reveal the turntable as he rolls out.
+    [nextMorning, 'T', [0, 3.32, 8.1, 0, 2.58, 2.75, 60], [0, 3.32, 8.1, 0, 2.58, 2.75, 52.75]],
+    [clockInsert, 'world', [-1, 4.36, 38, -2.51, 5, 32.15, 27]],
     // Both passengers can see the empty platform road.
     [119.49, 'world', [0.86, 2.56, 20.25, -3.49, 2.27, 14, 30], [0.08, 2.58, 19.25, -3.54, 2.24, 13.43, 31]],
     [123.16, 'T', [1.14, 3.05, 7.54, 0, 2.99, 2.68, 28], [-1.2, 3.44, 7.52, 0, 2.91, 2.51, 29]],
-    [128.36, 'T', [5.25, 1.78, 10.5, 0, 2.42, 0.51, 32], [5.84, 2.49, 8.07, 0, 2.34, 1, 36]],
+    [128.36, 'T', [5.4, 3.6, 10.1, 0, 2.35, 0.94, 33], [10.8, 6.36, 10.04, 0, 1.56, 0.42, 37]],
     [131.83, 'C', [4.35, 3.86, -14, 0, 2.52, -2.79, 26], [4.43, 2.84, -11, 0, 2.64, -3.69, 26]],
     [136.36, 'T', [3.83, 2.54, 4.09, 0, 2.76, 2.34, 37], [3.63, 2.56, 3.74, 0, 2.83, 2.34, 37]],
     [139.21, 'pickup', [4.16, 1.37, 4.86, 1, 0.97, 3.34, 32], [3.38, 1.28, 4.37, 1, 0.94, 4.46, 30]],
@@ -138,7 +139,8 @@ const clouds = sky.cloudCoverage;
 const clearance = new Map([
     [opening.bridge, 0.35],
     [54.64, 0.71],
-    [117.47, 0.44],
+    [nextMorning, 0.55],
+    [clockInsert, 0.44],
     [119.49, 0.32],
     [139.21, 0.55],
     [exchangeOut, 0.65],
@@ -166,6 +168,7 @@ export function direct(t, p, view) {
     }[anchor];
     let move = mix(u, smooth(u), 0.42);
     if (start === crossing) move = u;
+    if (start === nextMorning) move = smooth(u);
     if (start === opening.station) move = range(t, 21.2, 27.1);
     if (start === 39.86) move = range(t, 40.69, 43.89);
     if (start === 68.62) move = range(t, 68.62, 73.96);

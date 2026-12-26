@@ -5,13 +5,14 @@ import { opening, reveal, runUp, nextMorning, onSiding, crossing, chase, chaseEn
 import { boarding } from './boarding.js';
 import { exchangeOut, performanceFor } from './reply.js';
 import { breezeTime, gust } from './weather.js';
-import { approach, bump, coachStop, coupling, pickupZ, thomasStroke, tenderStroke } from './buffers.js';
+import { approach, bump, coachStop, coupling, pickupZ, sleepZ, thomasStroke, tenderStroke } from './buffers.js';
 import { chassis, curveTravel, drinkZ, pointsZ, clearTime, forwardTime } from './siding.js';
 import { arc, centre, radius, valleyZ } from './curve.js';
 import { carrying, gear, links, rest, drivingRadius } from './motion.js';
 import { app, camera, node, part, draw, paint, texture, col, random, min, max, sin, cos, abs, PI, range } from './engine.js';
 
 const bridgeSpeed = 17;
+const wakeUp = 123.89;
 // These edits change the position of a train discontinuously. Velocity
 // samples and the steam already in the air must belong to the same take.
 const takes = [0, opening.bridge, opening.station, opening.end, 44.41, 64.25, reveal, nextMorning, exchangeOut, crossing, chaseEnd, alongside];
@@ -159,6 +160,7 @@ function exhaust(tag, body) {
         const bridge = t >= opening.bridge && t < opening.station;
         const crossingView = t >= crossing && t < chase;
         const start = takeStart(t);
+        const morning = !big && start === nextMorning;
         const stop = titles && t > 28.7;
         const life = 2.2;
         puffs.forEach((puff, i) => {
@@ -173,6 +175,12 @@ function exhaust(tag, body) {
             const phase = t / life + offset;
             const id = Math.floor(phase);
             const born = (id - offset) * life;
+            // Start with an empty chimney when Thomas wakes. Gate each
+            // release so a seek cannot fill the shed with older puffs.
+            if (morning && born < wakeUp) {
+                e.enabled = false;
+                return;
+            }
             const last = puff.source;
             if (!last || last.born !== born || last.start !== start || last.breeze !== breezeTime(0)) {
                 puff.source = release(big, lip, jet ? (i % 2 ? 1 : -1) : 0, born, start);
@@ -201,6 +209,7 @@ function exhaust(tag, body) {
             e.setRotation(camera.getRotation());
             e.rotateLocal(90, 0, seed * 29 + h * 27);
             let opacity = titles ? 0.068 : jet ? 0.225 : 0.48;
+            if (morning) opacity *= range(born, wakeUp, wakeUp + 0.5);
             if (crossingView && !jet) opacity = big ? 1 : 0.82;
             if (trail && bridge) {
                 // Stop the plume at the leading edge of the bridge deck.
@@ -428,7 +437,7 @@ export function positions(t) {
             const travel = u + 0.3 * u * (1 - u);
             const rest = pickupZ + push + (berthZ - pickupZ - 0.85) * travel;
             const compression = thomasStroke(t);
-            z = rest - approach(t, 123.53, bump, 46, 2.7) + 0.55 * compression;
+            z = rest - approach(t, 123.53, bump, pickupZ - sleepZ, 2.7) + 0.55 * compression;
             cz = rest + 10.555 - 0.45 * compression;
         } else {
             z = express;
@@ -474,7 +483,7 @@ function expressions(t) {
         ty = 7;
     }
     if (t >= nextMorning && t < exchangeOut) {
-        T = t < 123.89 ? 'doze' : t < 131.83 ? 'yawn' : t < 140.9 ? 'sour' : t < 145 ? 'gasp' : t < 169 ? 'tired' : 'sour';
+        T = t < wakeUp ? 'doze' : t < 131.83 ? 'yawn' : t < 140.9 ? 'sour' : t < 145 ? 'gasp' : t < 169 ? 'tired' : 'sour';
         tx = t > 162 ? 19 : -3;
         ty = t < 135 ? 1 : 6;
         G = 'sour';

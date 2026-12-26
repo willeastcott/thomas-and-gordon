@@ -1,13 +1,13 @@
 import * as pc from 'playcanvas';
 import { layout } from './probe-layout.js';
-import { shedZ } from './buffers.js';
+import { shedFrontZ, turntableZ } from './buffers.js';
 
 const { width, height, border, columns, rows, elevation, spacing, track, runs } = layout;
 const tileWidth = width + 2 * border;
 const tileHeight = height + 2 * border;
 
 export async function loadProbes(device) {
-    const response = await fetch(window.sceneryURL || './media/scenery-probes.webp?v=woodland');
+    const response = await fetch(window.sceneryURL || './media/scenery-probes.webp?v=glazing');
     if (!response.ok) throw Error('Reflection atlas download failed (' + response.status + ')');
     const image = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'none' });
     if (image.width !== tileWidth * columns || image.height !== tileHeight * rows) {
@@ -26,17 +26,13 @@ export async function loadProbes(device) {
     return atlas;
 }
 
-// Each run starts on a multiple of the same four-metre grid.
-const origin = (run) => (run.first - run.start / spacing).toFixed(1);
-function railwayEnvironment(device) {
+function scenerySampler(device) {
     return `
         #define addReflection addSkyReflection
         ${pc.ShaderChunks.get(device).get('reflectionEnvPS')}
         #undef addReflection
         uniform sampler2D sceneryAtlas;
         uniform float sceneryStrength;
-        uniform float restingOnSiding;
-        vec4 lineside;
 
         vec4 readScenery(float index, vec3 ray) {
             vec2 tile = vec2(mod(index, ${columns}.0), floor(index / ${columns}.0));
@@ -46,6 +42,31 @@ function railwayEnvironment(device) {
             vec4 sampleColor = texture2D(sceneryAtlas, uv);
             return vec4(sampleColor.rgb * sampleColor.a, sampleColor.a);
         }
+    `;
+}
+
+// The front doors face the turntable. One panorama there serves the
+// entire fan, with the live sky filling gaps between the trees and roofs.
+export function shedReflections(device, chunks) {
+    const probe = runs[0].first + Math.round((turntableZ - runs[0].start) / spacing);
+    chunks.set('reflectionEnvPS', `
+        ${scenerySampler(device)}
+        void addReflection(vec3 ray, float gloss) {
+            vec3 sky = calcReflection(ray, gloss);
+            vec4 yard = readScenery(${probe}.0, ray) * sceneryStrength;
+            vec3 reflected = mix(sky, sky * (1.0 - yard.a) + yard.rgb * 2.2, 0.88);
+            dReflection += vec4(reflected, material_reflectivity * smoothstep(0.14, 0.88, gloss));
+        }
+    `);
+}
+
+// Each run starts on a multiple of the same four-metre grid.
+const origin = (run) => (run.first - run.start / spacing).toFixed(1);
+function railwayEnvironment(device) {
+    return `
+        ${scenerySampler(device)}
+        uniform float restingOnSiding;
+        vec4 lineside;
 
         vec4 reflectScenery(vec3 ray) {
             vec3 p = vPositionW;
@@ -69,12 +90,12 @@ function railwayEnvironment(device) {
             // Project the ray onto the surrounding walls, roof or ground.
             // Correcting each sample to this same point stops canopy ribs
             // and hedge tops following the engine as it travels.
-            float shed = 1.0 - smoothstep(${(shedZ + 7).toFixed(1)}, ${(shedZ + 12).toFixed(1)}, p.z);
+            float shed = 1.0 - smoothstep(${(shedFrontZ - 1).toFixed(1)}, ${(shedFrontZ + 2.5).toFixed(1)}, p.z);
             float town = 1.0 - smoothstep(50.0, 60.0, abs(p.z));
             float platform = smoothstep(1224.0, 1231.0, p.z) - smoothstep(1273.0, 1281.0, p.z);
             float side = sign(ray.x);
             float wall = mix(15.0, 8.6, town) + side * (2.8 - p.x);
-            wall = mix(wall, 2.35 - p.x * side, shed);
+            wall = mix(wall, 2.73 - p.x * side, shed);
             if (ray.x < 0.0) wall = mix(wall, 5.1 + p.x, platform);
             float roof = mix(mix(12.0, 9.0, town), 6.4, shed);
             if (ray.x < 0.0) roof = mix(roof, 5.3, platform);

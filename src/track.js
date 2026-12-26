@@ -3,7 +3,7 @@ import { app, Batch, draw, matte, paint, range, texture, withSeed, random } from
 import { branchX, pointsZ, railX, sidingX, clearTime, forwardTime } from './siding.js';
 import { bend } from './curve.js';
 
-const gauge = 1.065; // Centre of each tyre tread from the track centreline.
+export const gauge = 1.065; // Centre of each tyre tread from the track centreline.
 const heel = 5.2, travel = 0.18;
 const tieTop = -0.162, seat = -0.137;
 
@@ -317,6 +317,32 @@ export function curvedTracks() {
         }
     }
     return [bend(wood).mesh(), bend(metal).mesh(), bend(bed).mesh(true)];
+}
+
+// The radial roads, movable span and exit all use the main line's actual
+// running section. Keep the end faces at the cut across the pit visible.
+export function depotTrack(wood, metal, x, from, to, deck = false) {
+    const count = Math.round((to - from) / (deck ? 0.39 : 0.8));
+    // Set the boards back from the rail ends so their outer corners
+    // clear the circular coping throughout the swing.
+    const setback = deck ? 0.09 : 0;
+    const pitch = (to - from - 2 * setback) / count;
+    for (const sign of [-1, 1]) {
+        const centre = x + sign * gauge;
+        rail(metal, () => centre, from, to, { step: to - from, origin: 0, cap: true });
+        if (deck) wood.box(centre, -0.212, 0, 0.33, 0.15, to - from - 0.06, 0x56443a);
+    }
+    for (let i = 0; i < count; i++) {
+        const z = from + setback + (i + 0.5) * pitch;
+        const width = deck ? (Math.abs(z) > to - 0.5 ? 3.32 : 4.52) : 3.26;
+        wood.box(x, deck ? -0.354 : tieTop - 0.083, z, width, deck ? 0.14 : 0.166,
+            deck ? pitch - 0.014 : 0.31, boards[(i * 3) % boards.length]);
+        if (!deck) {
+            for (const s of [-1, 1]) {
+                metal.box(x + s * gauge, -0.15, z, 0.41, 0.028, 0.24, 0x584f48);
+            }
+        }
+    }
 }
 
 export function tracks(turnout = 0) {

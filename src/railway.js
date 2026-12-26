@@ -13,7 +13,7 @@ import { luggageBarrow } from './porter.js';
 import { spoutZ, waterStop } from './water.js';
 import { arrivals, figure, waitingPose } from './boarding.js';
 import { contact } from './actors.js';
-import { shedZ } from './buffers.js';
+import { roundhouse } from './roundhouse.js';
 import { pointsZ, turnoutZ, sidingEnd, sidingX } from './siding.js';
 import {
     app,
@@ -64,10 +64,11 @@ export function buildRailway() {
     const { place: ballast, stone } = permanentWay();
     const titles = withSeed(3099733278, () => titleSets({ ties, steel, polished, timber, grass, leaf, ballast, woodland }));
     instanceScenery();
-    let visible, stations, valley;
+    let visible, stations, depot, valley;
     async function addStory() {
         visible = await countryside(ties, steel, ballast, woodland);
         stations = buildStations();
+        depot = withSeed(1840, () => roundhouse({ stone, woodland, grass }));
         valley = await buildValley({ grass, stone, leaf, woodland });
         instanceScenery();
         valley(-1);
@@ -77,6 +78,7 @@ export function buildRailway() {
         const time = breeze(t);
         valley?.(t);
         visible?.(z);
+        depot?.(t, z);
         stations?.(t, z, time);
     }
     return { animate, addStory };
@@ -88,12 +90,12 @@ async function countryside(ties, steel, ballast, woodland) {
     const plantGrass = await verges();
     field.box(0, -0.599, 0, 350, 0.466, 32, 0xffffff);
     const land = field.mesh();
-    // Start the route at its original seed so changes to the tree meshes
-    // cannot move the houses, hills and gardens reflected in the engines.
-    setSeed(3175611793);
+    // Start at the first full tile beyond the roundhouse apron. Keep the
+    // original houses and gardens in the same places as their reflections.
+    setSeed(108264707);
     const tiles = [];
     let started = performance.now();
-    for (let z = -144; z < 1500; z += 32) {
+    for (let z = -112; z < 1500; z += 32) {
         // Share the main thread with the opening animation on slower devices.
         if (performance.now() - started > 5) {
             await new Promise(requestAnimationFrame);
@@ -110,18 +112,13 @@ async function countryside(ties, steel, ballast, woodland) {
         const roads = yard ? [-5.6, 0, 5.6] : z < mergeZ ? [0, 5.6] : waterRoad && !turnout ? [0, sidingX] : [0];
         const detail = node('Near track', tile);
         tiles.push({ tile, detail, z });
-        // Extend the three roads into the sheds, keeping the seeded
-        // landscape on the existing tiles in the same order.
-        const sections = z === -144 ? [-32, 0] : [0];
-        for (const dz of sections) {
-            draw('Grass', land, grass, tile, 0, 0, dz, false);
-            for (const x of roads) {
-                const offset = dz + (x < 0 ? -3.2 * Math.sign(z) : 0);
-                ballast(tile, detail, x, offset);
-                if (!turnout) {
-                    draw('Sleepers', ties, timber, tile, x, 0, offset, false);
-                    draw('Rails', steel, polished, tile, x, 0, offset, false);
-                }
+        draw('Grass', land, grass, tile, 0, 0, 0, false);
+        for (const x of roads) {
+            const offset = x < 0 ? -3.2 * Math.sign(z) : 0;
+            ballast(tile, detail, x, offset);
+            if (!turnout) {
+                draw('Sleepers', ties, timber, tile, x, 0, offset, false);
+                draw('Rails', steel, polished, tile, x, 0, offset, false);
             }
         }
         if (turnout) {
@@ -150,19 +147,10 @@ async function countryside(ties, steel, ballast, woodland) {
                     14
                 );
             }
-            for (const dz of sections) {
-                for (let j = 0; j < 4; j++) {
-                    const offset = dz + j * 8 - 12;
-                    if (!behindPlatform(s, z + offset))
-                        draw('Fence', town ? white : railing, matte, tile, edge, 0, offset);
-                }
-                if (dz < 0) {
-                    for (const offset of [-8, 8]) woodland.hedge(tile, edge + 2.041 * s, 0, dz + offset);
-                    for (let j = 0; j < 4; j++) {
-                        const r = 0.79 + 0.27 * (j % 3);
-                        woodland.plant(tile, edge + (6 + j % 2 * 4) * s, -0.32, dz + 7 * j - 13, r, r, 97 * j, j / 4);
-                    }
-                }
+            for (let j = 0; j < 4; j++) {
+                const offset = j * 8 - 12;
+                if (!behindPlatform(s, z + offset))
+                    draw('Fence', town ? white : railing, matte, tile, edge, 0, offset);
             }
             for (let j = 0; j < 2; j++) {
                 if (!town || z > 38) woodland.hedge(tile, behindHall ? -16.8 : edge + 2.041 * s, 0, j * 16 - 8);
@@ -262,8 +250,6 @@ function buildStations() {
             part('Ramp', town, 2.8 + s * 4.6485, 0, end * 52).setLocalScale(s, 1, end);
         }
     }
-    // Each bay fits inside its track spacing, including its roof overhang.
-    for (const x of [-5.6, 0, 5.6]) part('Shed', town, x, -0.2, shedZ).setLocalScale(0.73, 1, 1);
     for (const z of [-38, -13, 15, 37]) {
         part('Bench', town, -5.48, 1.098, z, 90);
         part('Bench', town, 10.43, 1.098, z, -90);

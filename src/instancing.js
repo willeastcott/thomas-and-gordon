@@ -4,10 +4,10 @@ import { app, node, sun } from './engine.js';
 // Only fixed, opaque props. Foliage still bends in the vertex shader.
 const scenery = new Set([
     'Fence', 'Hedge', 'Elm', 'Post', 'House', 'Grass', 'Rails', 'Sleepers',
-    'Ballast', 'Loose stone', 'Station', 'BayBraces', 'Shed', 'Bench'
+    'Ballast', 'Loose stone', 'Station', 'BayBraces', 'Roundhouse bay', 'Bench'
 ]);
 
-// PlayCanvas assumes uniform scale for instanced normals. Our elms, sheds
+// PlayCanvas assumes uniform scale for instanced normals. Our elms
 // and some houses stretch along one axis. Their transforms have no shear,
 // so the reciprocal squared axis lengths give the inverse transpose.
 function scaledNormals(material) {
@@ -109,7 +109,7 @@ export function instanceScenery() {
         const { meshInstances, castShadows } = sources[0].render;
         const { mesh, material } = meshInstances[0];
         // All baked buildings and furniture can share the same two lit
-        // programs (main camera and windows), including stretched sheds.
+        // programs (main camera and windows), including stretched houses.
         if (material.aoMap || sources.some(stretched)) scaledNormals(material);
         // Keep the original name so coachReflections picks up the batch.
         const entity = node(sources[0].name);

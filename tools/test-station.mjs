@@ -19,7 +19,7 @@ try {
         const { app, camera, sky, sun } = await import('/src/engine.js');
         const { opening, reveal, nextMorning, runUp, alongside, crossing, chase, chaseEnd } = await import('/src/direction.js');
         const { positions, OFFSET } = await import('/src/actors.js');
-        const { coachStop, coupling } = await import('/src/buffers.js');
+        const { coachStop, coupling, turntableZ, sleepZ } = await import('/src/buffers.js');
         const { exchangeIn, exchangeOut, replyOut } = await import('/src/reply.js');
         const { pointsZ, sidingX, railX, clearTime, forwardTime } = await import('/src/siding.js');
         const audio = document.querySelector('audio');
@@ -105,6 +105,30 @@ try {
         const { radius, valleyZ } = await import('/src/curve.js');
         const valley = app.root.findByName('Valley'), river = app.root.findByName('River camera');
         const wheels = renders.filter(c => /^(Tw|Gw|Gcarry)\d$/.test(c.entity.name)).map(c => c.entity);
+        // Check the moving span, axle positions and rail height during
+        // the departure and after seeking back to the sleeping engine.
+        const table = app.root.findByName('Turntable');
+        const deck = table.findByName('Turntable rails').render.meshInstances[0];
+        const driversOnTable = wheels.filter(w => w.name.startsWith('Tw'));
+        for (const t of [nextMorning, 115, 117.4, 123.3, 128.36, 131.82, 133.6, 136.5, 139.21, 115, 133.6]) {
+            pose(t);
+            const turning = t < 117;
+            const angle = table.getEulerAngles().y;
+            if (!table.enabled || Math.abs(table.getPosition().z - turntableZ) > 0.001 ||
+                (turning ? angle < 6 : Math.abs(angle) > 0.001)) throw Error('Wrong turntable alignment at ' + t);
+            if (turning && Math.abs(tank.getPosition().z - sleepZ) > 0.001)
+                throw Error('Thomas moved before the turntable was locked');
+            if (turning) continue;
+            const lo = deck.aabb.getMin(), hi = deck.aabb.getMax();
+            if (Math.abs(hi.y) > 0.001 || Math.abs(hi.x + lo.x) > 0.001 || hi.z - lo.z < 21)
+                throw Error('Bridge rails do not span the pit on the centreline');
+            const aboard = driversOnTable.filter(w => {
+                const { x, z } = w.getPosition();
+                if (Math.abs(x) > hi.x || Math.abs(x) < 0.9) throw Error('Wheel misses the bridge at ' + t);
+                return z >= lo.z && z <= hi.z;
+            });
+            if (aboard.length !== (t === 131.82 || t === 133.6 ? 6 : 0)) throw Error('Unexpected deck occupancy at ' + t);
+        }
         const tenderPivot = engine.findByName('Tender');
         if (wheels.length !== 15) throw Error('Expected all fifteen moving wheel assemblies');
         const onRail = ({ x, z }, offset = 0) => Math.abs(Math.hypot(radius - x, z - valleyZ) - (radius - offset)) < 0.035;
@@ -385,6 +409,20 @@ try {
         const forward = outlet.z > 5 && outlet.y < 0.48 && jet.aabb.getMin().z >= drains.getPosition().z - 0.001;
         const chimney = parts('Billow').filter((p) => p.material.getParameter('chimneyMouth')?.data[3] > 0);
         const plume = chimney.filter((p) => p.material.getParameter('chimneyMouth').data[3] < 0.22);
+        // The zoom stays centred on the sleeping engine. No pre-wake
+        // particles should reappear when scrubbing backwards from the yard.
+        pose(nextMorning);
+        const sleepingView = camera.getPosition().clone(), wide = camera.camera.fov;
+        pose(117.43);
+        if (camera.getPosition().distance(sleepingView) > 0.001 || camera.camera.fov >= wide)
+            throw Error('Expected a fixed camera zoom at the roundhouse');
+        for (const t of [nextMorning, 116, 123.85, 124.3, 129, 115.9, 124.3]) {
+            pose(t);
+            const count = plume.filter(p => p.node.enabled).length;
+            const quiet = t < 123.89, building = !quiet && t < 125;
+            if ((quiet && count) || (building && (!count || count === plume.length)) || (t >= 125 && count !== plume.length))
+                throw Error('Unexpected wake-up steam at ' + t);
+        }
         const exhaustAt = (t) => {
             pose(t);
             return plume.map((p) => p.node.getPosition().clone());
@@ -608,6 +646,8 @@ try {
         const wagons = parts('Mineral');
         const firstWagon = Math.min(...wagons.map((w) => w.aabb.getMin().z));
         const glass = [...parts('CoachGlass'), ...parts('CoachDoorGlass'), ...parts('CoachSaloonDoorGlass')];
+        const depot = parts('Roundhouse glass');
+        const transparent = (g) => !g.material.depthWrite && g.material.opacity < 1 && !g.castShadow;
         const bed = parts('Ballast')[0].material;
         const tyres = renders.filter((c) => c.entity.name.startsWith('Tyre'));
         const motion = renders.filter((c) => c.entity.name.startsWith('Gear'));
@@ -641,7 +681,12 @@ try {
                     .filter((g) => g.node.isDescendantOf(c))
                     .reduce((count, g) => count + g.mesh.primitive[0].count / 6, 0)
             ),
-            transparent: glass.every((g) => !g.material.depthWrite && g.material.opacity < 1 && !g.castShadow),
+            transparent: glass.every(transparent),
+            shedWindows: depot.length === 1 && transparent(depot[0]) &&
+                depot[0].mesh.primitive[0].count === 6 * (18 * 8 + 9 * 24 + 8 * 20) &&
+                depot[0].material.twoSidedLighting && !!depot[0].material.opacityMap &&
+                depot[0].material.glossMap === depot[0].material.opacityMap &&
+                depot[0].material.getParameter('sceneryAtlas')?.data === enamels[0].getParameter('sceneryAtlas').data,
             stone: Boolean(bed.diffuseMap && bed.normalMap)
         };
         return {
@@ -756,6 +801,7 @@ try {
     assert.deepEqual(result.flow, [false, true, true, true, false, false, true]);
     assert.equal(result.sky, 'volumetric');
     assert.deepEqual(result.blade, [false, true, true, true, false, true]);
+    console.log('Verified turntable alignment, wheel positions and reverse seeks through the roundhouse.');
     console.log('Verified the starter beyond the ramp, blade direction, drop, train clearance and reset.');
     assert.deepEqual(result.track, {
         paint: true,
@@ -768,9 +814,10 @@ try {
         ramps: 6,
         panes: [20, 20, 20],
         transparent: true,
+        shedWindows: true,
         stone: true
     });
-    console.log('Verified rear fences, six sloping ramp sections, siding clearance, ballast and coach glazing.');
+    console.log('Verified rear fences, six sloping ramp sections, siding clearance, ballast, coach and roundhouse glazing.');
     console.log('Verified silver valve gear, 24 steel tyres on 12 axles and polished brass on both engines.');
     console.log('Verified glossy enamel and individual AO maps on painted assemblies.');
     console.log('Verified the flag wave, coupling, release, water and volumetric clouds.');

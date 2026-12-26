@@ -4,7 +4,7 @@ const cues = [
     [34, 'Thomas at Knapford'],
     [77, 'Gordon on the siding'],
     [93.8, 'A rude awakening'],
-    [116, 'A late start'],
+    [115.6, 'Thomas sleeps in'],
     [141.1, 'The bump'],
     [192.39, 'Get in quickly!'],
     [195.9, 'The signal drops'],

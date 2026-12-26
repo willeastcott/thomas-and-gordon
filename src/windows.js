@@ -13,7 +13,7 @@ export function coachReflections() {
         'Platform fence',
         'BayBraces',
         'Platform',
-        'Shed',
+        'Roundhouse bay',
         'House',
         'SignalBox',
         'Signal',

@@ -262,7 +262,17 @@ async function loadLibrary(name, source, progress) {
         app.assets.load(asset);
     });
 }
-function registerModels(resource, probes) {
+// The opening sets lie outside the probe grid. Keep the sampler valid
+// until the story atlas arrives, then switch all reflective materials.
+let sceneryAtlas = texture(1, () => {});
+const reflective = new Set();
+export function useScenery(material) {
+    reflective.add(material);
+    material.setParameter('sceneryAtlas', sceneryAtlas);
+    material.setParameter('sceneryStrength', reflectionsEnabled ? 1 : 0);
+}
+
+function registerModels(resource) {
     const template = resource.instantiateRenderEntity();
     for (const render of template.findComponents('render')) {
         const t = render.entity;
@@ -273,10 +283,7 @@ function registerModels(resource, probes) {
         const liveried = mesh.vertexBuffer.format.elements.some((e) => e.name === pc.SEMANTIC_TEXCOORD1);
         const base = liveried ? enamel : surface(t.name);
         const finish = base.clone();
-        if (liveried || base === eyes) {
-            finish.setParameter('sceneryAtlas', probes);
-            finish.setParameter('sceneryStrength', reflectionsEnabled ? 1 : 0);
-        }
+        if (liveried || base === eyes) useScenery(finish);
         finish.aoMap = map;
         finish.aoMapChannel = 'r';
         finish.aoMapUv = 0;
@@ -288,27 +295,23 @@ function registerModels(resource, probes) {
     template.destroy();
 }
 
-// The opening sets are outside the probe grid. Keep the sampler valid
-// while the sky provides the reflections for those three shots.
-const skyOnly = texture(1, () => {});
 export async function loadIntro(progress) {
     const url = window.introURL || document.querySelector('#intro-model').href;
     const opening = await loadLibrary('Intro', url, progress);
-    registerModels(opening, skyOnly);
+    registerModels(opening);
 }
 
 // Keep a successful download if the other request needs retrying.
 let railway, atlas;
 export async function loadStory(progress) {
-    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb?v=shared-faces', progress)
+    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb?v=roundhouse', progress)
         .catch((error) => { railway = null; throw error; });
     atlas ??= loadProbes(app.graphicsDevice).catch((error) => { atlas = null; throw error; });
     const [resource, probes] = await Promise.all([railway, atlas]);
-    for (const { material } of meshes.values()) {
-        if (material.getParameter('sceneryAtlas')) material.setParameter('sceneryAtlas', probes);
-    }
-    skyOnly.destroy();
-    registerModels(resource, probes);
+    for (const material of reflective) material.setParameter('sceneryAtlas', probes);
+    sceneryAtlas.destroy();
+    sceneryAtlas = probes;
+    registerModels(resource);
 }
 export const matte = paint();
 const enamel = engineFinish(
@@ -408,9 +411,7 @@ export function setBakedAO(enabled) {
 }
 export function setSceneryReflections(enabled) {
     reflectionsEnabled = enabled;
-    for (const { material } of meshes.values()) {
-        if (material.getParameter('sceneryAtlas')) material.setParameter('sceneryStrength', enabled ? 1 : 0);
-    }
+    for (const material of reflective) material.setParameter('sceneryStrength', enabled ? 1 : 0);
     app.renderNextFrame = true;
 }
 export function draw(name, mesh, material, parent, x, y, z, shadows = true) {

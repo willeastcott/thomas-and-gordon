@@ -97,7 +97,7 @@ export async function bake() {
     if (!app.scene.envAtlas) throw Error('Missing sky lighting');
     app.off('update');
     const skip = new Set(['T', 'G', 'Coach', 'Billow', 'Man', 'Lady', 'Onlooker', 'Guard', 'Driver',
-        'Luggage barrow', 'Gulls', 'Near track']);
+        'Luggage barrow', 'Porter', 'Gulls', 'Near track']);
     for (const e of app.root.find((e) => skip.has(e.name) || e.camera)) e.enabled = false;
     const tiles = app.root.children.filter((e) => e.name.startsWith('Lineside '));
     const device = app.graphicsDevice;
@@ -128,6 +128,7 @@ export async function bake() {
         wagons.enabled = !run.clearSiding;
         for (let z = run.start; z <= run.end; z += spacing) {
             app.root.findByName('Knapford').enabled = z < 270;
+            app.root.findByName('Roundhouse').enabled = z < 10;
             app.root.findByName('Wayside station').enabled = z > 1060;
             for (const tile of tiles) tile.enabled = Math.abs(tile.getPosition().z - z) < 160;
             camera.setPosition(run.x, elevation, z);

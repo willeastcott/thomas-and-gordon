@@ -137,6 +137,9 @@ export async function verges() {
     const verge = await strip(rnd, 1.55, 2560);
     const field = await strip(rnd, 6.8, 2630);
     const grass = sway(paint({ gloss: 0.035, cull: pc.CULLFACE_NONE }), true);
+    // Retain the verge sequence after replacing the first tile with the yard.
+    rnd();
+    rnd();
     return (detail, town, yard, rightRail, turnout) => {
         const direction = rnd() < 0.5 ? -1 : 1;
         const height = town ? 0.64 : 1;

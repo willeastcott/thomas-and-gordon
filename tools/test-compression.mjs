@@ -39,7 +39,8 @@ for (const name of ['intro', 'railway']) {
 }
 assert(total < source.length);
 // The 14 master sculpts are replaced by two rigs. Only the sour maps remain.
-assert.equal(nodes.size, original.listNodes().length - 14 + 2);
+assert(!nodes.has('Shed'), 'The old straight shed is no longer used');
+assert.equal(nodes.size, original.listNodes().length - 14 + 2 - 1);
 
 // Between the drooping and closed poses the mesh should expose a single
 // opening per eye. A second strip of exposed eyeball means the lid cut through it.
@@ -82,6 +83,7 @@ checkTiredLids(nodes.get('Tface').getMesh());
 
 for (const node of original.listNodes()) {
     const name = node.getName();
+    if (name === 'Shed') continue;
     const plate = /^[TG](grin|smug|sour|tired|gasp|doze|exhausted|yawn)$/.test(name);
     if (plate) {
         assert(!nodes.has(name), 'Legacy face still shipped: ' + name);

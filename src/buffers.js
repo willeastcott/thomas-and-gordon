@@ -5,7 +5,9 @@ export const coachStop = 181.08;
 export const coupling = 185.29;
 // Place the entire train in the yard, clear of the ramp at -60.
 export const pickupZ = -119.9;
-export const shedZ = pickupZ - 51.1;
+export const sleepZ = pickupZ - 46;
+export const turntableZ = sleepZ + 18.4;
+export const shedFrontZ = turntableZ - 15.6;
 
 // Critically damped spring, sampled analytically at the narration time.
 // stroke(0) = 0, stroke(rise) = peak, then the heads return to full reach.

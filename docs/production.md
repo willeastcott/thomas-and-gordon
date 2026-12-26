@@ -20,7 +20,7 @@ The canvas keeps its 16:9 layout in CSS pixels. PlayCanvas applies the device pi
 
 The browser preloads `intro.glb` alongside the [cover](../public/media/cover.webp) and requests the audio metadata. The player prepares the pond, bridge and station shots behind the cover with the recording at zero. These three shots use 32 parts in `intro.glb` (8.35 MB before HTTP compression), including Thomas’s face. Thomas keeps the same mesh when the story starts.
 
-Once the opening is playable, the player loads the remaining 94 parts, including Gordon’s face, from `railway.glb` (13.49 MB) alongside the scenery reflection atlas (1.6 MB). The cover becomes a live view when both engines are ready. If the opening finishes first or the viewer seeks ahead, the player pauses the recording until it can render the requested shot. Pausing during the wait cancels automatic playback. The offline file embeds both libraries and follows the same sequence locally.
+Once the opening is playable, the player loads the remaining 93 parts, including Gordon’s face, from `railway.glb` (13.34 MB) alongside the scenery reflection atlas (1.55 MB). The cover becomes a live view when both engines are ready. If the opening finishes first or the viewer seeks ahead, the player pauses the recording until it can render the requested shot. Pausing during the wait cancels automatic playback. The offline file embeds both libraries and follows the same sequence locally.
 
 The [English captions](../public/media/story.vtt) follow the recording through a native text track. The player places the active cue above the controls, away from title cards, or below the picture in portrait. The offline build embeds the same WebVTT, cover and recording.
 
@@ -32,7 +32,9 @@ The [English captions](../public/media/story.vtt) follow the recording through a
 | 0:40 | A continuous move from Thomas’s boiler to his dome |
 | 1:15 | Gordon first appears in the story, resting alone on the goods siding. Thomas draws alongside on the main line. |
 | 1:33 and 2:03 | Gordon wakes with a start. Thomas slowly opens his eyes and yawns. |
+| 1:54 | The camera gently zooms in on Thomas asleep in road five. |
 | 1:57 | The clock shows five to eight. At 3:17 the hands reach eight. |
+| 2:08 | Thomas crosses the locked turntable on his way to the coaches. |
 | 2:21 and 3:05 | A damped spring compresses the buffers as each pair makes contact. |
 | 2:26 | Thomas starts pushing the coaches out of the yard. He reaches the platform ramp at 2:43. |
 | 2:49 | Gordon calls to Thomas from the same goods siding where he rested earlier. Press V to compare the fixed and animated performances. |
@@ -61,6 +63,10 @@ Revisit distance-based levels of detail for the track. Keep the current close-up
 The [camera frame](../src/engine.js) applies Neutral tone mapping after bloom and colour grading. Brightness 1.16, contrast 0.98 and saturation 1.07 preserve detail in the dark buffers and sunlit running plates. The player adds a subtle tint and vignette over the canvas before drawing the titles.
 
 The [express coaches](../tools/coaches.py) have a chocolate and cream body, two four-wheel bogies and black corridor connections. The five platform doors per coach alternate between narrow drop lights and wide windows with divided top lights. Each pane swings with its door, switching from the shared reflection camera to sky reflections as it opens. The [boarding sequence](../src/boarding.js) uses the same hinge positions as the Blender model.
+
+The [roundhouse](../src/roundhouse.js) takes its nine-road fan plan, brickwork and open-air turntable from the [St Blazey engine sheds in Cornwall](https://historicengland.org.uk/listing/the-list/list-entry/1289905). PlayCanvas builds the depot around the turntable pivot and instances the bays and doors. Road five lines up with the station approach. The control wheel, operator and empty bridge follow the same cue. The bridge stops before the cut to the clock and stays aligned throughout Thomas’s departure. The straight shed remains in the Blender archive only.
+
+The doors, rear walls and workshops have 520 individual panes set into openings. A single mesh draws them in order from the back windows to the open doors. A small generated texture controls tint, gloss and opacity so soot gathers along the frames. Slightly different pane angles break up reflections of the live sky and the yard panorama captured at the turntable. Moving engines are absent from this panorama. Hold **R** to compare the sky alone with the full reflection.
 
 [Track geometry](../src/track.js) follows the same curves as the wheels. Each rail has a polished crown, a weathered web and a broad foot held in cast chairs on timber sleepers. Both routes share longer timbers through the points. The two blades pivot about separate heels, and the stretcher bar and lever follow the same cue. At the crossing, the wing rails and check rails leave room for the wheel flanges. The straight track repeats in instanced 32-metre sections.
 
@@ -93,7 +99,7 @@ The [viaduct](../src/viaduct.js) is a separate set. The track, train, exhaust an
 
 Blender evaluates the moving parts individually. The exporter trims overlaps between coplanar faces, xatlas unwraps the surfaces and Warp traces 128 rays per covered texel. The Blender file and full-precision glTF export keep all 138 lossless grayscale PNGs. The paint uses vertex RGB and the ambient occlusion uses the first UV set. Each engine has a 2048 × 2048 body map.
 
-The cover and probe atlas use WebP. The web and offline players use KTX2 ambient occlusion maps encoded with Basis Universal ETC1S at quality 192. Two workers transcode the linear mipmaps to a texture format supported by the device. Shaders read visibility from the red channel. With BC1, the 126 runtime maps occupy 27.76 MB on the GPU including mipmaps. Other devices can select different formats. The player generates other surfaces such as ballast and grass procedurally.
+The cover and probe atlas use WebP. The web and offline players use KTX2 ambient occlusion maps encoded with Basis Universal ETC1S at quality 192. Two workers transcode the linear mipmaps to a texture format supported by the device. Shaders read visibility from the red channel. With BC1, the 125 runtime maps occupy 27.06 MB on the GPU including mipmaps. Other devices can select different formats. The player generates other surfaces such as ballast and grass procedurally.
 
 The wheel maps rotate with their own hubs and spokes. A separate 128 × 24 texture stores visibility beneath the fixed frames and near the rails. Each tyre samples a row by angle around its axle. Red, green and blue represent the outer face, tread and inner flange. The lookup approximates sleepers as a continuous surface and excludes the moving rods.
 
@@ -115,7 +121,7 @@ The sun, bounce light and mirror fills are directional. Disabling clustered ligh
 
 Rigid opaque meshes use a shared material to generate linear depth and shadow programs. Instancing still selects a separate transform path. Set `movesVertices` on any material that changes positions in a vertex shader, as the wind and head-turn materials do. This keeps silhouettes aligned across passes. The main camera and mirrors have different lighting. Each view shares a normal transform across the baked instanced scenery. Steam uses the chimney radius to select clipping, while the cab and coach glazing use the same shader with mirror sampling disabled for the cab.
 
-The 84-shot audit with shared woodland linked 57 programs during opening preparation and 16 while preparing the story. No new programs linked during the 252 sampled playback frames. With parallel shader compilation available, the player requests the story shaders between frames and restores the current pose before drawing. This uses the optional PlayCanvas 2.25 `precompileScene` implementation, which is internal to the engine. Without it the renderer compiles on first use. Check the audit for new links during playback after upgrading PlayCanvas.
+The 84-shot audit with shared woodland and the glazed roundhouse linked 57 programs during opening preparation and 18 while preparing the story. No new programs linked during the 252 sampled playback frames. With parallel shader compilation available, the player requests the story shaders between frames and restores the current pose before drawing. This uses the optional PlayCanvas 2.25 `precompileScene` implementation, which is internal to the engine. Without it the renderer compiles on first use. Check the audit for new links during playback after upgrading PlayCanvas.
 
 ## Rebuilding the soundtrack
 

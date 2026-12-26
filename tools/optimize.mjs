@@ -75,7 +75,8 @@ async function pack(name) {
     const model = await io.readBinary(source);
     for (const node of model.getRoot().listNodes()) {
         const id = node.getName();
-        if (/^[TG](grin|smug|tired|gasp|doze|exhausted|yawn)$/.test(id) || intro.has(id) !== (name === 'intro')) {
+        // The procedural roundhouse replaces the straight shed in the Blender library.
+        if (id === 'Shed' || /^[TG](grin|smug|tired|gasp|doze|exhausted|yawn)$/.test(id) || intro.has(id) !== (name === 'intro')) {
             node.dispose();
         }
     }

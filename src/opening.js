@@ -1,7 +1,7 @@
 import * as pc from 'playcanvas';
 import { app, Batch, camera, col, draw, node, paint, part, PI, cos, sin, random, rod, texture, sun, withSeed } from './engine.js';
 import { figure } from './boarding.js';
-import { opening, inValley } from './direction.js';
+import { opening, inValley, nextMorning, clockInsert } from './direction.js';
 import { platformFence } from './platforms.js';
 import { forecourt } from './forecourt.js';
 
@@ -551,7 +551,9 @@ export function titleSets({ ties, steel, polished, timber, grass, leaf, ballast,
             sun.light.cascadeDistribution = onBridge ? 0.96 : cascadeDistribution;
             grass.setParameter('secondTrackX', offset);
         }
-        fog.density = valley ? 0.0038 : stage.enabled ? (onBridge ? 0.0074 : t < opening.bridge ? 0.0028 : 0.0039) : density;
+        const roundhouse = t >= nextMorning && t < clockInsert;
+        fog.density = stage.enabled ? (onBridge ? 0.0074 : t < opening.bridge ? 0.0028 : 0.0039) :
+            valley ? 0.0038 : roundhouse ? 0.0062 : density;
         if (!stage.enabled) return;
         pond.enabled = t < opening.bridge;
         ground.enabled = !pond.enabled;
