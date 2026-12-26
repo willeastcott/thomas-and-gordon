@@ -61,6 +61,10 @@ def detail(module):
     p = here / (module+'.py')
     exec(compile(p.read_text(encoding='utf-8'),str(p),'exec'),globals())
 
+# Both underframes use the same axle positions and throws as the player.
+motion_file = (project/'src/motion.js').as_uri()
+module = f"import {{ rig }} from '{motion_file}'; console.log(JSON.stringify(rig))"
+rig = json.loads(subprocess.check_output(['node','--input-type=module','-e',module], text=True))
 Z0 = 2.91
 for part in ('body','cab','underframe'):
     include(part)
@@ -76,6 +80,10 @@ for obj in whistles:
     obj.data.materials[0]=polished_brass
 register('TWhistle',whistles)
 dynamic.update(whistles)
+cab_glass=[o for o in cab.objects if o.name.startswith('Window  •  glazing')]
+assert len(cab_glass)==6
+register('ThomasGlass',cab_glass)
+dynamic.update(cab_glass)
 lid=[o for o in tanks.objects if o.location.x<0 and o.name.startswith('Tank lid') and 'handle' not in o.name]
 # Curves are drawn in model coordinates, with their origins at the root.
 lid.extend(o for o in tanks.objects if o.name.startswith('Tank lid handle') and o.data.splines[0].points[0].co.x<0)
@@ -116,6 +124,7 @@ detail('goods')
 detail('scenery')
 detail('teak')
 detail('wayside')
+detail('crew')
 detail('occlusion')
 detail('livery')
 bpy.context.view_layer.update()

@@ -1,6 +1,18 @@
-// Gordon's two outside Walschaerts gears. Coordinates are Blender's [aft, up].
 // One source of dimensions and rest poses drives both Blender and PlayCanvas.
+// Coordinates are Blender's [aft, up]. Keep Thomas's leading axle under the
+// splasher and measure both coupling rods from the same pitch.
 const { sin, cos, sqrt, PI, hypot, atan2, acos } = Math;
+const pitch = 1.925;
+export const thomas = {
+    axles: [0, 1, 2].map((i) => -1.774 + i * pitch),
+    pitch,
+    radius: 0.695,
+    crank: 0.331,
+    phase: -1.118,
+    lateral: 1.064
+};
+
+// Gordon's two outside Walschaerts gears.
 export const drivingRadius = 1.042;
 // Front lip of each drain cock, measured from the chassis centreline.
 export const cylinderDrain = { lateral: 1.49, height: 0.411, forward: 5.079, bore: 0.032 };
@@ -89,4 +101,4 @@ export function links(p) {
     };
 }
 export const rest = [gear(0, 0), gear(0, 1)];
-export const rig = { rest, carrying, driverY, drivingRadius, throwRadius, radiusLength, cylinderDrain };
+export const rig = { thomas, rest, carrying, driverY, drivingRadius, throwRadius, radiusLength, cylinderDrain };

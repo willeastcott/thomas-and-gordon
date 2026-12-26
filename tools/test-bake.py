@@ -1,6 +1,7 @@
 """Validate the saved Blender visibility scene against the full-precision export."""
 from pathlib import Path
 import bpy
+from mathutils.bvhtree import BVHTree
 import gzip
 import json
 import struct
@@ -29,6 +30,90 @@ deck,=fittings(frame,'Running board')
 rear=[p.co.z+deck.location.z for p in deck.data.vertices if p.co.y+deck.location.y>0]
 assert rear and min(rear)>1.469 and abs(max(rear)-1.534)<1e-5
 print('Verified Thomas lamp irons, frame plates and level rear deck.')
+cab_parts='04   Cab & brasswork'
+coal_parts='05   Coal bunker'
+for side in (-1,1):
+    uprights=sorted(o.location.y for o in fittings(cab_parts,'Window  •  brass upright') if side*o.location.x>0)
+    assert len(uprights)==4 and uprights[1]-uprights[0]>.28 and uprights[3]-uprights[2]>1.08
+    centre=(uprights[2]+uprights[3])/2
+    tank,=[o for o in fittings('03   Water tanks & livery','Side tank') if o.location.x*side>0]
+    cheek,=[o for o in fittings(coal_parts,'Bunker cheek') if o.location.x*side>0]
+    gap=[max((tank.matrix_local @ v.co).y for v in tank.data.vertices),
+         min((cheek.matrix_local @ v.co).y for v in cheek.data.vertices)]
+    assert np.allclose(gap,[centre-.25,centre+.25])
+    rails=[o.location.y for o in fittings(cab_parts,'Cab grab rail') if side*o.location.x>0]
+    assert len(rails)==2 and abs(sum(rails)/2-centre)<1e-5
+    for collection,label in [(cab_parts,'Cab threshold'),(cab_parts,'Door kick strip'),(frame,'Cab step')]:
+        items=[o for o in fittings(collection,label) if side*o.location.x>0]
+        assert items and all(abs(o.location.y-centre)<1e-5 for o in items)
+    pins=sorted((o.parent.location.y+o.location.y,o.parent.location.z+o.location.z)
+                for o in fittings('08   Driving wheels','Crank pin') if side*o.parent.location.x>0)
+    axles=sorted(o.parent.location.y for o in fittings('08   Driving wheels','Crank pin')
+                 if side*o.parent.location.x>0)
+    assert np.allclose(np.diff(axles),1.925) and .07<axles[-1]-gap[0]<.08
+    step_edge=min(side*(o.matrix_local @ v.co).x for o in fittings(frame,'Cab step') if side*o.location.x>0
+                  for v in o.data.vertices)
+    pin_edge=max(side*(o.matrix_local @ v.co).x for o in fittings('09   Coupling rods & brakes','Cotter pin')
+                 for v in o.data.vertices)
+    assert step_edge-pin_edge>.02
+    joints=sorted((o.location.y,o.location.z) for o in fittings('09   Coupling rods & brakes','Big end')
+                  if o.location.x*side>0)
+    assert len(pins)==len(joints)==3 and np.allclose(pins,joints,atol=1e-5)
+print('Checked both centred cab entrances and all six crank pin bearings.')
+lip,=fittings(coal_parts,'Flared bunker lip')
+rim=np.array([tuple(lip.matrix_local @ v.co) for v in lip.data.vertices])
+bottom=rim[:,2].min()
+flare=rim[:,1].max()-rim[rim[:,2]<bottom+.001,1].max()
+assert .12<flare<.15
+bars=sorted(o.location.z for o in fittings(coal_parts,'Rear coal rail') if o.dimensions.x>2)
+assert len(bars)==3 and np.allclose(np.diff([*bars,bottom+.044]),.143)
+for side in (-1,1):
+    side_bars=sorted(o.location.z for o in fittings(coal_parts,'Bunker rail') if o.location.x*side>0)
+    assert np.allclose(side_bars,bars)
+rear_heads=[obj for obj in fittings(beams,'Buffer  •  convex head') if obj.location.y>0]
+assert len(rear_heads)==2
+for head in rear_heads:
+    assert abs(max((head.matrix_local @ v.co).y for v in head.data.vertices)-4.25)<1e-5
+print('Checked cab openings, bunker flare and rear buffer reach.')
+# A transparent material alone cannot reveal the cab if the painted sheet
+# behind it still spans the opening. Cast through both halves of each sash.
+for sheet in fittings('Gordon','Cab side sheet'):
+    for aft in (4.60,5.21):
+        assert not sheet.ray_cast((-.3,aft-sheet.location.y,3.8-sheet.location.z),(1,0,0))[0]
+        assert sheet.ray_cast((-.3,aft-sheet.location.y,2.7-sheet.location.z),(1,0,0))[0]
+for name in ('Front spectacle plate','Rear spectacle plate'):
+    sheet,=fittings('04   Cab & brasswork',name)
+    for x in (-.936,.936):
+        assert not sheet.ray_cast((x-sheet.location.x,-.3,3.803-sheet.location.z),(0,1,0))[0]
+assert len(fittings('04   Cab & brasswork','Window  •  glazing'))==6
+guards=fittings('04   Cab & brasswork','Rear window guard')
+assert len(guards)==4 and all(g.location.y>2.56 and g.dimensions.z>.44 for g in guards)
+for centre in (-.936,.936):
+    bars=sorted(g.location.x-centre for g in guards if abs(g.location.x-centre)<.225)
+    assert len(bars)==2 and np.allclose(bars,[-.075,.075])
+assert len(fittings('GordonGlass','Cab side glazing'))==len(fittings('GordonGlass','Cab front glazing'))==2
+print('Checked the clear openings and ten cab panes on both engines.')
+def mesh_tree(objects):
+    points,faces=[],[]
+    graph=bpy.context.evaluated_depsgraph_get()
+    for obj in objects:
+        # Check the final bevel where the palm rolls over the sill.
+        obj=obj.evaluated_get(graph)
+        base=len(points)
+        faces.extend(tuple(base+i for i in f.vertices) for f in obj.data.polygons)
+        points.extend(obj.matrix_local @ v.co for v in obj.data.vertices)
+    return BVHTree.FromPolygons(points,faces)
+
+for crew,collection,trim in [('TCrew',cab_parts,'Window  •  sill cap'),('GCrew','Gordon','Gold frame')]:
+    sill=mesh_tree(fittings(collection,trim))
+    sleeve=fittings(crew,'Window sleeve')
+    palm,=fittings(crew,'Palm on sill')
+    fingers=fittings(crew,'Resting finger')
+    assert len(sleeve)==2 and len(fingers)==4
+    assert not sill.overlap(mesh_tree(sleeve+[palm]+fingers+fittings(crew,'Left thumb')))
+    assert min(sill.find_nearest(palm.matrix_local @ v.co)[3] for v in palm.data.vertices)<.005
+    assert mesh_tree(sleeve).overlap(mesh_tree([palm]))
+print('Checked both drivers for sleeve and wrist alignment and contact with the cab sills.')
 gordon=fittings('Gordon','Swept front frame plate')
 assert len(gordon)==2
 for plate in gordon:

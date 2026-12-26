@@ -1,7 +1,7 @@
 import * as pc from 'playcanvas';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { engineFinish } from './livery.js';
-import { eyeReflections, loadProbes } from './reflections.js';
+import { surfaceReflections, loadProbes } from './reflections.js';
 import { wheelShade } from './wheel-shade.js';
 
 export const { PI, sin, cos, sqrt, abs, min, max, floor } = Math;
@@ -283,7 +283,7 @@ function registerModels(resource) {
         const liveried = mesh.vertexBuffer.format.elements.some((e) => e.name === pc.SEMANTIC_TEXCOORD1);
         const base = liveried ? enamel : surface(t.name);
         const finish = base.clone();
-        if (liveried || base === eyes) useScenery(finish);
+        if (liveried || base === eyes || base === cabGlass) useScenery(finish);
         finish.aoMap = map;
         finish.aoMapChannel = 'r';
         finish.aoMapUv = 0;
@@ -304,7 +304,7 @@ export async function loadIntro(progress) {
 // Keep a successful download if the other request needs retrying.
 let railway, atlas;
 export async function loadStory(progress) {
-    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb?v=roundhouse', progress)
+    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb?v=sleeves', progress)
         .catch((error) => { railway = null; throw error; });
     atlas ??= loadProbes(app.graphicsDevice).catch((error) => { atlas = null; throw error; });
     const [resource, probes] = await Promise.all([railway, atlas]);
@@ -374,7 +374,7 @@ const eyes = paint({
     specularityFactor: 0.53
 });
 eyes.shaderChunksVersion = '2.25';
-eyeReflections(app.graphicsDevice, eyes.getShaderChunks());
+surfaceReflections(app.graphicsDevice, eyes.getShaderChunks());
 eyes.update();
 // Gordon's uncoated face has 44% of the usual dielectric reflectance
 // at normal incidence. Express it through the same Fresnel term as china
@@ -397,8 +397,14 @@ const glazing = paint({
     twoSidedLighting: true
 });
 const cabGlass = glazing.clone();
-cabGlass.diffuse = col('354e63');
-cabGlass.opacity = 0.64;
+// Keep the small panes legible against the shaded cab interior. The
+// frame occludes diffuse light, but the glass still reflects the sky.
+cabGlass.diffuse = col('213842');
+cabGlass.opacity = 0.47;
+cabGlass.occludeSpecular = pc.SPECOCC_NONE;
+cabGlass.reflectivity = 3.6;
+cabGlass.shaderChunksVersion = '2.25';
+surfaceReflections(app.graphicsDevice, cabGlass.getShaderChunks());
 cabGlass.update();
 // Compare the baked and unoccluded views without recompiling the shaders.
 export function setBakedAO(enabled) {
@@ -424,7 +430,7 @@ export function draw(name, mesh, material, parent, x, y, z, shadows = true) {
 function surface(name) {
     if (name.endsWith('Whistle')) return polishedBrass;
     if (name.startsWith('Tyre')) return turnedSteel;
-    if (name === 'GordonGlass') return cabGlass;
+    if (name === 'GordonGlass' || name === 'ThomasGlass') return cabGlass;
     if (name.endsWith('Buffer')) return brightwork;
     if (name.endsWith('Glass')) return glazing;
     if (name.startsWith('Gear')) return motionSteel;

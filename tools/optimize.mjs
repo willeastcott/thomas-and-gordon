@@ -16,6 +16,7 @@ const input = readFileSync(new URL('../models/railway.glb.gz', import.meta.url))
 const source = gunzipSync(input);
 const intro = new Set([
     'Thomas', 'TWhistle', 'TLid', 'TBuffer', 'Tr0', 'Tr1', 'TeyeL', 'TeyeR', 'Tsour',
+    'ThomasGlass', 'TCrew', 'TDriver', 'TFireman',
     'TeakCoach', 'TeakCoachGlass', 'TeakAxle', 'Annie', 'Clarabel',
     'SignalBox', 'Bench', 'Driver', 'Lady', 'LadyArm', 'LadyLeg'
 ]);

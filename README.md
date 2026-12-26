@@ -6,7 +6,7 @@ Thomas is supposed to go back to the yard after helping the express out of Knapf
 
 A five-minute, 57-second miniature railway story in 84 shots. The opening follows Thomas past the windmill, under the bridge and into Ffarquhar. PlayCanvas renders the trains, stations and countryside in real time. Move your pointer across the picture to look around a shot, even while the story is paused.
 
-[![Thomas and Gordon in fifteen frames from the live player](docs/storyboard.jpg)](https://willeastcott.github.io/thomas-and-gordon/)
+[![Thomas and Gordon in eighteen frames from the live player](docs/storyboard.jpg)](https://willeastcott.github.io/thomas-and-gordon/)
 
 ## Watch and explore
 
@@ -46,7 +46,7 @@ npm run dev
 | [src](src/) | PlayCanvas scene, camera, animation, lighting and controls |
 | [public/basis](public/basis/) | Basis Universal WebAssembly transcoder and license for the compressed AO maps |
 | [public/media](public/media/) | Cover, reflection atlas, narration and WebVTT captions, plus generated opening and story models |
-| [models](models/) | Editable Blender scene, full-precision glTF export, shared face rigs and checksums for the 138 master ambient occlusion maps |
+| [models](models/) | Editable Blender scene, full-precision glTF export, shared face rigs and checksums for the 145 master ambient occlusion maps |
 | [tools](tools/) | Blender model generation, lighting bakes, packaging, captures and tests |
 | [docs](docs/) | Storyboard and production notes |
 

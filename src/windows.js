@@ -93,7 +93,7 @@ export function coachReflections() {
         for (const name of names) {
             const glass = app.root.findByName(name).render.meshInstances[0].material;
             prepareGlass(glass);
-            if (name !== 'GordonGlass') panes.push(glass);
+            panes.push(glass);
         }
     }
     function prepareGlass(glass) {
@@ -104,7 +104,7 @@ export function coachReflections() {
         uniform sampler2D windowReflection;
         uniform float paneX;
         void getEmission() {
-            // Cab glazing and shots with the mirror off use just the sky.
+            // Shots with the mirror off use just the sky.
             if (paneX == -100.0) {
                 dEmission = vec3(0.0);
                 return;
@@ -163,5 +163,5 @@ export function coachReflections() {
         lens.aspectRatio = app.graphicsDevice.width / app.graphicsDevice.height;
     }
     register(['TeakCoachGlass']);
-    return { animate, addStory: () => register(['CoachGlass', 'CoachDoorGlass', 'CoachSaloonDoorGlass', 'GordonGlass']) };
+    return { animate, addStory: () => register(['CoachGlass', 'CoachDoorGlass', 'CoachSaloonDoorGlass']) };
 }

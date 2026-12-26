@@ -1,3 +1,5 @@
+import { thomas } from './motion.js';
+
 // The train arrives towards increasing Z. The water siding branches off
 // at the approach ramp on the opposite side of the line to the platform.
 export const pointsZ = 1216;
@@ -8,25 +10,43 @@ export const drinkZ = sidingEnd - 17;
 export const clearTime = 316.34;
 export const forwardTime = 316.72;
 const fraction = (z) => Math.min(1, Math.max(0, (z - pointsZ) / 32));
+// Blend in a quintic easing curve to reduce curvature at the two ends of
+// the switch. The longer rigid wheelbase needs the gentler transitions.
+const easing = 0.25;
 export function branchX(z, width = sidingX) {
     const u = fraction(z);
-    return width * u * u * (3 - 2 * u);
+    const cubic = u * u * (3 - 2 * u);
+    const quintic = u * u * u * (10 + u * (6 * u - 15));
+    return width * (cubic + easing * (quintic - cubic));
 }
 function gradient(z, width = sidingX) {
     const u = fraction(z);
-    return width * 6 * u * (1 - u) / 32;
+    const t = u * (1 - u);
+    return width * 6 * t * (1 + easing * (5 * t - 1)) / 32;
 }
 
-// A rigid 0-6-0 cannot bend with the track. Split the difference between
-// the centre axle and the chord joining the leading and trailing axles.
+// Aim the rigid chassis along the chord joining the outer axles.
 export function chassis(z) {
-    // Axle positions from the Blender underframe, measured from the pivot.
-    const mid = z + 0.019;
-    const span = 1.755 / Math.hypot(1, gradient(mid));
+    const mid = z - thomas.axles[1];
+    const span = thomas.pitch / Math.hypot(1, gradient(mid));
     const front = branchX(mid + span);
     const rear = branchX(mid - span);
     const yaw = Math.atan2(front - rear, 2 * span);
-    return { x: (rear + 2 * branchX(mid) + front) / 4 - 0.019 * Math.sin(yaw), yaw };
+    if (yaw === 0) return { x: front, yaw };
+    // On the curve each wheel meets its rail at a different Z. Centre
+    // the engine between the two extremes to minimise the worst offset.
+    const sin = Math.sin(yaw), cos = Math.cos(yaw);
+    let low = Infinity, high = -Infinity;
+    for (const aft of thomas.axles) {
+        for (let side = -1; side <= 1; side += 2) {
+            const lateral = side * thomas.lateral;
+            const rail = railX(side * 1.065, z - aft * cos - lateral * sin);
+            const x = rail - lateral * cos + aft * sin;
+            low = Math.min(low, x);
+            high = Math.max(high, x);
+        }
+    }
+    return { x: (low + high) / 2, yaw };
 }
 
 // Keep the gauge perpendicular to the centreline. A cross section at

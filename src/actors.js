@@ -8,7 +8,7 @@ import { breezeTime, gust } from './weather.js';
 import { approach, bump, coachStop, coupling, pickupZ, sleepZ, thomasStroke, tenderStroke } from './buffers.js';
 import { chassis, curveTravel, drinkZ, pointsZ, clearTime, forwardTime } from './siding.js';
 import { arc, centre, radius, valleyZ } from './curve.js';
-import { carrying, gear, links, rest, drivingRadius } from './motion.js';
+import { carrying, gear, links, rest, drivingRadius, thomas as tankDrive } from './motion.js';
 import { app, camera, node, part, draw, paint, texture, col, random, min, max, sin, cos, abs, PI, range } from './engine.js';
 
 const bridgeSpeed = 17;
@@ -90,7 +90,7 @@ const steamOpacity = `
 // Sample the suspension at either the display time or a puff's release time.
 function ride(t, big, z, speed) {
     const travel = !big && t >= forwardTime ? z + curveTravel(z) : z;
-    const angle = (travel / (big ? drivingRadius : 0.695)) % (2 * PI);
+    const angle = (travel / (big ? drivingRadius : tankDrive.radius)) % (2 * PI);
     const bounce = big && t > 93.4 && t < 94.2 ? 0.152 * sin((PI * (t - 93.4)) / 0.8) : 0;
     const lift = bounce + 0.009 * sin(angle * 2) * min(1, abs(speed)) + 0.004 * sin(t * 7);
     const roll = 0.123 * cos(angle) * min(1, abs(speed) / 5);
@@ -315,13 +315,40 @@ function outsideMotion(base, engine, buffers) {
         });
     };
 }
+function footplate(tag, body) {
+    const big = tag === 'G';
+    const crew = part(tag + 'Crew', body);
+    const driver = part(tag + 'Driver', crew);
+    const fireman = part(tag + 'Fireman', crew);
+    const neck = driver.getLocalPosition().clone();
+    return (t) => {
+        // Change shifts at cuts. A stop for a signal, coupling or water
+        // still needs both men aboard, even when the wheels are stationary.
+        crew.enabled = big ? t >= nextMorning : (t >= 0 && t < nextMorning) || t >= 123.16;
+        if (!crew.enabled) return;
+        const reverse = big
+            ? range(t, exchangeOut - 1, exchangeOut) - range(t, coupling, coupling + 1.4)
+            : range(t, 313.65, 314.62) - range(t, clearTime - 0.3, forwardTime + 0.25);
+        // Keep the driver's head just inside the sash on the straight.
+        // Lean out as he turns to see past the bunker or tender.
+        const lean = 0.105 * reverse + 0.022 * sin(t * 0.83);
+        driver.setLocalPosition(neck.x + lean, neck.y - 0.028 * reverse, neck.z);
+        driver.setLocalEulerAngles(1 + 6 * reverse + 1.5 * sin(t * 1.4), 6 + 130 * reverse + 5 * sin(t * 0.83), -4 - 10 * reverse);
+        // The fireman watches the door and glances up at the controls.
+        const glance = (t + (big ? 5 : 0)) % 12;
+        const up = range(glance, 3, 3.8) - range(glance, 5.2, 6);
+        fireman.setLocalEulerAngles(41 - 22 * up + 3 * sin(t * 1.5), (big ? 39 : 62) - 13 * up + 4 * cos(t * 0.71), -3);
+    };
+}
+
 function locomotive(tag) {
     const big = tag === 'G';
     const base = node(tag),
         body = node('Springs', base);
     const engine = part(big ? 'Gordon' : 'Thomas', body);
     part(tag + 'Whistle', body);
-    if (big) part('GordonGlass', body);
+    part(big ? 'GordonGlass' : 'ThomasGlass', body);
+    const crew = footplate(tag, body);
     const buffers = part(big ? 'TenderBuffer' : 'TBuffer', body);
     const lid = big ? null : part('TLid', body);
     const wheels = Array.from({ length: big ? 3 : 6 }, (_, i) => wheelset(tag + 'w' + i, base));
@@ -346,13 +373,14 @@ function locomotive(tag) {
         base.setLocalEulerAngles(0, (curve ? curve.yaw : yaw) * degrees, 0);
         body.setLocalPosition(0, heave, 0);
         body.setLocalEulerAngles(0, 0, roll);
+        crew(t);
         chimney(t, true);
         wheels.forEach((w) => w.setLocalEulerAngles(angle * degrees, 0, 0));
         motion?.(t, angle, z, speed);
         rods.forEach((rod, i) => {
-            const a = -1.118 - (i * PI) / 2;
-            const dy = 0.331 * (sin(a + angle) - sin(a)),
-                dz = 0.331 * (cos(a) - cos(a + angle));
+            const a = tankDrive.phase - (i * PI) / 2;
+            const dy = tankDrive.crank * (sin(a + angle) - sin(a)),
+                dz = tankDrive.crank * (cos(a) - cos(a + angle));
             rod.setLocalPosition(0, dy, dz);
         });
         const gaze = perform(t, mood);
@@ -373,7 +401,11 @@ function locomotive(tag) {
     return { animate };
 }
 
-export const OFFSET = 3.85 + 13.41 * 3 + 13.425;
+// Thomas's longer cab moves only the rear beam. During the express run
+// he pushes from behind, with the original front buffer spacing.
+const thomasFront = 3.85;
+const thomasRear = thomasFront + 0.4;
+export const OFFSET = thomasFront + 13.41 * 3 + 13.425;
 const berthZ = -8.5;
 // Buffer-to-buffer length of the four-wheel stock in tools/teak.py.
 const teakLength = 11.1;
@@ -405,12 +437,12 @@ export function positions(t) {
         if (t < opening.bridge) z += -57 + 9.1 * t;
         else if (t < opening.station) z += -59 + bridgeSpeed * (t - opening.bridge);
         else z += 11.6 - 13.4 * distance(28.55 - t, 0, 5);
-        return { x: 0, z, gx, gz, cx: 0, cz: z - 3.85 - teakLength / 2 };
+        return { x: 0, z, gx, gz, cx: 0, cz: z - thomasRear - teakLength / 2 };
     } else if (t < 44.41) {
         z = 54 + 9 * range(t, 31, 45);
     } else if (t < 64.25) {
         z = 5 + (t - 44) * 2.65;
-        cz = z - 3.85 - 6.705;
+        cz = z - thomasRear - 6.705;
     } else if (t < reveal) {
         z = 45 + 15.5 * range(t, 65, 73.96);
     } else if (t < 314.5) {

@@ -79,6 +79,29 @@ try {
         const coaches = parts('Coach').map((m) => m.node);
         const tank = app.root.findByName('T');
         const goods = parts('Mineral').map((m) => m.node);
+        for (const [tag, working, resting, reversing] of [
+            ['T', [15, 49, 129, 210, 253, 316, 338], [-1, 115], 315.5],
+            ['G', [exchangeOut, 210, 253, 316, 323], [-1, 90], exchangeOut]
+        ]) {
+            const crew = parts(tag + 'Crew')[0].node;
+            const driver = crew.findByName(tag + 'Driver');
+            const fireman = crew.findByName(tag + 'Fireman');
+            const sill = tag === 'T' ? 1.443 : 1.533;
+            for (const t of [...working, ...resting, reversing]) {
+                pose(t);
+                if ([crew, driver, fireman].some((e) => e.enabled === resting.includes(t)))
+                    throw Error('Wrong cab occupancy on ' + tag + ' at ' + t);
+                if (crew.enabled && (fireman.getLocalPosition().x < -sill + 0.45 ||
+                    fireman.forward.x > -0.2 || fireman.forward.y < 0.18))
+                    throw Error('Expected the fireman inside facing the backhead on ' + tag + ' at ' + t);
+            }
+            if (driver.forward.z < 0.4 || driver.getLocalPosition().x < sill)
+                throw Error('Driver should lean out to look back when reversing ' + tag);
+            pose(253);
+            const inset = sill - driver.getLocalPosition().x;
+            if (driver.forward.z > -0.9 || inset < 0 || inset > 0.1)
+                throw Error('Expected the driver just inside the window, looking ahead on ' + tag);
+        }
         const clearRoad = app.graphicsDevice.scope.resolve('restingOnSiding');
         // Check the switch back to the cover, then scrub in both directions
         // across the cuts which swap the five trucks for Gordon.
@@ -110,6 +133,21 @@ try {
         const table = app.root.findByName('Turntable');
         const deck = table.findByName('Turntable rails').render.meshInstances[0];
         const driversOnTable = wheels.filter(w => w.name.startsWith('Tw'));
+        // The wheels rotate but each rigid coupling rod only translates.
+        // Check all six bearings through more than one complete revolution.
+        const { thomas: drive } = await import('/src/motion.js');
+        for (const wheel of driversOnTable) {
+            const side = wheel.getLocalPosition().x > 0 ? 0 : 1;
+            const rod = parts('Tr' + side)[0].node;
+            const angle = drive.phase - side * Math.PI / 2;
+            const pin = wheel.getLocalPosition().clone().set(0, drive.crank * Math.sin(angle), -drive.crank * Math.cos(angle));
+            const bearing = wheel.getLocalPosition().clone().add(pin);
+            for (let i = 0; i <= 60; i++) {
+                pose(45 + i / 30);
+                const error = wheel.getWorldTransform().transformPoint(pin).distance(rod.getWorldTransform().transformPoint(bearing));
+                if (error > 0.0001) throw Error('Coupling rod missed the crank on ' + wheel.name);
+            }
+        }
         for (const t of [nextMorning, 115, 117.4, 123.3, 128.36, 131.82, 133.6, 136.5, 139.21, 115, 133.6]) {
             pose(t);
             const turning = t < 117;
@@ -162,6 +200,12 @@ try {
         const thomas = parts('TBuffer')[0], tender = parts('TenderBuffer')[0];
         const rear = coaches[0].findByName('CoachRearBuffer').render.meshInstances[0];
         const front = coaches[2].findByName('CoachFrontBuffer').render.meshInstances[0];
+        const trailingBuffers = coaches[0].findByName('CoachFrontBuffer').render.meshInstances[0];
+        for (const t of [44.41, 52, 63.95]) {
+            pose(t);
+            if (Math.abs(positions(t).z - 4.25 - trailingBuffers.aabb.getMax().z) > 0.005)
+                throw Error('Rear buffer contact lost while pulling coaches at ' + t);
+        }
         // The edit skips the shunt out of the siding. The first frame
         // on the platform road must already have backwards wheel motion.
         const berth = positions(coachStop);
@@ -326,7 +370,7 @@ try {
             if (coaches.some((body) => body.enabled)) return false;
             const [a, b] = teak.map((body) => body.render.meshInstances[0].aabb);
             const gap = a.getMin().z - b.getMax().z;
-            const lead = positions(t).z - 3.85 - a.getMax().z;
+            const lead = positions(t).z - 4.25 - a.getMax().z;
             if (gap < 0 || gap > 0.006 || lead < 0 || lead > 0.005) return false;
             return teak.every((body, i) => {
                 const wheels = body.children.filter((entity) => entity.name === 'TeakAxle');
@@ -647,6 +691,7 @@ try {
         const firstWagon = Math.min(...wagons.map((w) => w.aabb.getMin().z));
         const glass = [...parts('CoachGlass'), ...parts('CoachDoorGlass'), ...parts('CoachSaloonDoorGlass')];
         const depot = parts('Roundhouse glass');
+        const cabs = [...parts('ThomasGlass'), ...parts('GordonGlass')];
         const transparent = (g) => !g.material.depthWrite && g.material.opacity < 1 && !g.castShadow;
         const bed = parts('Ballast')[0].material;
         const tyres = renders.filter((c) => c.entity.name.startsWith('Tyre'));
@@ -682,6 +727,8 @@ try {
                     .reduce((count, g) => count + g.mesh.primitive[0].count / 6, 0)
             ),
             transparent: glass.every(transparent),
+            cabWindows: cabs.length === 2 && cabs.every((g) => transparent(g) && g.material.twoSidedLighting &&
+                g.material.getParameter('sceneryAtlas')?.data === enamels[0].getParameter('sceneryAtlas').data),
             shedWindows: depot.length === 1 && transparent(depot[0]) &&
                 depot[0].mesh.primitive[0].count === 6 * (18 * 8 + 9 * 24 + 8 * 20) &&
                 depot[0].material.twoSidedLighting && !!depot[0].material.opacityMap &&
@@ -814,10 +861,11 @@ try {
         ramps: 6,
         panes: [20, 20, 20],
         transparent: true,
+        cabWindows: true,
         shedWindows: true,
         stone: true
     });
-    console.log('Verified rear fences, six sloping ramp sections, siding clearance, ballast, coach and roundhouse glazing.');
+    console.log('Verified both crews, reversing, cab, coach and roundhouse glazing, fences, ramps, siding clearance and ballast.');
     console.log('Verified silver valve gear, 24 steel tyres on 12 axles and polished brass on both engines.');
     console.log('Verified glossy enamel and individual AO maps on painted assemblies.');
     console.log('Verified the flag wave, coupling, release, water and volumetric clouds.');

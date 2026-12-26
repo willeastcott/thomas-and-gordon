@@ -45,16 +45,25 @@ bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
 bm.to_mesh(dome.data)
 bm.free()
 # Paired brass whistles with vertical mouths and acorn caps
-seat('Whistle plinth',.859,.854,Z0+.854,[(.32,-.01,1),(.319,.021,1),(.303,.053,.5),(.295,.075,0)],black)
-cyl('Whistle base',(0,.859,3.842),.292,.038,black,Z,.012)
+whistle_y=.759
+seat('Whistle plinth',whistle_y,.854,Z0+.854,[(.32,-.01,1),(.319,.021,1),(.303,.053,.5),(.295,.075,0)],black)
+cyl('Whistle base',(0,whistle_y,3.842),.292,.038,black,Z,.012)
 for s in (-1,1):
     x=.16*s
-    y=.859
+    y=whistle_y
     cyl('Whistle nut',(x,y,3.884),.099,.063,brass,Z,.005,6)
     turn('Brass whistle'+side(s),(x,y,3.906),[(.076,0),(.077,.035),(.059,.046),(.056,.118),(.077,.134),(.078,.156),(.064,.163),(.062,.194),(.079,.207),(.078,.374),(.068,.399),(.044,.412),(.028,.417),(.026,.476),(.019,.483)],brass,Z,56)
     cyl('Whistle mouth',(x,y,4.083),.064,.029,graphite)
     tor('Whistle lip',(x,y,4.116),.078,.006,brass)
 C=tanks
+# The main cab light sets the centreline of the whole entrance, from
+# the tank and bunker edges down to the two steps on the running board.
+rear_extension=.4
+cab_front_y=1.185
+cab_back_y=2.522+rear_extension
+opening_front,opening_back=1.698,cab_back_y-.117
+door_mid=(opening_front+opening_back)/2
+door_front,door_back=door_mid-.25,door_mid+.25
 def numeral(s,y,z,scale):
     # Hand drawn engine number with a mitred red outline.
     pts=[(-.237,-.5),(.236,-.5),(.236,-.362),(.117,-.362),(.117,.5),(-.038,.5),(-.24,.386),(-.24,.211),(-.091,.275),(-.091,-.362),(-.237,-.362)]
@@ -69,13 +78,25 @@ def numeral(s,y,z,scale):
             poly.append((y+s*u*scale*.9,z+v*scale))
         slab('No. 1  •  '+label+side(s),poly,s*depth,s*(depth+.010),mat,b=.003)
 for s in (-1,1):
-    shape=[(-1.931,2.266),(-.953,2.266),(-.953,1.558),(1.86,1.558),(1.86,3.226),(-1.931,3.226)]
-    slab('Side tank'+side(s),shape,s*.521,s*1.418,blue,b=.034)
-    box('Tank foot'+side(s),(.982*s,.451,1.555),(.918,2.804,.074),shade,.016)
-    box('Tank  •  top seam'+side(s),(.985*s,-.035,3.224),(.848,3.752,.034),blue,.014)
-    border=[(-1.825,2.385),(-.84,2.385),(-.84,1.692),(1.746,1.692),(1.746,3.102),(-1.825,3.102)]
+    shape=[(-1.931,2.266),(-.953,2.266),(-.953,1.558),(door_front,1.558),(door_front,3.226),(-1.931,3.226)]
+    tank=slab('Side tank'+side(s),shape,s*.521,s*1.418,blue,b=.034)
+    # Behind the cab front only the outside sheet continues to the door.
+    # Leave space for the crew's knees and footrests inside the cab.
+    recess=box('Footwell tool',(.75*s,1.7,2.35),(1.08,.994,2),black)
+    cut=tank.modifiers.new('Cab footwell','BOOLEAN')
+    cut.object=recess
+    cut.operation='DIFFERENCE'
+    tank.modifiers.move(len(tank.modifiers)-1,0)
+    bpy.context.view_layer.objects.active=tank
+    bpy.context.view_layer.update()
+    bpy.ops.object.modifier_apply(modifier=cut.name)
+    bpy.data.objects.remove(recess,do_unlink=True)
+    box('Tank foot'+side(s),(.982*s,(door_front-.958)/2,1.555),(.918,door_front+.944,.074),shade,.016)
+    box('Tank  •  top seam'+side(s),(.985*s,-.343,3.224),(.848,3.136,.034),blue,.014)
+    lining_end=door_front-.114
+    border=[(-1.825,2.385),(-.84,2.385),(-.84,1.692),(lining_end,1.692),(lining_end,3.102),(-1.825,3.102)]
     pathstrip('Tank lining'+side(s),border,.052,stripe,0,1.424*s)
-    numeral(s,.432,2.396,.873)
+    numeral(s,(lining_end-.882)/2,2.396,.873)
     # Filler hatches with hinge and handle
     x=s*1.107
     y=-1.145
@@ -85,7 +106,7 @@ for s in (-1,1):
     wire('Tank lid handle'+side(s),[(x,y-.084,3.342),(x,y-.084,3.389),(x,y+.084,3.389),(x,y+.084,3.342)],.015,gun)
     cyl('Water filler hinge',(x,y+.229,3.323),.03,.168,blue,X,.004)
     # Front wheel splashers
-    cy=-1.774
+    cy=rig['thomas']['axles'][0]
     def guard(radius,height):
         return [(cy+radius*cos(a),1.531+height*sin(a)) for a in arc(0,pi,72)]
     guardbody=slab('Leading splasher'+side(s),guard(.735,.636),s*.739,s*1.424,blue,b=.016)

@@ -218,17 +218,44 @@ def cab_light(s):
     wire('Recessed seal',[(x,cab_front+.023,h) for x,h in profile],.015,graphite,loop=True)
     return profile
 lights=[cab_light(s) for s in (-1,1)]
+cab_lining(spectacle,1,-1)
+box('Firebox backhead',(0,4.313,2.372),(1.593,.146,1.947),graphite,.055)
+ring('Firehole surround',(0,4.405,2.289),.333,.245,.096,gun,Y,.015)
+cyl('Firing door',(0,4.424,2.289),.26,.084,black,Y,.02)
 cab_collection=C
 group('GordonGlass')
+cab_glass=C
 for profile in lights:
     geo('Cab front glazing',[(x,cab_front+.049,h) for x,h in profile],
         [list(range(len(profile))) if profile[0][0]<0 else list(reversed(range(len(profile))))],glass)
 C=cab_collection
 for s in (-1,1):
-    box('Cab side sheet',(s*1.406,4.989,3.018),(.17,1.68,3.266),azure,.019)
-    box('Gold frame',(s*1.503,4.905,3.796),(.052,1.273,1.073),gold,.018)
-    box('Window',(s*1.538,4.905,3.796),(.035,1.197,.998),glass,.014)
-    cyl('Window divider',(s*1.566,4.905,3.79),.023,1.016,brass)
+    # Keep the forward light glazed. The rear sash is slid open for the crew.
+    sheet=box('Cab side sheet',(s*1.406,4.989,3.018),(.17,1.68,3.266),azure,.019)
+    sheet.data=sheet.data.copy()
+    cutter=box('Side opening',(s*1.406,4.905,3.796),(.5,1.218,1.018),black)
+    cut=sheet.modifiers.new('Open cab window','BOOLEAN')
+    cut.object=cutter
+    cut.operation='DIFFERENCE'
+    sheet.modifiers.move(len(sheet.modifiers)-1,0)
+    bpy.context.view_layer.objects.active=sheet
+    bpy.context.view_layer.update()
+    bpy.ops.object.modifier_apply(modifier=cut.name)
+    bpy.data.objects.remove(cutter,do_unlink=True)
+    cab_lining(sheet,0,s)
+    for sign in (-1,1):
+        box('Gold frame',(s*1.503,4.905+sign*.618,3.796),(.052,.04,1.071),gold,.007)
+        box('Gold frame',(s*1.504,4.905,3.796+sign*.519),(.058,1.207,.04),gold,.007)
+    cyl('Window divider',(s*1.508,4.905,3.796),.023,1.016,brass)
+    C=cab_glass
+    geo('Cab side glazing',[(s*1.497,y,z) for y,z in
+        [(4.301,3.29),(4.906,3.29),(4.906,4.302),(4.301,4.302)]],
+        [[0,1,2,3] if s>0 else [3,2,1,0]],glass)
+    C=cab_collection
+    box('Driver seat base',(s*1.117,5.395,2.025),(.328,.302,1.32),shade,.025)
+    box('Driver seat cushion',(s*1.117,5.395,2.661),(.397,.364,.106),rubber,.037)
+    cyl('Cab control',(s*.591,4.704,2.209),.036,1.723,graphite,Z,.008,12)
+    link('Cab control grip',(s*.59,4.71,3.044),(s*.71,5.061,2.96),.037,brass,.012,12)
     pathstrip('Keyline',[(4.233,1.542),(5.71,1.542),(5.71,3.136),(4.233,3.136)],.042,stripe,0,s*1.498)
     wire('Cab grab rail',[(s*1.475,5.755,1.605),(s*1.55,5.755,1.605),
           (s*1.55,5.755,3.728),(s*1.475,5.755,3.728)],.024,steel)

@@ -17,11 +17,12 @@ box('Underframe  •  centre girder',(0,.112,.967),(1.389,5.127,.69),graphite,.0
 for s in (-1,1):
     board('Valance'+side(s),s*1.341,s*1.533,-.197,-.062,red,.011)
     board('Inside frame'+side(s),s*.695,s*.849,-.74,-.155,black,.016)
-    box('Cab step drop'+side(s),(s*1.391,2.184,1.032),(.078,.34,.697),shade,.016)
+    # Keep the outer edge fixed and clear the trailing crank at every angle.
+    box('Cab step drop'+side(s),(s*1.445,door_mid,1.032),(.078,.34,.697),shade,.016)
     for z in (.707,1.038):
-        box('Cab step'+side(s),(s*1.466,2.184,z),(.247,.451,.065),blue,.013)
+        box('Cab step'+side(s),(s*1.497,door_mid,z),(.185,.451,.065),blue,.013)
         for k in range(5):
-            box('Raised step tread',(s*1.485,2.184+.08*(k-2),z+.033),(.144,.022,.013),gun,.005)
+            box('Raised step tread',(s*1.497,door_mid+.08*(k-2),z+.033),(.144,.022,.013),gun,.005)
     # Front deck braces with brass foot plates.
     for x in (.384,1.048):
         wire('Deck rib',[(s*x,y,deckheight(y)+.008) for y in arc(-3.124,-2.51,48)],.025,graphite)
@@ -29,15 +30,16 @@ for s in (-1,1):
         cyl('Brace screw',(s*x,-3.123,1.177),.021,.014,steel,Z,.003,6)
     box('Sand box',(s*.986,-2.823,.757),(.265,.343,.383),black,.032)
     wire('Sand delivery',[(s*.99,-2.82,.687),(s*.99,-2.738,.42),(s*1.06,-2.416,.227),(s*1.06,-2.29,.132)],.028,gun,curved=True)
-axes=(-1.774,-.019,1.736)
-R=.695
+drive=rig['thomas']
+axes=drive['axles']
+R=drive['radius']
 C=wheels
 for j,y in enumerate(axes):
     cyl('Axle  %02d'%(j+1),(0,y,R),.124,2.18,gun,X,.008)
     for s in (-1,1):
         C=wheels
         # Quartered crank pins. Every wheel has its own axle-centred pivot.
-        pivot=put(('Leading','Centre','Trailing')[j]+' driver'+side(s),None,(1.064*s,y,R))
+        pivot=put(('Leading','Centre','Trailing')[j]+' driver'+side(s),None,(drive['lateral']*s,y,R))
         pivot.empty_display_type='PLAIN_AXES'
         pivot.empty_display_size=.18
         parts=[]
@@ -58,7 +60,7 @@ for j,y in enumerate(axes):
         hub('Hub collar',1.171,.12,.034,blue)
         hub('Axle end',1.198,.08,.026,gun)
         hub('Axle plug',1.214,.051,.011,steel,.003)
-        a=-1.118 if s==1 else -1.118-pi/2
+        a=drive['phase'] if s==1 else drive['phase']-pi/2
         for t in (a+k*tau/16 for k in range(16)):
             # Flared cast spoke with fillets at the hub and rim.
             verts=[]
@@ -69,8 +71,8 @@ for j,y in enumerate(axes):
         pts=[(y+.576*cos(t),R+.576*sin(t)) for t in arc(a+pi-.86,a+pi+.86,30)]
         pts+=[(y+.413*cos(t),R+.413*sin(t)) for t in arc(a+pi+.59,a+pi-.59,24)]
         part(slab('Balance weight',pts,1.031*s,1.146*s,rimblue,b=.012))
-        ypin=y+.331*cos(a)
-        zpin=R+.331*sin(a)
+        ypin=y+drive['crank']*cos(a)
+        zpin=R+drive['crank']*sin(a)
         part(box('Crank web',(1.133*s,(y+ypin)/2,(R+zpin)/2),(.082,.327,.218),rimblue,.03,(a,0,0)))
         part(cyl('Crank boss',(1.132*s,ypin,zpin),.139,.119,blue,X,.013))
         part(cyl('Crank pin',(1.235*s,ypin,zpin),.087,.206,gun,X,.009))

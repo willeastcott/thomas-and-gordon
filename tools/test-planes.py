@@ -51,7 +51,7 @@ def check(label,instances):
 
 for tag,title,expr in [('T','Thomas','grin'),('G','Gordon','smug')]:
     wheels=[key for key in parts if key.startswith(('Tr','Tw','TLid','TyreT') if tag=='T' else ('Gw','Gcarry','Gear','Gframe','TyreG'))]
-    extras=['TBuffer'] if tag=='T' else ['GordonGlass','TenderBuffer']
+    extras=[title+'Glass','TBuffer' if tag=='T' else 'TenderBuffer',tag+'Crew',tag+'Driver',tag+'Fireman']
     check(title,[title,tag+'Whistle',*extras,*wheels,tag+expr,tag+'eyeL',tag+'eyeR'])
 check('exhausted Thomas',['Thomas','Texhausted','TeyeL','TeyeR'])
 check('yawning Thomas',['Thomas','Tyawn','TeyeL','TeyeR'])

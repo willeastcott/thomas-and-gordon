@@ -14,7 +14,7 @@ def running_plate():
         return deckheight(min(0,y))
 
     def deck(name,x1,x2,lower,upper,end,material,bevel):
-        section=[(y,level(y)) for y in [-3.52,*arc(-3.076,-2.423,30),end]]
+        section=[(y,level(y)) for y in [-3.52,*arc(-3.076,-2.423,30),end+rear_extension]]
         poly=[(y,z+lower) for y,z in section]+[(y,z+upper) for y,z in reversed(section)]
         part=slab(name,poly,x1,x2,material,b=bevel)
         for f in part.data.polygons:
@@ -41,13 +41,20 @@ def running_plate():
     # Straight sheet edges and unbroken lining above the level rear deck.
     C=bunker
     remove(bunker,('Bunker cheek','Bunker lining','Bunker rear sheet','Bunker  •  rear lining'))
+    # Move the coal space, rear rails and fittings together. Only the side
+    # panels continue forward below the extended open cab window.
+    for obj in bunker.objects:
+        obj.location.y+=rear_extension
+    cheek_end=3.216+rear_extension
+    lining_start=door_back+.144
     for s in (-1,1):
-        box('Bunker cheek'+side(s),(s*1.3685,2.809,2.35),(.099,.814,1.632),blue,.015)
-        pathstrip('Bunker lining'+side(s),[(2.526,1.678),(3.123,1.678),
-                  (3.123,3.043),(2.526,3.043)],.044,stripe,0,1.424*s)
-    box('Bunker rear sheet',(0,3.178,2.352),(2.816,.113,1.636),blue,.019)
+        box('Bunker cheek'+side(s),(s*1.3685,(door_back+cheek_end)/2,2.35),
+            (.099,cheek_end-door_back,1.632),blue,.015)
+        pathstrip('Bunker lining'+side(s),[(lining_start,1.678),(3.123+rear_extension,1.678),
+                  (3.123+rear_extension,3.043),(lining_start,3.043)],.044,stripe,0,1.424*s)
+    box('Bunker rear sheet',(0,3.178+rear_extension,2.352),(2.816,.113,1.636),blue,.019)
     pathstrip('Bunker  •  rear lining',[(-1.285,1.674),(1.285,1.674),
-              (1.285,3.048),(-1.285,3.048)],.051,stripe,1,3.241)
+              (1.285,3.048),(-1.285,3.048)],.051,stripe,1,3.241+rear_extension)
 
     C=buffer
     box('Rear buffer beam',(0,3.428,1.071),(3.069,.191,.8),red,.017)
@@ -76,6 +83,12 @@ def running_plate():
         tor('Hose rib',rear_hose(t),.042,.006,graphite,d.to_track_quat('Z','Y').to_euler(),24,8)
     cyl('Hose dock',(.403,rear_hose(1).y,1.639),.057,.241,black,Z,.008,32)
     cyl('Hose ferrule',(.403,rear_hose(1).y,1.769),.064,.074,gun,Z,.004,32)
+
+    # Carry every rear beam fitting, including the draw hook and hose,
+    # with the new deck end. Front buffer travel stays at the same datum.
+    for obj in buffer.objects:
+        if aft(obj):
+            obj.location.y+=rear_extension
 
     # Three matching sockets across the front beam. The white lamp slips
     # down over the left iron. Only the centre and right blades are exposed.

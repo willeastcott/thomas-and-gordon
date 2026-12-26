@@ -117,7 +117,7 @@ function railwayEnvironment(device) {
     `;
 }
 
-export function eyeReflections(device, chunks) {
+export function surfaceReflections(device, chunks) {
     chunks.set('reflectionEnvPS', `
         ${railwayEnvironment(device)}
         void addReflection(vec3 ray, float gloss) {

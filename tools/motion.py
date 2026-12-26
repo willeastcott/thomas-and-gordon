@@ -1,9 +1,4 @@
 """Build Gordon's rolling chassis in the same rest pose as the JS solver."""
-import subprocess
-
-motion_file = (project/'src/motion.js').as_uri()
-module = f"import {{ rig }} from '{motion_file}'; console.log(JSON.stringify(rig))"
-rig = json.loads(subprocess.check_output(['node','--input-type=module','-e',module], text=True))
 r = rig['drivingRadius']
 lead_y, rear_y = (pair[0] for pair in rig['carrying'][:2])
 bogie_y = (lead_y + rear_y) / 2

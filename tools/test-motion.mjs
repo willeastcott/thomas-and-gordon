@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
-import { carrying, driverY, drivingRadius, gear, length, links, rest, throwRadius } from '../src/motion.js';
+import { carrying, driverY, drivingRadius, gear, length, links, rest, thomas, throwRadius } from '../src/motion.js';
 
 function close(a, b, label) {
     if (Math.abs(a - b) < 0.000002) return;
@@ -105,7 +105,9 @@ function checkAxle(name, pair, offset = 0) {
         assert(Math.abs(lip - pair[1] - 0.049) < 1e-5, 'Missing inner flange on ' + name);
     }
 }
-for (const [i, y] of [-1.774, -0.019, 1.736].entries()) {
+close(thomas.axles[0], -1.774, 'Leading axle under splasher');
+close(thomas.axles[1] - thomas.axles[0], thomas.axles[2] - thomas.axles[1], 'Equal axle spacing');
+for (const [i, y] of thomas.axles.entries()) {
     checkAxle('Tw' + i * 2, [y, 0.695], -1.064);
     checkAxle('Tw' + (i * 2 + 1), [y, 0.695], 1.064);
 }
