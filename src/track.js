@@ -345,6 +345,23 @@ export function depotTrack(wood, metal, x, from, to, deck = false) {
     }
 }
 
+// Keep the full rail section and sleeper spacing in the distance. A seat
+// replaces the jaws and screws, and the timber bevels become square edges.
+export function distantTracks() {
+    const wood = new Batch(), metal = new Batch();
+    for (const x of [-gauge, gauge]) rail(metal, () => x, 0, 32, { step: 32 });
+    const first = metal.c.length;
+    for (let i = 0; i < 40; i++) {
+        const z = i * 0.8 - 15.6;
+        const shift = 0.027 * Math.sin(i * 2.35);
+        const colour = boards[(i * 3 + Math.floor(i / 5)) % boards.length];
+        wood.box(shift, tieTop - 0.07, z, 3.32, 0.14, 0.314, colour);
+        for (const x of [-gauge, gauge]) metal.box(x, seat - 0.004, z, 0.434, 0.047, 0.248, 0x555459);
+    }
+    for (let i = first + 3; i < metal.c.length; i += 4) metal.c[i] = 124;
+    return [wood.mesh(), metal.mesh()];
+}
+
 export function tracks(turnout = 0) {
     const wood = new Batch(), metal = new Batch();
     const width = Math.abs(turnout);

@@ -1,7 +1,7 @@
 import * as pc from 'playcanvas';
 import { lidAngle } from './water.js';
 import { exhaust } from './exhaust.js';
-import { opening, reveal, runUp, nextMorning, onSiding, crossing, chaseEnd, inValley, alongside } from './direction.js';
+import { opening, pullingCoaches, reveal, runUp, nextMorning, onSiding, crossing, chaseEnd, inValley, alongside } from './direction.js';
 import { boarding } from './boarding.js';
 import { exchangeOut, performanceFor } from './reply.js';
 import { gust } from './weather.js';
@@ -507,7 +507,7 @@ function expressTrain() {
         coaches.forEach((e, i) => {
             if (i === 0) coachBuffers[i].rear.setLocalPosition(0, 0, thomasStroke(t) * 0.5);
             if (i === 2) coachBuffers[i].front.setLocalPosition(0, 0, -tenderStroke(t) * 0.5);
-            e.enabled = (t >= 44.41 && t < 64.25) || t >= nextMorning;
+            e.enabled = pullingCoaches(t) || t >= nextMorning;
             const z = cz + i * 13.41 * (t < 64.25 ? -1 : 1);
             // The coach body spans the chord between its bogie centres.
             const curve = inValley(t) && arc(z - centre, 4.4965 ** 2 / (2 * radius));

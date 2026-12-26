@@ -1,10 +1,10 @@
 import { permanentWay } from './ballast.js';
-import { tracks, waterPoints, polished, timber } from './track.js';
+import { tracks, distantTracks, waterPoints, polished, timber } from './track.js';
 import { instanceScenery } from './instancing.js';
 import { createWoodland } from './trees.js';
 import { titleSets } from './opening.js';
 import { behindPlatform, knapford, platformFence, wayside } from './platforms.js';
-import { onSiding } from './direction.js';
+import { onSiding, pullingCoaches } from './direction.js';
 import { buildValley } from './viaduct.js';
 import { pasture, verges } from './grass.js';
 import { sway, weather } from './weather.js';
@@ -77,7 +77,7 @@ export function buildRailway() {
         titles(t);
         const time = breeze(t);
         valley?.(t);
-        visible?.(z);
+        visible?.(z, pullingCoaches(t));
         depot?.(t, z);
         stations?.(t, z, time);
     }
@@ -88,6 +88,7 @@ async function countryside(ties, steel, ballast, woodland) {
     const pole = telegraph(), railing = fence(0), white = fence(1);
     const field = new Batch();
     const plantGrass = await verges();
+    const [farTies, farSteel] = distantTracks();
     field.box(0, -0.599, 0, 350, 0.466, 32, 0xffffff);
     const land = field.mesh();
     // Start at the first full tile beyond the roundhouse apron. Keep the
@@ -111,19 +112,22 @@ async function countryside(ties, steel, ballast, woodland) {
         const turnout = z === mergeZ ? -5.6 : z === turnoutZ ? sidingX : 0;
         const roads = yard ? [-5.6, 0, 5.6] : z < mergeZ ? [0, 5.6] : waterRoad && !turnout ? [0, sidingX] : [0];
         const detail = node('Near track', tile);
-        tiles.push({ tile, detail, z });
+        const far = node('Distant track', tile);
+        tiles.push({ tile, detail, far, z });
         draw('Grass', land, grass, tile, 0, 0, 0, false);
         for (const x of roads) {
             const offset = x < 0 ? -3.2 * Math.sign(z) : 0;
-            ballast(tile, detail, x, offset);
+            ballast(detail, x, offset, far);
             if (!turnout) {
-                draw('Sleepers', ties, timber, tile, x, 0, offset, false);
-                draw('Rails', steel, polished, tile, x, 0, offset, false);
+                draw('Sleepers', ties, timber, detail, x, 0, offset, false);
+                draw('Rails', steel, polished, detail, x, 0, offset, false);
+                draw('Sleepers', farTies, timber, far, x, 0, offset, false);
+                draw('Rails', farSteel, polished, far, x, 0, offset, false);
             }
         }
         if (turnout) {
             const [sleepers, rails] = tracks(turnout);
-            ballast(tile, detail, 0, 0, turnout);
+            ballast(tile, 0, 0, null, turnout);
             draw('Sleepers', sleepers, timber, tile, 0, 0, 0, false);
             draw('Rails', rails, polished, tile, 0, 0, 0, false);
         }
@@ -176,10 +180,16 @@ async function countryside(ties, steel, ballast, woodland) {
         hills.add(tile, grass, false);
         bushes.add(tile, leaf, false);
     }
-    return (depth) => {
-        for (const { tile, detail, z } of tiles) {
-            tile.enabled = abs(z - depth) < 203;
-            detail.enabled = abs(z - depth) < 52;
+    return (depth, shunting) => {
+        // The three low shunting views look back along the train. The
+        // coaches and platform screen the ground beyond the next length.
+        // Include the 16 m half-length of each tile in the distance test.
+        const reach = shunting ? 32 : 52;
+        for (const { tile, detail, far, z } of tiles) {
+            const distance = abs(z - depth);
+            tile.enabled = distance < 203;
+            detail.enabled = distance < reach;
+            far.enabled = distance >= reach;
         }
     };
 }

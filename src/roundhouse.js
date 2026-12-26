@@ -296,7 +296,7 @@ function workshops(outer, set, windows) {
     stores.add(set, timber);
 }
 
-function fan(set, brick) {
+function fan(set, detail, brick) {
     const wall = new Batch(), trim = new Batch(), wood = new Batch(), rails = new Batch();
     const pier = entrance(wall, trim).mesh();
     roof(wall, trim);
@@ -316,8 +316,8 @@ function fan(set, brick) {
         windows.push({ light: backLight, x: 0, angle });
         // Keep the permanent way in the same instancing and reflection
         // groups as the main line. Only the buildings go into the windows.
-        draw('Sleepers', ties, timber, set, 0, 0, 0, false).setLocalEulerAngles(0, angle, 0);
-        draw('Rails', track, polished, set, 0, 0, 0, false).setLocalEulerAngles(0, angle, 0);
+        draw('Sleepers', ties, timber, detail, 0, 0, 0, false).setLocalEulerAngles(0, angle, 0);
+        draw('Rails', track, polished, detail, 0, 0, 0, false).setLocalEulerAngles(0, angle, 0);
         place(pier, angle + pitch / 2);
         // The tall leaves fold clear of the running plate on either side.
         const open = i === 0 ? 93 : i === -3 ? 77 : i === 2 ? 32 : 0;
@@ -347,9 +347,9 @@ function fan(set, brick) {
             ctx.fillText(i + 1, 64 + i * 128, h - 20);
         }
     }, 96);
-    signs.add(set, paint({ diffuseMap: plates }), false);
+    signs.add(detail, paint({ diffuseMap: plates }), false);
     const outer = new Batch();
-    workshops(outer, set, windows);
+    workshops(outer, detail, windows);
     withSeed(1840, () => glaze(set, [...windows, ...closedDoors, ...openDoors]));
     // Tapered brick stack with a corbelled cap behind the workshops.
     const x = -13, z = -34;
@@ -362,7 +362,7 @@ function fan(set, brick) {
     outer.add(set, brick);
 }
 
-function well(set, stone, grass, brick) {
+function well(set, detail, stone, grass, brick) {
     const floor = new Batch(), rim = new Batch(), lining = new Batch(), hills = new Batch();
     // Build the yard outwards from a real hole in the terrain. There is
     // no horizontal ground plane through the bridge or the central bearing.
@@ -394,8 +394,8 @@ function well(set, stone, grass, brick) {
     rod(rim, [0, -2.04, 0], [0, -1.26, 0], 1.37, 0x706459, 1.37, 32);
     rim.box(0, -1.25, 0, 2.21, 0.23, 2.21, 0x353330);
     draw('Ballast', floor.mesh(true), stone, set, 0, 0, 0, false);
-    lining.add(set, brick, false);
-    rim.add(set);
+    lining.add(detail, brick, false);
+    rim.add(detail);
     const lawn = (left, right, back, end) => {
         quad(hills, [left, -0.366, end], [right, -0.366, end], [right, -0.366, back], [left, -0.366, back], 0xffffff);
     };
@@ -449,7 +449,7 @@ function turntable(set) {
     return bridge;
 }
 
-function approaches(set, stone, woodland) {
+function approaches(set, detail, stone, woodland) {
     const wood = new Batch(), rails = new Batch(), ash = new Batch(), stops = new Batch();
     for (const x of [-5.6, 0, 5.6]) {
         const from = x ? 13.77 : joint + 0.027;
@@ -472,10 +472,10 @@ function approaches(set, stone, woodland) {
         }
         stops.box(x, 0.96, from + 1.01, 3.13, 0.41, 0.19, 0xb73827);
     }
-    draw('Sleepers', wood.mesh(), timber, set, 0, 0, 0, false);
-    draw('Rails', rails.mesh(), polished, set, 0, 0, 0, false);
-    draw('Ballast', ash.mesh(true), stone, set, 0, 0, 0, false);
-    stops.add(set);
+    draw('Sleepers', wood.mesh(), timber, detail, 0, 0, 0, false);
+    draw('Rails', rails.mesh(), polished, detail, 0, 0, 0, false);
+    draw('Ballast', ash.mesh(true), stone, detail, 0, 0, 0, false);
+    stops.add(detail);
     const tree = woodland.trees(set);
     for (let i = -10; i <= 10; i++) {
         const angle = i * 0.17, r = random(38, 48);
@@ -521,15 +521,20 @@ function operator(set) {
 
 export function roundhouse({ stone, woodland, grass }) {
     const set = node('Roundhouse', app.root, 0, 0, turntableZ);
+    const detail = node('Yard machinery', set);
     const brick = brickwork();
-    well(set, stone, grass, brick);
-    fan(set, brick);
-    approaches(set, stone, woodland);
-    const bridge = turntable(set);
-    const operate = operator(set);
+    well(set, detail, stone, grass, brick);
+    fan(set, detail, brick);
+    approaches(set, detail, stone, woodland);
+    const bridge = turntable(detail);
+    const operate = operator(detail);
     return (t, z) => {
-        set.enabled = Math.abs(z - turntableZ) < 225;
-        if (!set.enabled) return;
+        // The shed, glass and tree line still form the horizon seen down
+        // the platforms. The pit and moving hardware are lost in the haze.
+        const distance = Math.abs(z - turntableZ);
+        set.enabled = distance < 225;
+        detail.enabled = distance < 130;
+        if (!detail.enabled) return;
         // The empty bridge finishes turning before the clock insert.
         // Sample the angle from the recording so seeking never leaves
         // the rails out of register when Thomas starts for the station.

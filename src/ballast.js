@@ -100,7 +100,7 @@ function profile(x, z) {
     );
 }
 
-function embankment(random, turnout = 0) {
+function embankment(random, turnout = 0, distant = false) {
     const bed = new Batch();
     const half = [0, 0.26, 0.51, 0.78, 0.91, 1.065, 1.22, 1.4, 1.58, 1.67, 1.79, 1.942, 2.1, 2.27, 2.43, 2.61];
     const section = [
@@ -110,10 +110,13 @@ function embankment(random, turnout = 0) {
             .map((x) => -x),
         ...half
     ];
-    const rows = [0, 0.116, 0.217, 0.263, 0.4, 0.537, 0.583, 0.684];
-    for (let i = 0; i <= 320; i++) {
-        const z = Math.floor(i / 8) * 0.8 + rows[i % 8] - 16;
-        const gap = abs(rows[i % 8] - 0.4);
+    // Sample the sleeper centres and the gaps on distant straight track.
+    // Keep every vertex across the ends so mixed resolutions still meet.
+    const rows = distant ? [0, 0.4] : [0, 0.116, 0.217, 0.263, 0.4, 0.537, 0.583, 0.684];
+    for (let i = 0; i <= 40 * rows.length; i++) {
+        const row = rows[i % rows.length];
+        const z = Math.floor(i / rows.length) * 0.8 + row - 16;
+        const gap = abs(row - 0.4);
         // Extend the shoulder under the two long lever timbers. Keep
         // the stone texture at the same scale across the wider bed.
         const pad = turnout > 0 ? 2.16 * range(z, -16, -15.75) * range(z, -13.6, -14.5) : 0;
@@ -208,9 +211,14 @@ export function permanentWay() {
         bed = embankment(random),
         loose = looseStone(random);
     const granite = paint({ gloss: 0.09 });
-    const place = (tile, detail, x, offset, turnout = 0) => {
+    let distantBed;
+    const place = (tile, x, offset, far = null, turnout = 0) => {
         draw('Ballast', turnout ? embankment(random, turnout) : bed, ballast, tile, x, 0, offset, false);
-        if (!turnout) draw('Loose stone', loose, granite, detail, x, 0, offset, false);
+        if (!turnout) draw('Loose stone', loose, granite, tile, x, 0, offset, false);
+        if (far) {
+            distantBed ??= embankment(() => 0.5, 0, true);
+            draw('Ballast', distantBed, ballast, far, x, 0, offset, false);
+        }
     };
     return { place, stone: ballast };
 }

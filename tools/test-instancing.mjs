@@ -97,15 +97,36 @@ async function capture(instanced) {
             };
         }
 
-        const frames = [];
-        for (const [i, [start]] of shots.entries()) {
-            time = (start + (shots[i + 1]?.[0] ?? audio.duration)) / 2;
+        const track = app.root.children.filter((node) => node.name.startsWith('Lineside ')).map((tile) => ({
+            tile, near: tile.findByName('Near track'), far: tile.findByName('Distant track')
+        }));
+        const sample = async (t) => {
+            time = t;
             frame = { time, calls: 0, batches: 0, triangles: {} };
             app.renderNextFrame = true;
             await new Promise((resolve) => app.once('postrender', resolve));
-            frames.push(frame);
+            for (const { tile, near, far } of track) {
+                if (tile.enabled && near.enabled === far.enabled) {
+                    throw Error('Expected one level of detail on ' + tile.name + ' at ' + time);
+                }
+            }
+            return frame;
+        };
+        const frames = [];
+        for (const [i, [start]] of shots.entries()) {
+            frames.push(await sample((start + (shots[i + 1]?.[0] ?? audio.duration)) / 2));
         }
-        return frames;
+        // Seek back to the first long view along Knapford with the coaches.
+        const pulling = await sample(46);
+        const mirror = app.root.findByName('Coach reflection');
+        const { z: width, w: height } = mirror.camera.rect;
+        if (!mirror.enabled || !(width * height > 0 && width * height < 1)) {
+            throw Error('Expected the coach mirror to cover just the visible windows');
+        }
+        if (!track.some(({ far }) => far.enabled) || !track.some(({ near }) => near.enabled)) {
+            throw Error('Expected both near and distant track along the platform');
+        }
+        return { frames, pulling };
     }, instanced);
     await page.close();
     assert.deepEqual(errors, []);
@@ -115,8 +136,12 @@ async function capture(instanced) {
 try {
     await server.listen();
     browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] });
-    const before = await capture(false);
-    const after = await capture(true);
+    const { frames: before, pulling: regular } = await capture(false);
+    const { frames: after, pulling } = await capture(true);
+    assert.deepEqual(pulling.triangles, regular.triangles, 'Geometry changed while pulling coaches');
+    assert(pulling.calls < regular.calls);
+    const work = Object.values(pulling.triangles).reduce((a, b) => a + b, 0);
+    console.log(`Knapford at 46 s, ${pulling.calls} draws and ${work} triangles across all passes`);
     assert.equal(after.length, before.length);
     assert(after.some((frame) => frame.triangles['Coach reflection']));
     assert(after.some((frame) => frame.triangles.ShadowMap2D_DEPTH));

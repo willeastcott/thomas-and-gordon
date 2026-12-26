@@ -1,6 +1,7 @@
 import * as pc from 'playcanvas';
 import { Batch, draw, paint, texture, random, PI, cos, sin, range } from './engine.js';
 import { sway } from './weather.js';
+import { knapford, wayside } from './platforms.js';
 
 const soil = -0.366;
 
@@ -141,14 +142,15 @@ async function strip(rnd, width, count, centre = false) {
 // These strips only render in the main view and its depth prepass. Both
 // use the same range, including on browsers without WEBGL_multi_draw
 // where PlayCanvas submits a single ordinary indexed draw.
-function clipStrip(entity, offsets) {
+function clipStrip(entity, offsets, platform) {
     const mi = entity.render.meshInstances[0];
     const command = mi.setMultiDraw(null, 1);
     const cell = new pc.BoundingBox();
+    const exposed = platform && new pc.BoundingBox();
     const direction = Math.sign(entity.getLocalScale().z);
     mi.isVisibleFunc = (view) => {
         if (!view.frustum.containsAabb(mi.aabb)) return false;
-        const forward = view.node.forward;
+        const forward = view.node.forward, eye = view.node.getPosition();
         const centre = entity.getPosition().z;
         cell.copy(mi.aabb);
         const h = cell.halfExtents;
@@ -157,12 +159,37 @@ function clipStrip(entity, offsets) {
         h.z = 0.5 + 0.9;
         // At 35 m of view depth the vertex shader has sunk every tip
         // below the turf, even when looking diagonally along the verge.
-        const end = 35 + forward.dot(view.node.getPosition()) +
+        const end = 35 + forward.dot(eye) +
             Math.abs(forward.x) * h.x + Math.abs(forward.y) * h.y + Math.abs(forward.z) * h.z;
+        // A platform hides the roots beneath it and part of the meadow
+        // behind it. Project the back edge down to the tallest tip. Only
+        // test the exposed part of a row against the camera frustum.
+        let start = Infinity, stop = -Infinity;
+        if (platform) {
+            const side = Math.sign(platform.back);
+            const edge = side * platform.back;
+            const level = 1.04; // Just inside the paving.
+            const scale = eye.y > level ? 1 / (eye.y - level) : 0;
+            const reach = Math.max(0, edge - side * eye.x) * (level - cell.center.y - h.y) * scale;
+            const outer = side * cell.center.x + h.x;
+            const inner = edge + reach;
+            exposed.copy(cell);
+            exposed.center.x = side * (inner + outer) / 2;
+            exposed.halfExtents.x = (outer - inner) / 2;
+            // From beyond the ramp the camera can see around the end.
+            // Use the roots for the most conservative longitudinal limit.
+            const margin = (level - soil + 0.05) * scale;
+            start = platform.start + Math.max(0, platform.start - eye.z) * margin;
+            stop = platform.end - Math.max(0, eye.z - platform.end) * margin;
+        }
         let first = 32, last = 0;
         for (let i = 0; i < 32; i++) {
             cell.center.z = centre + direction * (i - 15.5);
             if (forward.dot(cell.center) > end || !view.frustum.containsAabb(cell)) continue;
+            if (cell.center.z - h.z > start && cell.center.z + h.z < stop) {
+                exposed.center.z = cell.center.z;
+                if (exposed.halfExtents.x <= 0 || !view.frustum.containsAabb(exposed)) continue;
+            }
             first = Math.min(first, i);
             last = i + 1;
         }
@@ -186,18 +213,22 @@ export async function verges() {
     return (detail, town, yard, rightRail, turnout) => {
         const direction = rnd() < 0.5 ? -1 : 1;
         const height = town ? 0.64 : 1;
-        const plant = ({ mesh, offsets }, x, side, scale) => {
+        const plant = ({ mesh, offsets }, x, side, scale, platform) => {
             const row = draw('Wild grass', mesh, grass, detail, x, soil, 0, false);
             row.setLocalScale(side, height * scale, side * direction);
-            clipStrip(row, offsets);
+            clipStrip(row, offsets, platform);
         };
         const variant = rnd() < 0.5 ? 0 : 1;
         if (rightRail && !turnout) plant(middle[variant], 2.21, 1, 1);
         if (yard) plant(middle[1 - variant], -2.21, -1, 1);
+        const z = detail.getPosition().z;
         for (const side of [-1, 1]) {
             const rail = side === 1 ? rightRail : yard ? -5.6 : 0;
-            plant(verge, rail + side * 2.21, side, 1);
-            if (town) plant(field, rail + side * 3.48, side, 0.8);
+            const bay = knapford[side < 0 ? 0 : 1];
+            const platform = z > bay.start - 16 && z < bay.end + 16 ? bay :
+                side < 0 && z > wayside.start - 16 && z < wayside.end + 16 ? wayside : null;
+            plant(verge, rail + side * 2.21, side, 1, platform);
+            if (town) plant(field, rail + side * 3.48, side, 0.8, platform);
         }
     };
 }

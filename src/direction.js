@@ -4,6 +4,7 @@ import { camera, frame, sky, sun, mix, min, max, range, sin, smooth } from './en
 import { exchangeIn, exchangeOut, inExchange, replyIn, replyOut, reverseAngle } from './reply.js';
 import { arc, centre, valleyZ } from './curve.js';
 
+export const pullingCoaches = (t) => t >= 44.41 && t < 64.25;
 export const reveal = 75.2;
 export const runUp = 88.1;
 export const nextMorning = 113.6;

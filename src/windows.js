@@ -1,5 +1,5 @@
 import * as pc from 'playcanvas';
-import { nextMorning, opening, inValley } from './direction.js';
+import { nextMorning, opening, pullingCoaches, inValley } from './direction.js';
 import { app, camera, col, node } from './engine.js';
 
 // The windows share one planar reflection on the straights. On the bend
@@ -139,12 +139,20 @@ export function coachReflections() {
         const y = normalSign * mirror.up.x;
         const z = -normalSign * mirror.forward.x;
         const dot = Math.abs(x) / m[0] + Math.abs(y) / m[5] - z - distance / lens.farClip;
-        if (dot < 0.001) return;
-        const k = 2 / dot;
-        m[2] = x * k;
-        m[6] = y * k;
-        m[10] = z * k + 1;
-        m[14] = -distance * k;
+        if (dot >= 0.001) {
+            const k = 2 / dot;
+            m[2] = x * k;
+            m[6] = y * k;
+            m[10] = z * k + 1;
+            m[14] = -distance * k;
+        }
+        // Crop the frustum as well as the viewport. The same reflection
+        // lands at the same texel, but off-pane scenery can be culled.
+        const rect = lens.rect;
+        m[0] /= rect.z;
+        m[5] /= rect.w;
+        m[8] = (2 * rect.x + rect.z - 1) / rect.z;
+        m[9] = (2 * rect.y + rect.w - 1) / rect.w;
     };
     // The mirror also draws the crowd and buildings. Skip the entire view
     // when none of the reflective panes, including moving doors, can be seen.
@@ -152,12 +160,14 @@ export function coachReflections() {
     const projection = new pc.Mat4();
     const view = new pc.Mat4();
     const pane = new pc.BoundingBox();
+    const corner = new pc.Vec4();
     function visibleGlass(x) {
         const { fov, nearClip, farClip } = camera.camera;
         const { width, height } = app.graphicsDevice;
         projection.setPerspective(fov, width / height, nearClip, farClip);
         view.copy(camera.getWorldTransform()).invert();
         frustum.setFromMat4(projection.mul(view));
+        let left = 1, right = 0, bottom = 1, top = 0;
         for (const meshInstance of windows) {
             if (!meshInstance.node.enabled) continue;
             const { center, halfExtents } = meshInstance.aabb;
@@ -166,9 +176,35 @@ export function coachReflections() {
             pane.copy(meshInstance.aabb);
             pane.center.x = x;
             pane.halfExtents.x = 0.21;
-            if (frustum.containsAabb(pane)) return true;
+            if (!frustum.containsAabb(pane)) continue;
+            for (let i = 0; i < 8; i++) {
+                corner.set(x + (i & 1 ? 0.21 : -0.21),
+                    center.y + (i & 2 ? halfExtents.y : -halfExtents.y),
+                    center.z + (i & 4 ? halfExtents.z : -halfExtents.z), 1);
+                projection.transformVec4(corner, corner);
+                // A pane crossing the eye plane has unbounded projection.
+                if (corner.w <= 0) {
+                    lens.rect.set(0, 0, 1, 1);
+                    return true;
+                }
+                const u = 0.5 - 0.5 * corner.x / corner.w;
+                const v = 0.5 + 0.5 * corner.y / corner.w;
+                left = Math.min(left, u);
+                right = Math.max(right, u);
+                bottom = Math.min(bottom, v);
+                top = Math.max(top, v);
+            }
         }
-        return false;
+        if (left >= right || bottom >= top) return false;
+        // Leave a filter border and snap to whole pixels to keep moving
+        // reflections steady when doors open or a coach enters the shot.
+        const w = reflection.width, h = reflection.height;
+        left = Math.max(0, Math.floor(left * w) - 2);
+        right = Math.min(w, Math.ceil(right * w) + 2);
+        bottom = Math.max(0, Math.floor(bottom * h) - 2);
+        top = Math.min(h, Math.ceil(top * h) + 2);
+        lens.rect.set(left / w, bottom / h, (right - left) / w, (top - bottom) / h);
+        return true;
     }
 
     function animate(t, p) {
@@ -178,7 +214,7 @@ export function coachReflections() {
         const x = p.cx + 1.489 * normalSign;
         distance = Math.abs(eye.x - p.cx) - 1.489;
         mirror.enabled =
-            ((t >= opening.station && t < opening.end) || (t >= 44.41 && t < 64.25) || t >= nextMorning) &&
+            ((t >= opening.station && t < opening.end) || pullingCoaches(t) || t >= nextMorning) &&
             !inValley(t) && distance > 0.02 &&
             Math.abs(eye.z - p.cz) < 94 &&
             normalSign * forward.x < 0.8 && visibleGlass(x);

@@ -58,10 +58,6 @@ The [English captions](../public/media/story.vtt) follow the recording through a
 
 ## Building the illusion of a miniature railway
 
-### Track LOD follow-up
-
-Revisit distance-based levels of detail for the track. Keep the current close-up mesh and working points. Test a simpler instanced mesh for distant sections, starting with the 320 chair screws and then the chairs, sleeper bevels and rail profile. The 32 m straight section uses 14,632 triangles, including 5,120 for the screws. Compare GPU time and draw calls with the current version on desktop and mobile. Check the long view at 4:40 for visible transitions and the points at 5:17 for continuity.
-
 ### Rendering
 
 The [camera frame](../src/engine.js) applies Neutral tone mapping after bloom and colour grading. Brightness 1.16, contrast 0.98 and saturation 1.07 preserve detail in the dark buffers and sunlit running plates. The player adds a subtle tint and vignette over the canvas before drawing the titles.
@@ -77,6 +73,8 @@ The [roundhouse](../src/roundhouse.js) takes its nine-road fan plan, brickwork a
 The doors, rear walls and workshops have 520 individual panes set into openings. A single mesh draws them in order from the back windows to the open doors. A small generated texture controls tint, gloss and opacity so soot gathers along the frames. Slightly different pane angles break up reflections of the live sky and the yard panorama captured at the turntable. Moving engines are absent from this panorama. Hold **R** to compare the sky alone with the full reflection.
 
 [Track geometry](../src/track.js) follows the same curves as the wheels. Each rail has a polished crown, a weathered web and a broad foot held in cast chairs on timber sleepers. Both routes share longer timbers through the points. The two blades pivot about separate heels, and the stretcher bar and lever follow the same cue. At the crossing, the wing rails and check rails leave room for the wheel flanges. The straight track repeats in instanced 32-metre sections.
+
+On the main line, [straight sections](../src/railway.js) switch detail by distance from the camera to the centre of each section along the track. The usual range is 52 m. The low views of Thomas pulling coaches through Knapford use 32 m because the platform and train hide much of the ground. Distant rails and sleepers retain the rail profile, gauge and spacing, with simpler seats and square timber edges. This reduces each section from 14,632 triangles to 1,520 before ballast. The [ballast](../src/ballast.js) keeps the same shoulder profile at each join. The working points retain their full geometry.
 
 The [exhaust simulation](../src/exhaust.js) uses the crank angle to time four beats per driving wheel revolution for Thomas and six for Gordon. A burst lifts clear of the chimney, leaving a faint wisp between strokes. As the beat frequency rises the bursts overlap and blend into a continuous plume. Watch Thomas start pushing the coaches at **2:27** and Gordon pull away at **5:20**. Each puff inherits the engine’s velocity at release, rises under its own momentum and gradually drifts with the breeze. The [motion sampler](../src/actors.js) can reconstruct the preceding three seconds of releases from any point on the audio clock, including on the bend. The whistles have their own cues and outlets behind the domes.
 
@@ -111,7 +109,9 @@ The [viaduct](../src/viaduct.js) is a separate set. The track, train, exhaust an
 
 Append `?stats` to the player URL to see rendered frames per second and the canvas dimensions. The counter updates once a second during playback and resets on pause, seek or tab switch. Compare the same stretch in the same orientation. The platform at 3:09 and the departure at 3:33 put the most passengers on screen. The 2× pixel cap gives a 393 × 852 CSS viewport a 786 × 442 picture, rising to 1398 × 786 in landscape. CameraFrame resolves 4× MSAA before the final full-screen composite.
 
-[Hardware instancing](../src/instancing.js) groups repeated track sections, fences, trees and station buildings by mesh and material. Each camera and sun cascade has its own list of visible copies. Fixed scenery only needs new matrices when the selection changes. Separate batches follow the original pivots of moving coach doors and passengers’ arms and legs. Mirrored limbs use the opposite winding. The window reflection camera sleeps when the reflective sides of all the panes are outside the picture.
+[Hardware instancing](../src/instancing.js) groups repeated track sections, fences, trees and station buildings by mesh and material. Each camera and sun cascade has its own list of visible copies. Fixed scenery only needs new matrices when the selection changes. Separate batches follow the original pivots of moving coach doors and passengers’ arms and legs. Mirrored limbs use the opposite winding. The [window reflection camera](../src/windows.js) draws just the area sampled by visible panes, including moving doors. It sleeps when all the reflective surfaces are out of view.
+
+For a repeatable comparison, watch the cut at 0:44 from the dome to the full length of Knapford. The [roundhouse](../src/roundhouse.js) stays on the horizon, but the turntable mechanism and its operator drop out of the distant view. The grass culler also checks how much of each row the platforms hide. Check the long view at 4:40 for changes in track detail and the points at 5:17 for continuity.
 
 The [grass strips](../src/grass.js) use one indexed range per visible stretch, shared by colour and depth. The [shadow culler](../src/shadow-culling.js) follows the sunlight from each object to check whether its shadow can reach the camera’s slice of a cascade. The [sky](../src/sky.js) uses the floating-point depth prepass to skip cloud calculations behind nearby surfaces. Devices using packed depth retain the full cloud pass.
 

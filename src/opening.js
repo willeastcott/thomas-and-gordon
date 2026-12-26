@@ -424,7 +424,7 @@ export function titleSets({ ties, steel, polished, timber, grass, leaf, ballast,
     for (let j = -3; j < 2; j++) {
         for (const x of [0, -5.6]) {
             const tile = node('Opening track', x ? overpass : ground, x, 0, 32 * j);
-            ballast(tile, tile, 0, 0);
+            ballast(tile, 0, 0);
             draw('Sleepers', ties, timber, tile, 0, 0, 0, false);
             draw('Rails', steel, polished, tile, 0, 0, 0, false);
         }
