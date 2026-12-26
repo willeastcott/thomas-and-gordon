@@ -95,7 +95,8 @@ frame.rendering.samples = 4;
 // Steam reads the same linear depth prepass as the depth-of-field effect.
 // Request it before transparent rendering even if the blur is disabled.
 frame.rendering.sceneDepthMap = true;
-frame.rendering.toneMapping = pc.TONEMAP_LINEAR;
+// Apply Neutral once at composition, after the HDR effects and grading.
+frame.rendering.toneMapping = pc.TONEMAP_NEUTRAL;
 // Full-size blur output keeps slow pans off the quarter-resolution sampling
 // grid. PlayCanvas already scales this radius with the render height.
 Object.assign(frame.dof, {
@@ -106,7 +107,7 @@ Object.assign(frame.dof, {
     blurRingPoints: 6,
     blurRadius: 4.5
 });
-Object.assign(frame.grading, { enabled: true, saturation: 1.09, contrast: 1.028, brightness: 1.03 });
+Object.assign(frame.grading, { enabled: true, saturation: 1.07, contrast: 0.98, brightness: 1.16 });
 Object.assign(frame.bloom, { intensity: 0.049, threshold: 0.676, blurLevel: 4 });
 app.scene.fog.type = pc.FOG_EXP2;
 app.scene.fog.density = 0.0103;
@@ -344,7 +345,7 @@ turnedSteel.getShaderChunks().set(
             vec3 soft = mix(vec3(0.23,0.27,0.32), vec3(0.72,0.78,0.84), smoothstep(-0.25,0.10,h));
             reflected = mix(reflected, soft + 0.46*band, 0.78*face);
         #endif
-        // Roll off bright reflections before the player's linear tone map.
+        // Soften the brightest steel reflections before tone mapping.
         vec3 peak = max(reflected - 0.54, vec3(0.0));
         reflected += peak / (1.0 + 1.28 * peak) - peak;
         dReflection += vec4(reflected, material_reflectivity);

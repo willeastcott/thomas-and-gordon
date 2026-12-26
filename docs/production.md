@@ -56,6 +56,8 @@ Revisit distance-based levels of detail for the track. Keep the current close-up
 
 ### Rendering
 
+The [camera frame](../src/engine.js) applies Neutral tone mapping after bloom and colour grading. Brightness 1.16, contrast 0.98 and saturation 1.07 preserve detail in the dark buffers and sunlit running plates. The player adds a subtle tint and vignette over the canvas before drawing the titles.
+
 The [express coaches](../tools/coaches.py) have a chocolate and cream body, two four-wheel bogies and black corridor connections. The five platform doors per coach alternate between narrow drop lights and wide windows with divided top lights. Each pane swings with its door, switching from the shared reflection camera to sky reflections as it opens. The [boarding sequence](../src/boarding.js) uses the same hinge positions as the Blender model.
 
 [Track geometry](../src/track.js) follows the same curves as the wheels. Each rail has a polished crown, a weathered web and a broad foot held in cast chairs on timber sleepers. Both routes share longer timbers through the points. The two blades pivot about separate heels, and the stretcher bar and lever follow the same cue. At the crossing, the wing rails and check rails leave room for the wheel flanges. The straight track repeats in instanced 32-metre sections.
