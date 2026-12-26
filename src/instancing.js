@@ -125,6 +125,7 @@ export function instanceScenery() {
         const { entity, meshInstances, castShadows } = component;
         if (!scenery.has(entity.name) || !entity.enabled || !component.enabled) continue;
         if (entity.children.length || meshInstances.length !== 1 || entity.worldScaleSign < 0) continue;
+        if (meshInstances[0].drawCommands) continue; // Each platform road has its own visible range.
         const { mesh, material } = meshInstances[0];
         const key = [entity.name, mesh.id, material.id, castShadows].join('/');
         if (!groups.has(key)) groups.set(key, []);

@@ -111,9 +111,10 @@ async function countryside(ties, steel, ballast, woodland) {
         const waterRoad = z > pointsZ && z < sidingEnd;
         const turnout = z === mergeZ ? -5.6 : z === turnoutZ ? sidingX : 0;
         const roads = yard ? [-5.6, 0, 5.6] : z < mergeZ ? [0, 5.6] : waterRoad && !turnout ? [0, sidingX] : [0];
-        const detail = node('Near track', tile);
-        const far = node('Distant track', tile);
-        tiles.push({ tile, detail, far, z });
+        const track = node('Track', tile);
+        const detail = node('Near track', track);
+        const far = node('Distant track', track);
+        tiles.push({ tile, track, detail, far, z });
         draw('Grass', land, grass, tile, 0, 0, 0, false);
         for (const x of roads) {
             const offset = x < 0 ? -3.2 * Math.sign(z) : 0;
@@ -127,9 +128,9 @@ async function countryside(ties, steel, ballast, woodland) {
         }
         if (turnout) {
             const [sleepers, rails] = tracks(turnout);
-            ballast(tile, 0, 0, null, turnout);
-            draw('Sleepers', sleepers, timber, tile, 0, 0, 0, false);
-            draw('Rails', rails, polished, tile, 0, 0, 0, false);
+            ballast(track, 0, 0, null, turnout);
+            draw('Sleepers', sleepers, timber, track, 0, 0, 0, false);
+            draw('Rails', rails, polished, track, 0, 0, 0, false);
         }
         plantGrass(detail, town, yard, turnout ? abs(turnout) : roads.at(-1), !!turnout);
         const hills = new Batch();
@@ -185,9 +186,11 @@ async function countryside(ties, steel, ballast, woodland) {
         // coaches and platform screen the ground beyond the next length.
         // Include the 16 m half-length of each tile in the distance test.
         const reach = shunting ? 32 : 52;
-        for (const { tile, detail, far, z } of tiles) {
+        for (const { tile, track, detail, far, z } of tiles) {
             const distance = abs(z - depth);
             tile.enabled = distance < 203;
+            // The train masks the tracks behind it, but not the skyline.
+            track.enabled = !shunting || z > depth - 52;
             detail.enabled = distance < reach;
             far.enabled = distance >= reach;
         }

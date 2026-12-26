@@ -9,6 +9,7 @@ import { EXTMeshoptCompression, KHRMeshQuantization, KHRTextureBasisu } from '@g
 import basis from '@gpu-tex-enc/basis/package.json' with { type: 'json' };
 import { copyToDocument, prune, quantize, reorder, unpartition } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
+import { facingRanges } from './facing.mjs';
 
 // Keep the full-precision export available for Blender and geometry checks.
 // Shared models live in the opening library and stay resident for the story.
@@ -93,6 +94,13 @@ async function pack(name) {
     // Attach them after quantization and prune away the last two static meshes.
     fitFace(model, name === 'intro' ? 'T' : 'G');
     await model.transform(unpartition(), prune({ keepAttributes: true, keepSolidTextures: true }));
+    // Keep the vertex order and original triangles. Group indices offline
+    // so the phone never has to build or upload an alternate mesh.
+    for (const node of model.getRoot().listNodes()) {
+        const [part] = node.getMesh().listPrimitives();
+        const facing = facingRanges(node.getName(), part.getIndices().getArray(), part.getAttribute('POSITION').getArray());
+        if (facing) node.setExtras({ ...node.getExtras(), facing });
+    }
     model.createExtension(KHRMeshQuantization).setRequired(true);
     model.createExtension(EXTMeshoptCompression).setRequired(true);
     encodeOcclusion(model);

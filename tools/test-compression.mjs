@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { facingRanges } from './facing.mjs';
 import { readdirSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { NodeIO } from '@gltf-transform/core';
@@ -157,6 +158,8 @@ for (const node of original.listNodes()) {
     }
     const indices = new Uint32Array(a.getIndices().getArray());
     const [remap] = MeshoptEncoder.reorderMesh(indices, true, true);
+    const facing = facingRanges(name, indices, b.getAttribute('POSITION').getArray());
+    assert.deepEqual(copy.getExtras().facing, facing, name + ' camera and sun ranges');
     const actual = b.getIndices().getArray();
     assert.equal(indices.length, actual.length);
     // The triangle codec can rotate corners, but must preserve winding.

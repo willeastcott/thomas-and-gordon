@@ -109,11 +109,15 @@ The [viaduct](../src/viaduct.js) is a separate set. The track, train, exhaust an
 
 Append `?stats` to the player URL to see rendered frames per second and the canvas dimensions. The counter updates once a second during playback and resets on pause, seek or tab switch. Compare the same stretch in the same orientation. The platform at 3:09 and the departure at 3:33 put the most passengers on screen. The 2× pixel cap gives a 393 × 852 CSS viewport a 786 × 442 picture, rising to 1398 × 786 in landscape. CameraFrame resolves 4× MSAA before the final full-screen composite.
 
+Depth of field keeps the full-resolution blur output in both orientations. At up to 810 pixels high the filter uses 51 samples per pixel, down from 91 on larger canvases. Run `npm run test:dof -- --phone` to compare the two filters during camera motion in landscape. Add `--portrait` for the smaller picture.
+
 [Hardware instancing](../src/instancing.js) groups repeated track sections, fences, trees and station buildings by mesh and material. Each camera and sun cascade has its own list of visible copies. Fixed scenery only needs new matrices when the selection changes. Separate batches follow the original pivots of moving coach doors and passengers’ arms and legs. Mirrored limbs use the opposite winding. The [window reflection camera](../src/windows.js) draws just the area sampled by visible panes, including moving doors. It sleeps when all the reflective surfaces are out of view.
 
 For a repeatable comparison, watch the cut at 0:44 from the dome to the full length of Knapford. The [roundhouse](../src/roundhouse.js) stays on the horizon, but the turntable mechanism and its operator drop out of the distant view. The grass culler also checks how much of each row the platforms hide. Check the long view at 4:40 for changes in track detail and the points at 5:17 for continuity.
 
-The [grass strips](../src/grass.js) use one indexed range per visible stretch, shared by colour and depth. The [shadow culler](../src/shadow-culling.js) follows the sunlight from each object to check whether its shadow can reach the camera’s slice of a cascade. The [sky](../src/sky.js) uses the floating-point depth prepass to skip cloud calculations behind nearby surfaces. Devices using packed depth retain the full cloud pass.
+The [grass strips](../src/grass.js) and [ballast beside the platforms](../src/ballast.js) use one indexed range per visible stretch, shared by colour and depth. The [shadow culler](../src/shadow-culling.js) follows the sunlight from each object to check whether its shadow can reach the camera’s slice of a cascade. The [sky](../src/sky.js) uses the floating-point depth prepass to skip cloud calculations behind nearby surfaces. Devices using packed depth retain the full cloud pass.
+
+The [model packer](../tools/facing.mjs) groups the triangles on Thomas and the express coach bodies by which faces can point towards the tracking camera and the sun. It saves the index ranges and their bounds in the GLB. The [player](../src/facing.js) checks those bounds in model space each frame. Other viewpoints and light directions use the complete mesh.
 
 ### Baked lighting
 

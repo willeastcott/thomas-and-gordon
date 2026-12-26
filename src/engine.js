@@ -2,6 +2,7 @@ import * as pc from 'playcanvas';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { RailwaySky } from './sky.js';
 import { shadowCulling } from './shadow-culling.js';
+import { selectFacing } from './facing.js';
 import { engineFinish } from './livery.js';
 import { surfaceReflections, loadProbes } from './reflections.js';
 import { wheelShade, gearShade } from './wheel-shade.js';
@@ -106,14 +107,7 @@ frame.rendering.sceneDepthMap = true;
 frame.rendering.toneMapping = pc.TONEMAP_NEUTRAL;
 // Full-size blur output keeps slow pans off the quarter-resolution sampling
 // grid. PlayCanvas already scales this radius with the render height.
-Object.assign(frame.dof, {
-    enabled: true,
-    nearBlur: false,
-    highQuality: true,
-    blurRings: 5,
-    blurRingPoints: 6,
-    blurRadius: 4.5
-});
+Object.assign(frame.dof, { enabled: true, nearBlur: false, highQuality: true });
 Object.assign(frame.grading, { enabled: true, saturation: 1.07, contrast: 0.98, brightness: 1.16 });
 Object.assign(frame.bloom, { intensity: 0.049, threshold: 0.676, blurLevel: 4 });
 app.scene.fog.type = pc.FOG_EXP2;
@@ -144,6 +138,13 @@ let displayRatio;
 function resize() {
     displayRatio = window.devicePixelRatio;
     app.graphicsDevice.resizeCanvas(canvas.clientWidth, canvas.clientHeight);
+    // At phone resolution the far texture's blur radius spans about
+    // three texels. Match the radial variance of the larger filter with
+    // 51 taps instead of 91, retaining the full-size blur output.
+    const compact = canvas.height <= 810;
+    frame.dof.blurRings = compact ? 4 : 5;
+    frame.dof.blurRingPoints = compact ? 5 : 6;
+    frame.dof.blurRadius = compact ? 4.43 : 4.5;
     app.renderNextFrame = true;
 }
 new ResizeObserver(resize).observe(canvas);
@@ -264,6 +265,7 @@ export function useScenery(material) {
 }
 
 function registerModels(resource) {
+    const ranges = new Map(resource.data.gltf.nodes.map(n => [n.name, n.extras?.facing]));
     const template = resource.instantiateRenderEntity();
     for (const render of template.findComponents('render')) {
         const t = render.entity;
@@ -282,7 +284,7 @@ function registerModels(resource) {
         if (t.name.startsWith('Tyre')) shadeTyre(finish, t.name, t.getLocalPosition().x);
         if (base === motionSteel) shadeGear(finish);
         finish.update();
-        meshes.set(t.name, { mesh, pivot: t.getLocalPosition().clone(), material: finish });
+        meshes.set(t.name, { mesh, pivot: t.getLocalPosition().clone(), material: finish, facing: ranges.get(t.name) });
     }
     template.destroy();
 }
@@ -296,7 +298,7 @@ export async function loadIntro(progress) {
 // Keep a successful download if the other request needs retrying.
 let railway, atlas;
 export async function loadStory(progress) {
-    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb?v=sleeves', progress)
+    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb?v=facing', progress)
         .catch((error) => { railway = null; throw error; });
     atlas ??= loadProbes(app.graphicsDevice).catch((error) => { atlas = null; throw error; });
     const [resource, probes] = await Promise.all([railway, atlas]);
@@ -433,8 +435,9 @@ function surface(name) {
     return /^[GT][a-z]+$/.test(name) && !['Guard', 'Tank'].includes(name) ? china : matte;
 }
 export function part(name, parent, x = 0, y = 0, z = 0, rot = 0) {
-    const { mesh, pivot, material } = meshes.get(name);
+    const { mesh, pivot, material, facing } = meshes.get(name);
     const e = draw(name, mesh, material, parent, x + pivot.x, y + pivot.y, z + pivot.z, !name.endsWith('Glass'));
+    if (facing) selectFacing(e.render.meshInstances[0], camera.camera, facing);
     if (rot) e.setLocalEulerAngles(0, rot, 0);
     return e;
 }

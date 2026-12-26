@@ -10,7 +10,13 @@ let browser;
 try {
     await server.listen();
     browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] });
-    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    const phone = process.argv.includes('--phone');
+    const portrait = process.argv.includes('--portrait');
+    const page = await browser.newPage(phone ? {
+        viewport: portrait ? { width: 393, height: 852 } : { width: 852, height: 393 },
+        deviceScaleFactor: 3,
+        isMobile: true
+    } : { viewport: { width: 1920, height: 1080 } });
     page.on('pageerror', console.error);
     await page.addInitScript(() => {
         const get = HTMLCanvasElement.prototype.getContext;
@@ -21,7 +27,7 @@ try {
     await page.goto(server.resolvedUrls.local[0], { timeout: 60000 });
     await page.waitForSelector('#stage[data-story="ready"]');
     await page.locator('#start').click();
-    const rows = await page.evaluate(async () => {
+    const rows = await page.evaluate(async (phone) => {
         const { app, camera, canvas, frame } = await import('/src/engine.js');
         const audio = document.querySelector('audio');
         audio.pause();
@@ -56,12 +62,17 @@ try {
             }
             return unstable;
         };
-        const times = [42.5, 68, 84.2, 199.3, 229.93];
+        const times = [42.5, 46, 53.35, 68, 84.2, 199.3, 229.93];
         const rows = times.map((t) => ({ t }));
         if (!frame.dof.enabled || !frame.dof.highQuality) throw new Error('High quality depth of field is disabled');
+        if (frame.dof.blurRings !== (phone ? 4 : 5)) throw new Error('Unexpected filter at ' + width + '×' + height);
         for (const mode of ['player', 'previous']) {
             if (mode === 'previous') {
-                Object.assign(frame.dof, { highQuality: false, blurRadius: 2.65, blurRings: 3, blurRingPoints: 4 });
+                // Compare the phone filter with the full 91-tap filter at
+                // identical resolution. Keep the desktop quarter-size check.
+                Object.assign(frame.dof, phone
+                    ? { highQuality: true, blurRadius: 4.5, blurRings: 5, blurRingPoints: 6 }
+                    : { highQuality: false, blurRadius: 2.65, blurRings: 3, blurRingPoints: 4 });
             }
             for (const row of rows) {
                 time = row.t;
@@ -75,11 +86,11 @@ try {
             }
         }
         return rows;
-    });
+    }, phone);
     console.table(rows);
     const total = (key) => rows.reduce((n, row) => n + row[key], 0);
     assert(total('held') < total('previous') * 0.05, 'Background changed with camera and time fixed');
-    assert(total('player') < total('previous') * 0.6, 'Projection stability regressed');
+    assert(total('player') < total('previous') * (phone ? 1.03 : 0.6), 'Projection stability regressed');
     console.log(
         'Pixels changing by more than five RGB levels after alignment',
         total('previous'),

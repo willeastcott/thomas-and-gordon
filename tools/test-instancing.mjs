@@ -98,16 +98,16 @@ async function capture(instanced) {
         }
 
         const track = app.root.children.filter((node) => node.name.startsWith('Lineside ')).map((tile) => ({
-            tile, near: tile.findByName('Near track'), far: tile.findByName('Distant track')
+            road: tile.findByName('Track'), near: tile.findByName('Near track'), far: tile.findByName('Distant track')
         }));
         const sample = async (t) => {
             time = t;
             frame = { time, calls: 0, batches: 0, triangles: {} };
             app.renderNextFrame = true;
             await new Promise((resolve) => app.once('postrender', resolve));
-            for (const { tile, near, far } of track) {
-                if (tile.enabled && near.enabled === far.enabled) {
-                    throw Error('Expected one level of detail on ' + tile.name + ' at ' + time);
+            for (const { road, near, far } of track) {
+                if (road.enabled && near.enabled === far.enabled) {
+                    throw Error('Expected one level of detail on ' + road.parent.name + ' at ' + time);
                 }
             }
             return frame;
@@ -118,6 +118,9 @@ async function capture(instanced) {
         }
         // Seek back to the first long view along Knapford with the coaches.
         const pulling = await sample(46);
+        if (!track.some(({ road }) => road.parent.enabled && !road.enabled)) {
+            throw Error('Expected to skip the track behind the train while keeping the scenery');
+        }
         const mirror = app.root.findByName('Coach reflection');
         const { z: width, w: height } = mirror.camera.rect;
         if (!mirror.enabled || !(width * height > 0 && width * height < 1)) {

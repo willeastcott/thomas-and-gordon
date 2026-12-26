@@ -155,11 +155,13 @@ function embankment(random, turnout = 0, distant = false) {
 // Keep the tips below the running surface and clear of the wheel flanges.
 function looseStone(random) {
     const stone = new Batch();
+    const rows = Array.from({ length: 32 }, () => []);
     for (let k = 0; k < 3560; k++) {
         const side = random() < 0.5 ? -1 : 1;
         const x = side * (k % 2 ? 1.64 + random() * 0.935 : random() * 1.74);
         const z = (random() - 0.5) * 31.88;
         if (abs(abs(x) - 1.065) < 0.112 || (abs(x) < 1.645 && abs(z - Math.round(z / 0.8) * 0.8) > 0.26)) continue;
+        stone.f = rows[Math.floor(z + 16)];
         const y = Math.max(-0.366, profile(x, z));
         const radius = 0.022 + random() * 0.035;
         const c = palette[Math.floor(random() * palette.length)];
@@ -201,7 +203,43 @@ function looseStone(random) {
             if (j > 0 && j < 4) face(cap[0], cap[l], cap[j], 0);
         }
     }
-    return stone.mesh();
+    const offsets = [0];
+    stone.f = [];
+    for (const row of rows) {
+        stone.f.push(...row);
+        offsets.push(stone.f.length);
+    }
+    return { mesh: stone.mesh(), offsets };
+}
+
+// The camera often sees only a few metres of either road at Knapford.
+// Both passes can share one range because the ballast casts no shadows
+// and is excluded from the window mirror.
+function clipBed(entity, offsets) {
+    const mi = entity.render.meshInstances[0];
+    const cmd = mi.setMultiDraw(null, 1);
+    const cell = new pc.BoundingBox();
+    mi.isVisibleFunc = (view) => {
+        if (!view.frustum.containsAabb(mi.aabb)) return false;
+        cell.copy(mi.aabb);
+        const centre = entity.getPosition().z;
+        const rows = offsets.length - 1;
+        const step = 32 / rows;
+        // Include stones straddling a boundary.
+        cell.halfExtents.z = step * 0.5 + 0.06;
+        let start = rows, end = 0;
+        for (let i = 0; i < rows; i++) {
+            cell.center.z = centre - 16 + (i + 0.5) * step;
+            if (view.frustum.containsAabb(cell)) {
+                start = Math.min(start, i);
+                end = i + 1;
+            }
+        }
+        if (!end) return false;
+        cmd.add(0, offsets[end] - offsets[start], 1, offsets[start]);
+        cmd.update(1);
+        return true;
+    };
 }
 
 export function permanentWay() {
@@ -211,10 +249,17 @@ export function permanentWay() {
         bed = embankment(random),
         loose = looseStone(random);
     const granite = paint({ gloss: 0.09 });
+    const sleepers = Array.from({ length: 41 }, (_, i) => i * bed.primitive[0].count / 40);
     let distantBed;
     const place = (tile, x, offset, far = null, turnout = 0) => {
-        draw('Ballast', turnout ? embankment(random, turnout) : bed, ballast, tile, x, 0, offset, false);
-        if (!turnout) draw('Loose stone', loose, granite, tile, x, 0, offset, false);
+        const bank = draw('Ballast', turnout ? embankment(random, turnout) : bed, ballast, tile, x, 0, offset, false);
+        if (!turnout) {
+            const stones = draw('Loose stone', loose.mesh, granite, tile, x, 0, offset, false);
+            if (far && Math.abs(tile.getPosition().z) <= 48) {
+                clipBed(stones, loose.offsets);
+                clipBed(bank, sleepers);
+            }
+        }
         if (far) {
             distantBed ??= embankment(() => 0.5, 0, true);
             draw('Ballast', distantBed, ballast, far, x, 0, offset, false);
