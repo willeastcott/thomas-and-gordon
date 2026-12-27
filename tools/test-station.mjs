@@ -12,7 +12,7 @@ try {
     browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] });
     const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
     page.on('pageerror', console.error);
-    await page.goto(server.resolvedUrls.local[0]);
+    await page.goto(server.resolvedUrls.local[0] + '?shotShadows');
     await page.waitForSelector('#stage[data-story="ready"]');
     await page.locator('#start').click();
     const result = await page.evaluate(async () => {
@@ -30,9 +30,11 @@ try {
         const flag = app.root.findByName('Flag').render.meshInstances[0];
         const engine = app.root.findByName('G');
         const coach = app.root.findByName('Coach');
+        // Test the individual parts in their actual poses. A merged distant
+        // draw duplicates those parts and has an extra 65 cm of culling margin.
         const train = [...engine.findComponents('render'), coach.render]
             .flatMap((c) => c.meshInstances)
-            .filter((m) => m.node.name !== 'Billow');
+            .filter((m) => m.node.name !== 'Billow' && !m.getParameter('vehiclePose[0]'));
         let gap = Infinity;
         let low = Infinity;
         let high = -Infinity;
@@ -68,8 +70,14 @@ try {
         const baked = renders.flatMap(c => c.meshInstances).filter(mi => mi.material.aoMap);
         const ao = mi => mi.getParameter('texture_aoMap')?.data;
         const visibility = new Set(baked.map(ao));
-        if (visibility.has(undefined) || visibility.size !== 148) {
+        const distant = baked.filter(mi => mi.node.name.startsWith('Distant '));
+        const originals = baked.filter(mi => !mi.node.name.startsWith('Distant '));
+        if (visibility.has(undefined) || new Set(originals.map(ao)).size !== 148) {
             throw Error('Every baked draw must retain its own map, including instanced batches and the split tender');
+        }
+        if (new Set(distant.map(ao)).size !== 2 || visibility.size !== 150 ||
+            new Set(distant.map(mi => mi.material)).size !== 1) {
+            throw Error('Expected separate opening and story atlases on one distant vehicle finish');
         }
         const finishes = new Set(baked.map(mi => mi.material));
         // One additional finish reads the two per-instance limb colours.
@@ -78,7 +86,7 @@ try {
         if (costumes.size !== 1 || limbs.some(mi => mi.node.render.enabled)) {
             throw Error('All arm and leg variants should share one instanced finish');
         }
-        if (finishes.size > 14) throw Error('Unexpected baked material count ' + finishes.size);
+        if (new Set(originals.map(mi => mi.material)).size > 14) throw Error('Unexpected baked material count ' + finishes.size);
         const wheelsets = baked.filter(mi => /^G(w|carry)\d+$/.test(mi.node.name));
         const rims = baked.filter(mi => mi.node.name.startsWith('Tyre'));
         const gears = baked.filter(mi => mi.node.name.startsWith('Gear'));
@@ -407,6 +415,18 @@ try {
         if (pond.clearColor.a !== 0 || !foliage.length ||
             [...millParts, ...foliage].some((r) => !r.layers.includes(pond.layers[0])))
             throw Error('The pond must reflect the mill and leaf sprays with sky visible between them');
+        pose(46);
+        const box = sun.light.shadowBounds?.clone();
+        const resolution = sun.light.shadowResolution;
+        if (!box && app.graphicsDevice.maxTextureSize >= 2560) throw Error('Expected a fitted map for the platform tracking shot');
+        pose(51);
+        const moving = sun.light.shadowBounds;
+        if (box && (!moving || !box.halfExtents.equals(moving.halfExtents) || moving.center.equals(box.center) ||
+            sun.light.shadowResolution !== resolution)) throw Error('Shadow scale changed or the box failed to follow Thomas');
+        pose(opening.bridge);
+        if (sun.light.shadowBounds || sun.light.shadowResolution !== 2048) throw Error('Bridge cascades were not restored');
+        pose(46);
+        if (box && !box.equals(sun.light.shadowBounds)) throw Error('Shadow bounds changed after seeking');
         const shadows = [6, opening.bridge, opening.station, 16, 192].map((t) => {
             pose(t);
             return sun.light.shadowDistance;

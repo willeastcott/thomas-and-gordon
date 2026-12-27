@@ -123,7 +123,13 @@ For a repeatable comparison, watch the cut at 0:44 from the dome to the full len
 
 [Elm twigs and hedge flowers](../src/trees.js) contract to their axes and centres between 14 and 33 m from the planting origin. The canopy, trunks, main branches and hedge outline remain. The main camera sets the distance for all views so mirrors and shadow cascades agree. When tuning the fades, check the siding at 5:20 and the express run at 3:57 with parallax. Keep the CPU cutoffs beyond the last visible geometry.
 
-The [shadow culler](../src/shadow-culling.js) follows the sunlight from each object to check whether its shadow can reach the camera’s slice of a cascade. The [sky](../src/sky.js) uses the floating-point depth prepass to skip cloud calculations behind nearby surfaces. Devices using packed depth retain the full cloud pass.
+The sun uses two shadow cascades by default. Append `?shotShadows` to try one [fitted shadow map](../src/shot-bounds.js) where it can match the finest near-cascade texel spacing throughout the shot. Each box follows the shot anchor, so looking around or zooming leaves the map scale unchanged. The opening, wide valley views and shots without a suitable fit retain both cascades. The [shadow culler](../src/shadow-culling.js) tests whether each caster can project onto the visible camera frustum in either mode.
+
+To compare frame rates on the same device, open [cascades](https://willeastcott.github.io/thomas-and-gordon/?stats) and [shot bounds](https://willeastcott.github.io/thomas-and-gordon/?stats&shotShadows) in turn. Play through the platform shot from 0:44 to 0:54 in the same orientation. The counter shows the frame rate and render resolution.
+
+After changing shot paths, parallax, scenery or the sun, run `npm run fit:shadows` with Chrome and WebGL 2 floating-point targets. The [fitter](../tools/fit-shadows.mjs) samples the original cascades twice a second and at both ends of each shot, looking straight ahead and at all four parallax extremes. It includes the foreground and distant shadowed surfaces, then pads the projection by two metres on each side. Only the resulting boxes ship with the player. Check moving canopy shadows at 0:46, the coupling at 3:00 and the platform ramp at 5:17 after refitting.
+
+The [sky](../src/sky.js) uses the floating-point depth prepass to skip cloud calculations behind nearby surfaces. Devices using packed depth retain the full cloud pass.
 
 The [model packer](../tools/facing.mjs) groups the triangles on Thomas and the express coach bodies by which faces can point towards the tracking camera and the sun. It saves the index ranges and their bounds in the GLB. The [player](../src/facing.js) checks those bounds in model space each frame. Other viewpoints and light directions use the complete index range for that pass.
 

@@ -17,6 +17,7 @@
     "optimize": "node tools/optimize.mjs",
     "prebake:probes": "npm run optimize",
     "bake:probes": "node tools/bake-probes.mjs",
+    "fit:shadows": "node tools/fit-shadows.mjs",
     "predev": "npm run optimize",
     "dev": "vite",
     "prebuild": "npm run optimize",

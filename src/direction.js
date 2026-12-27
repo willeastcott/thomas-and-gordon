@@ -3,6 +3,7 @@ import { pickupZ } from './buffers.js';
 import { camera, frame, geometry, sky, sun, mix, min, max, range, sin, smooth } from './engine.js';
 import { exchangeIn, exchangeOut, inExchange, replyIn, replyOut, reverseAngle } from './reply.js';
 import { arc, centre, valleyZ } from './curve.js';
+import { frameShadows } from './shadow-culling.js';
 
 export const pullingCoaches = (t) => t >= 44.41 && t < 64.25;
 export const reveal = 75.2;
@@ -265,6 +266,7 @@ export function direct(t, p, view) {
     sky.cloudCoverage = inValley(t) ? 0.31 : clouds;
     // Keep the canopy bars from obscuring the expressions on both engines.
     sun.light.shadowIntensity = besideCoach ? 0.36 : inExchange(t) ? 0.39 : 1;
+    frameShadows(sun.light, start, ox, oz);
     sky.seconds = Math.max(0, t);
     frame.rendering.sceneColorMap = pourVisible(t);
     frame.update();

@@ -1,4 +1,25 @@
 import * as pc from 'playcanvas';
+import { bounds } from './shot-bounds.js';
+
+const box = new pc.BoundingBox();
+const shotShadows = new URLSearchParams(location.search).has('shotShadows');
+
+// Keep the projection scale fixed within each shot. Only the shot anchor
+// travels, with PlayCanvas snapping the map to whole texels in light space.
+export function frameShadows(light, start, ox, oz) {
+    if (!shotShadows) return;
+    const fit = bounds.get(start);
+    if (fit && fit[4] <= light.light.device.maxTextureSize) {
+        const [x, y, z, half, resolution] = fit;
+        box.center.set(ox + x, y, oz + z);
+        box.halfExtents.set(half, half, half);
+        light.shadowResolution = resolution;
+        light.shadowBounds = box;
+    } else if (light.shadowBounds) {
+        light.shadowBounds = null;
+        light.shadowResolution = 2048;
+    }
+}
 
 // A directional shadow map covers a square around each slice of the
 // picture. Keep off-camera objects if their shadows can enter that slice.
@@ -11,18 +32,22 @@ export function shadowCulling(scene, { camera: lens }, { light }) {
     scene.on('precull', () => { current = null; });
 
     function prepare(view) {
-        if (light.numCascades !== 2) return false;
-        const first = light.getRenderData(lens, 0);
-        const split = first.shadowCascadeDistances;
-        const near = view === first.shadowCamera;
-        if (!split || (!near && view !== light.getRenderData(lens, 1).shadowCamera)) return false;
-
-        const start = near ? lens.nearClip : split[0] * (1 - light.cascadeBlend);
-        const end = near ? split[0] : split[1];
+        let start = lens.nearClip, end = light.shadowDistance;
+        if (light.shadowBounds) {
+            if (view !== light.getRenderData(null, 0).shadowCamera) return false;
+        } else {
+            if (light.numCascades !== 2) return false;
+            const first = light.getRenderData(lens, 0);
+            const split = first.shadowCascadeDistances;
+            if (!split) return false;
+            if (view === first.shadowCamera) end = split[0];
+            else if (view === light.getRenderData(lens, 1).shadowCamera) start = split[0] * (1 - light.cascadeBlend);
+            else return false;
+        }
         const forward = lens.node.forward;
         const eye = forward.dot(lens.node.getPosition());
         // PlayCanvas stores the four side planes first. Replace the depth
-        // planes with the receiver interval for this particular cascade.
+        // planes with the receiver interval for this map.
         for (let i = 0; i < 4; i++) lens.frustum.getPlane(i, planes[i]);
         planes[4].normal.copy(forward);
         planes[4].distance = -eye - start;
@@ -31,7 +56,7 @@ export function shadowCulling(scene, { camera: lens }, { light }) {
         const ray = view.node.forward;
         for (let i = 0; i < 6; i++) slopes[i] = planes[i].normal.dot(ray);
         // Allow for swaying branches, normal bias and the PCF footprint.
-        const texel = 4 * view.orthoHeight / light.shadowResolution;
+        const texel = (light.shadowBounds ? 2 : 4) * view.orthoHeight / light.shadowResolution;
         padding = 0.6 + 4 * texel;
         return true;
     }
