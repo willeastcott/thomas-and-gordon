@@ -7,7 +7,7 @@ import { exchangeIn, exchangeOut, replyIn, replyOut } from '../src/reply.js';
 // else frozen, including the camera and wheel rotations. Disagreement across
 // a patch of pixels reveals layers fighting for the same depth.
 const source = readFileSync(new URL('../src/direction.js', import.meta.url), 'utf8');
-const named = new Map(Array.from(source.matchAll(/^export const (\w+) = ([\d.]+);/gm), ([, name, t]) => [name, Number(t)]));
+const named = new Map(Array.from(source.matchAll(/^(?:export )?const (\w+) = ([\d.]+);/gm), ([, name, t]) => [name, Number(t)]));
 for (const [cue, time] of Object.entries({ exchangeIn, replyIn, replyOut, exchangeOut })) named.set(cue, time);
 const cues = Array.from(source.matchAll(/^    \[\s*([\w.]+),\s*'/gm), ([, key]) => named.get(key) ?? Number(key));
 assert(cues.length > 80 && cues.every(Number.isFinite));

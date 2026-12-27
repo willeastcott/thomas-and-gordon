@@ -1,6 +1,6 @@
 import * as pc from 'playcanvas';
 import { Batch, draw, paint, texture, random, PI, cos, sin, range } from './engine.js';
-import { sway } from './weather.js';
+import { bladeReach, grassReach, sway } from './weather.js';
 import { knapford, wayside } from './platforms.js';
 
 const soil = -0.366;
@@ -46,7 +46,7 @@ export function pasture() {
 
 const greens = [0x93af55, 0xb5bd65, 0x80a347, 0x9aaa4c, 0xc7b465, 0x769948];
 
-function tuft(batch, rnd, x, z, height) {
+function tuft(batch, bases, rnd, x, z, height) {
     const colour = greens[Math.floor(rnd() * greens.length)];
     const phase = rnd() * 2 * PI;
     for (let i = 0; i < 11; i++) {
@@ -69,7 +69,9 @@ function tuft(batch, rnd, x, z, height) {
                     0.947,
                     0.32 * v,
                     colour,
-                    light * shade
+                    light * shade,
+                    (0.22 * spread - r) * u + sign * (width - w) * v,
+                    (0.22 * spread - r) * v - sign * (width - w) * u
                 );
             }
         };
@@ -82,7 +84,8 @@ function tuft(batch, rnd, x, z, height) {
         }
         pair(spread * 0.49, h * 0.61, width * 0.65, 0.84);
         batch.vertex(x + spread * u, h, z + spread * v, u * 0.49, 0.87, v * 0.49, colour, light * 1.12);
-        batch.f.push(k, k + 1, k + 2, k + 2, k + 1, k + 3, k + 2, k + 3, k + 4);
+        bases.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
+        batch.f.push(k + 2, k + 3, k + 4);
     }
 }
 
@@ -109,9 +112,10 @@ function flower(batch, rnd, x, z, h, colour) {
 
 async function strip(rnd, width, count, centre = false) {
     const batch = new Batch();
-    // Keep the same seeded tufts and flowers, but order their indices by
-    // metre so the visible stretch can be submitted as a single range.
+    // Index the upper triangles and flowers separately from the two
+    // lower triangles of each curved blade. Both share the same vertices.
     const rows = Array.from({ length: 32 }, () => []);
+    const bases = Array.from({ length: 32 }, () => []);
     let started = performance.now();
     for (let i = 0; i < count; i++) {
         if (i % 128 === 0 && performance.now() - started > 4) {
@@ -123,8 +127,9 @@ async function strip(rnd, width, count, centre = false) {
         const edge = centre ? Math.min(x, width - x) : x;
         const growth = range(edge, 0, 0.36) * (0.72 + 0.19 * sin(z * 2.7 + x * 3) + 0.18 * cos(z * 0.92 - x * 6));
         const h = (0.041 + (centre ? 0.14 : 0.205) * growth) * (0.56 + 0.72 * rnd());
-        batch.f = rows[Math.floor(z + 16)];
-        tuft(batch, rnd, x, z, h);
+        const row = Math.floor(z + 16);
+        batch.f = rows[row];
+        tuft(batch, bases[row], rnd, x, z, h);
         if (growth > 0.65 && rnd() < (centre ? 0.009 : 0.033)) {
             const colour = rnd() < 0.53 ? 0xffc42c : 0xfffadd;
             for (let j = 0; j < 4; j++) {
@@ -133,6 +138,7 @@ async function strip(rnd, width, count, centre = false) {
         }
     }
     const offsets = [0];
+    rows.push(...bases);
     for (const row of rows) offsets.push(offsets.at(-1) + row.length);
     batch.f = new Uint32Array(offsets.at(-1));
     rows.forEach((row, i) => batch.f.set(row, offsets[i]));
@@ -140,27 +146,28 @@ async function strip(rnd, width, count, centre = false) {
 }
 
 // These strips only render in the main view and its depth prepass. Both
-// use the same range, including on browsers without WEBGL_multi_draw
-// where PlayCanvas submits a single ordinary indexed draw.
+// use the same ranges. Without WEBGL_multi_draw each costs at most two draws.
 function clipStrip(entity, offsets, platform) {
     const mi = entity.render.meshInstances[0];
-    const command = mi.setMultiDraw(null, 1);
+    const command = mi.setMultiDraw(null, 2);
     const cell = new pc.BoundingBox();
     const exposed = platform && new pc.BoundingBox();
     const direction = Math.sign(entity.getLocalScale().z);
     mi.isVisibleFunc = (view) => {
         if (!view.frustum.containsAabb(mi.aabb)) return false;
-        const forward = view.node.forward, eye = view.node.getPosition();
+        const eye = view.node.getPosition();
         const centre = entity.getPosition().z;
         cell.copy(mi.aabb);
         const h = cell.halfExtents;
         // Include roots spreading into adjacent cells and maximum wind bend.
         h.x += 0.55;
         h.z = 0.5 + 0.9;
-        // At 35 m of view depth the vertex shader has sunk every tip
-        // below the turf, even when looking diagonally along the verge.
-        const end = 35 + forward.dot(eye) +
-            Math.abs(forward.x) * h.x + Math.abs(forward.y) * h.y + Math.abs(forward.z) * h.z;
+        // Use the nearest possible point of the row. The vertex shader
+        // uses the full 3D distance, so this bound also covers high views.
+        const dx = Math.max(0, Math.abs(cell.center.x - eye.x) - h.x);
+        if (dx >= grassReach) return false;
+        const span = Math.sqrt(grassReach ** 2 - dx ** 2) + h.z;
+        const near = dx < bladeReach ? Math.sqrt(bladeReach ** 2 - dx ** 2) + h.z : -1;
         // A platform hides the roots beneath it and part of the meadow
         // behind it. Project the back edge down to the tallest tip. Only
         // test the exposed part of a row against the camera frustum.
@@ -182,20 +189,28 @@ function clipStrip(entity, offsets, platform) {
             start = platform.start + Math.max(0, platform.start - eye.z) * margin;
             stop = platform.end - Math.max(0, eye.z - platform.end) * margin;
         }
-        let first = 32, last = 0;
+        let first = 32, last = 0, nearFirst = 32, nearLast = 0;
         for (let i = 0; i < 32; i++) {
             cell.center.z = centre + direction * (i - 15.5);
-            if (forward.dot(cell.center) > end || !view.frustum.containsAabb(cell)) continue;
+            const dz = Math.abs(cell.center.z - eye.z);
+            if (dz > span || !view.frustum.containsAabb(cell)) continue;
             if (cell.center.z - h.z > start && cell.center.z + h.z < stop) {
                 exposed.center.z = cell.center.z;
                 if (exposed.halfExtents.x <= 0 || !view.frustum.containsAabb(exposed)) continue;
             }
             first = Math.min(first, i);
             last = i + 1;
+            if (dz <= near) {
+                nearFirst = Math.min(nearFirst, i);
+                nearLast = i + 1;
+            }
         }
         if (first >= last) return false;
         command.add(0, offsets[last] - offsets[first], 1, offsets[first]);
-        command.update(1);
+        if (nearLast) {
+            command.add(1, offsets[32 + nearLast] - offsets[32 + nearFirst], 1, offsets[32 + nearFirst]);
+        }
+        command.update(nearLast ? 2 : 1);
         return true;
     };
 }

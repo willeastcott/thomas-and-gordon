@@ -1,5 +1,5 @@
 import * as pc from 'playcanvas';
-import { Batch, cos, draw, paint, PI, random, rod, sin, texture } from './engine.js';
+import { Batch, camera, cos, draw, paint, PI, random, rod, sin, texture } from './engine.js';
 import { sway } from './weather.js';
 
 // Two sprays of leaves share a single cutout texture. Forks, bark and the
@@ -91,6 +91,7 @@ function crownMesh(colour) {
 // The same low bank of stems, leaf sprays and flowers can form a clipped
 // 16 m hedge or irregular groups along the pond. Batch each material once.
 function shrubs(wild = false) {
+    const blooms = new Batch(), centres = [];
     const core = new Batch(), tips = new Batch();
     const colours = [0x809047, 0x7f873e, 0x66773b, 0x88984f];
     const flowers = [0xe6b64e, 0xfffcde, 0xd97545, 0xf6d973];
@@ -103,8 +104,10 @@ function shrubs(wild = false) {
             const end = new pc.Vec3(x + reach, base + height * y + random(-0.06, 0.19), z + r * sin(a));
             spray(tips, root, end, width * random(0.42, 0.74), colours[j % 4], random(0.88, 1.16));
             if (i % 6 === 3) {
-                core.blob(wild ? x + reach * 0.85 : end.x * 0.85, base + (end.y - base) * 0.84, end.z,
-                    0.045, 0.047, 0.044, flowers[j % 4], 0.12, 2, 4);
+                const cx = wild ? x + reach * 0.85 : end.x * 0.85, cy = base + (end.y - base) * 0.84;
+                const petals = wild ? core : blooms;
+                petals.blob(cx, cy, end.z, 0.045, 0.047, 0.044, flowers[j % 4], 0.12, 2, 4);
+                while (centres.length < blooms.p.length) centres.push(cx, cy, end.z);
             }
         }
         // Untrimmed waterside shoots hang down over the shaded stems.
@@ -118,14 +121,46 @@ function shrubs(wild = false) {
             }
         }
     }
-    return { core, tips, bush };
+    return { core, tips, bush, blooms, centres };
 }
 
 export function createWoodland(bark) {
     const leaves = leafSprays();
+    // Keep silhouettes, trunks and main branches at every distance. The
+    // finer twigs and flowers contract to their centres before culling.
+    // Use the main eye for shadows and mirrors as well as the colour pass.
+    const reach = 33;
+    const fine = sway(paint({ gloss: bark.gloss }));
+    const chunks = fine.getShaderChunks();
+    chunks.set('litUserDeclarationVS', `
+        uniform vec4 railBreeze;
+        uniform vec3 woodlandEye;
+        attribute vec3 vertex_texCoord0;
+    `);
+    chunks.set('litUserMainEndVS', `
+        float fade = smoothstep(14.0, ${reach}.0, distance(woodlandEye, dModelMatrix[3].xyz));
+        vPositionW = (dModelMatrix * vec4(mix(vertex_position.xyz, vertex_texCoord0, fade), 1.0)).xyz;
+        gl_Position = matrix_viewProjection * vec4(vPositionW, 1.0);
+        ${chunks.get('litUserMainEndVS')}
+    `);
+    const eye = new Float32Array(3);
+    fine.setParameter('woodlandEye', eye);
+    fine.update();
+    // The source transform is also available on every static instance.
+    // No extra entities or per-frame updates for out-of-view trees.
+    fine.visibleAt = (matrix) => {
+        const dx = matrix[12] - eye[0], dy = matrix[13] - eye[1], dz = matrix[14] - eye[2];
+        return dx * dx + dy * dy + dz * dz < reach * reach;
+    };
+    function animate() {
+        const p = camera.getPosition();
+        eye[0] = p.x;
+        eye[1] = p.y;
+        eye[2] = p.z;
+    }
     const branch = (b, from, to, w, tip) => rod(b, [from.x, from.y, from.z], [to.x, to.y, to.z], w, 0x513f30, tip, 5);
     function elm(colour) {
-        const wood = new Batch(), crown = new Batch();
+        const wood = new Batch(), crown = new Batch(), twigs = new Batch(), centres = [];
         const trunk = new pc.Vec3(random(-0.4, 0.4), 4.9, random(-0.3, 0.3));
         branch(wood, new pc.Vec3(0, -0.1, 0), trunk, 0.37, 0.13);
         for (let i = 0; i < 20; i++) {
@@ -137,7 +172,8 @@ export function createWoodland(bark) {
             for (let j = -1; j <= 1; j++) {
                 const angle = a + j * 1.17;
                 const end = fork.clone().add(new pc.Vec3(0.94 * cos(angle), random(0.05, 1.3), 0.94 * sin(angle)));
-                branch(wood, fork, end, 0.05, 0.013);
+                branch(twigs, fork, end, 0.05, 0.013);
+                while (centres.length < twigs.p.length) centres.push(fork.x, fork.y, fork.z, end.x, end.y, end.z);
                 for (let k = 0; k < 5; k++) {
                     const d = angle + k * 2.4;
                     const dest = end.clone().add(new pc.Vec3(1.37 * cos(d), random(-1.06, 1.84), 1.37 * sin(d)));
@@ -145,7 +181,7 @@ export function createWoodland(bark) {
                 }
             }
         }
-        return [wood.mesh(), crown.mesh()];
+        return [wood.mesh(), crown.mesh(), twigs.mesh(false, centres)];
     }
     const elms = [0x8c955d, 0x657847, 0x78844c, 0x93904e].map(elm);
     const crowns = [0x788647, 0x657947].map(crownMesh);
@@ -153,7 +189,7 @@ export function createWoodland(bark) {
     for (let j = 0; j < 19; j++) {
         row.bush(random(-0.31, 0.31), 0, (j - 9) * 0.86, random(0.94, 1.54), j);
     }
-    const bank = row.core.mesh(), shoots = row.tips.mesh();
+    const bank = row.core.mesh(), shoots = row.tips.mesh(), flowers = row.blooms.mesh(false, row.centres);
     function undergrowth(parent, place) {
         const { core, tips, bush } = shrubs(true);
         place(bush);
@@ -161,11 +197,16 @@ export function createWoodland(bark) {
     }
     function hedge(parent, x, y, z, angle = 0) {
         draw('Hedge', bank, bark, parent, x, y, z).setLocalEulerAngles(0, angle, 0);
+        draw('Hedge', flowers, fine, parent, x, y, z).setLocalEulerAngles(0, angle, 0);
         draw('Hedge', shoots, leaves, parent, x, y, z, false).setLocalEulerAngles(0, angle, 0);
     }
     function plant(parent, x, y, z, width, height, turn, variant) {
-        const [wood, crown] = elms[Math.floor(variant * elms.length)];
-        for (const tree of [draw('Elm', wood, bark, parent, x, y, z), draw('Elm', crown, leaves, parent, x, y, z)]) {
+        const [wood, crown, twigs] = elms[Math.floor(variant * elms.length)];
+        for (const tree of [
+            draw('Elm', wood, bark, parent, x, y, z),
+            draw('Elm', crown, leaves, parent, x, y, z),
+            draw('Elm', twigs, fine, parent, x, y, z)
+        ]) {
             tree.setLocalScale(width, height, width);
             tree.setLocalEulerAngles(0, turn, 0);
         }
@@ -196,5 +237,5 @@ export function createWoodland(bark) {
         wood.add(parent, bark);
         crown.add(parent, leaves);
     }
-    return { trees, bough, plant, thicket, hedge, undergrowth };
+    return { trees, bough, plant, thicket, hedge, undergrowth, animate };
 }

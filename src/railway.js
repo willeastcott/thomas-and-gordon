@@ -7,7 +7,7 @@ import { behindPlatform, knapford, platformFence, wayside } from './platforms.js
 import { inDepot, nextMorning, onSiding, pullingCoaches } from './direction.js';
 import { buildValley } from './viaduct.js';
 import { pasture, verges } from './grass.js';
-import { sway, weather } from './weather.js';
+import { grassReach, sway, weather } from './weather.js';
 import { gulls } from './gulls.js';
 import { luggageBarrow } from './porter.js';
 import { spoutZ, waterStop } from './water.js';
@@ -81,6 +81,7 @@ export function buildRailway() {
         visible?.(z, pullingCoaches(t));
         depot?.(t, z);
         stations?.(t, z, time);
+        woodland.animate();
     }
     return { animate, addStory };
 }
@@ -115,7 +116,8 @@ async function countryside(ties, steel, ballast, woodland) {
         const track = node('Track', tile);
         const detail = node('Near track', track);
         const far = node('Distant track', track);
-        tiles.push({ tile, track, detail, far, z });
+        const verge = node('Verge', track);
+        tiles.push({ tile, track, detail, far, verge, z });
         draw('Grass', land, grass, tile, 0, 0, 0, false);
         for (const x of roads) {
             const offset = x < 0 ? -3.2 * Math.sign(z) : 0;
@@ -133,7 +135,7 @@ async function countryside(ties, steel, ballast, woodland) {
             draw('Sleepers', sleepers, timber, track, 0, 0, 0, false);
             draw('Rails', rails, polished, track, 0, 0, 0, false);
         }
-        plantGrass(detail, town, yard, turnout ? abs(turnout) : roads.at(-1), !!turnout);
+        plantGrass(verge, town, yard, turnout ? abs(turnout) : roads.at(-1), !!turnout);
         const hills = new Batch();
         const bushes = new Batch();
         for (const s of [-1, 1]) {
@@ -187,13 +189,16 @@ async function countryside(ties, steel, ballast, woodland) {
         // coaches and platform screen the ground beyond the next length.
         // Include the 16 m half-length of each tile in the distance test.
         const reach = shunting ? 32 : 52;
-        for (const { tile, track, detail, far, z } of tiles) {
+        for (const { tile, track, detail, far, verge, z } of tiles) {
             const distance = abs(z - depth);
             tile.enabled = distance < 203;
             // The train masks the tracks behind it, but not the skyline.
             track.enabled = !shunting || z > depth - 52;
             detail.enabled = distance < reach;
             far.enabled = distance >= reach;
+            // Keep the entire fade visible even with the shorter shunting
+            // range. Allow for half a tile plus overhanging flower heads.
+            verge.enabled = distance < grassReach + 17;
         }
     };
 }

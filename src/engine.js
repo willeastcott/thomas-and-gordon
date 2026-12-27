@@ -430,6 +430,9 @@ export function draw(name, mesh, material, parent, x, y, z, shadows = true) {
     const e = node(name, parent, x, y, z);
     const mi = new pc.MeshInstance(mesh, material, e);
     if (shadows) mi.isVisibleFunc = (view) => inView(view, mi.aabb);
+    if (material.visibleAt) {
+        mi.isVisibleFunc = (view) => inView(view, mi.aabb) && material.visibleAt(e.getWorldTransform().data);
+    }
     if (mesh.morph) mi.morphInstance = new pc.MorphInstance(mesh.morph);
     e.addComponent('render', { meshInstances: [mi], castShadows: shadows });
     return e;
@@ -558,12 +561,13 @@ export class Batch {
             }
         }
     }
-    mesh(tangents = false) {
+    mesh(tangents = false, centres = null) {
         const mesh = new pc.Mesh(app.graphicsDevice);
         mesh.setPositions(this.p);
         mesh.setNormals(this.n);
         mesh.setColors32(new Uint8Array(this.c));
-        mesh.setUvs(0, this.uv);
+        if (centres) mesh.setVertexStream(pc.SEMANTIC_TEXCOORD0, centres, 3);
+        else mesh.setUvs(0, this.uv);
         if (tangents)
             mesh.setVertexStream(pc.SEMANTIC_TANGENT, pc.calculateTangents(this.p, this.n, this.uv, this.f), 4);
         mesh.setIndices(this.f);

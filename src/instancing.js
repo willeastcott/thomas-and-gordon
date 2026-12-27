@@ -37,6 +37,7 @@ function scaledNormals(material) {
 function instanceView(entity, source, items, views, slot, moving = false) {
     const { mesh, material } = source;
     const device = app.graphicsDevice;
+    const visibleAt = material.visibleAt;
     const buffer = new pc.VertexBuffer(device, pc.VertexFormat.getDefaultInstancingFormat(device), items.length, {
         usage: pc.BUFFER_DYNAMIC
     });
@@ -61,6 +62,7 @@ function instanceView(entity, source, items, views, slot, moving = false) {
             if (moving ? !item.node.enabled : !item.parent.enabled) continue;
             const box = moving ? item.aabb : item.bounds;
             if (!inView(camera, box)) continue;
+            if (visibleAt && !visibleAt(moving ? item.node.getWorldTransform().data : item.matrix)) continue;
             if (moving || previous[count] !== box) {
                 previous[count] = box;
                 matrices.set(moving ? item.node.getWorldTransform().data : item.matrix, count * 16);
@@ -128,7 +130,7 @@ export function instanceScenery() {
         const { entity, meshInstances, castShadows } = component;
         if (!scenery.has(entity.name) || !entity.enabled || !component.enabled) continue;
         if (entity.children.length || meshInstances.length !== 1 || entity.worldScaleSign < 0) continue;
-        if (meshInstances[0].drawCommands) continue; // Each platform road has its own visible range.
+        if (meshInstances[0].drawCommands) continue; // Each ground strip has its own visible ranges.
         const { mesh, material } = meshInstances[0];
         const key = [entity.name, mesh.id, material.id, castShadows].join('/');
         if (!groups.has(key)) groups.set(key, []);

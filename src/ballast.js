@@ -212,10 +212,35 @@ function looseStone(random) {
     return { mesh: stone.mesh(), offsets };
 }
 
+// Fade the actual relief into the normal-mapped surface before omitting a
+// metre of indices. The lowest exposed surface is the turf at -0.366 m.
+const stoneReach = 15;
+
+function graniteMaterial() {
+    const granite = paint({ gloss: 0.09 });
+    granite.movesVertices = true;
+    granite.shaderChunksVersion = '2.25';
+    const chunks = granite.getShaderChunks();
+    chunks.set('litUserDeclarationVS', 'uniform vec3 view_position;');
+    chunks.set('litUserMainEndVS', `
+        float fade = smoothstep(9.0, ${stoneReach}.0, distance(view_position, vPositionW));
+        // Most tips are buried after 5 cm. Finish below even the grass
+        // plane where the broken shoulder meets the verge.
+        float sink = fade * (0.065 + 0.17 * fade * fade * fade);
+        vPositionW.y -= sink;
+        gl_Position -= matrix_viewProjection[1] * sink;
+        #ifdef LINEAR_DEPTH
+            vLinearDepth = gl_Position.w;
+        #endif
+    `);
+    granite.update();
+    return granite;
+}
+
 // The camera often sees only a few metres of either road at Knapford.
 // Both passes can share one range because the ballast casts no shadows
 // and is excluded from the window mirror.
-function clipBed(entity, offsets) {
+function clipBed(entity, offsets, reach = Infinity) {
     const mi = entity.render.meshInstances[0];
     const cmd = mi.setMultiDraw(null, 1);
     const cell = new pc.BoundingBox();
@@ -227,15 +252,26 @@ function clipBed(entity, offsets) {
         const step = 32 / rows;
         // Include stones straddling a boundary.
         cell.halfExtents.z = step * 0.5 + 0.06;
-        let start = rows, end = 0;
-        for (let i = 0; i < rows; i++) {
-            cell.center.z = centre - 16 + (i + 0.5) * step;
-            if (view.frustum.containsAabb(cell)) {
-                start = Math.min(start, i);
-                end = i + 1;
-            }
+        const eye = view.node.getPosition();
+        const dx = Math.max(0, abs(eye.x - cell.center.x) - cell.halfExtents.x);
+        if (dx >= reach) return false;
+        const span = Math.sqrt(reach * reach - dx * dx) + cell.halfExtents.z;
+        // The frustum is convex. Trim both ends and keep one contiguous
+        // draw without testing every sleeper along an exposed length.
+        const first = centre - 16 + step * 0.5;
+        let start = Math.max(0, Math.ceil((eye.z - span - first) / step));
+        let end = Math.min(rows, Math.floor((eye.z + span - first) / step) + 1);
+        while (start < end) {
+            cell.center.z = first + start * step;
+            if (view.frustum.containsAabb(cell)) break;
+            start++;
         }
-        if (!end) return false;
+        if (start >= end) return false;
+        while (end > start + 1) {
+            cell.center.z = first + (end - 1) * step;
+            if (view.frustum.containsAabb(cell)) break;
+            end--;
+        }
         cmd.add(0, offsets[end] - offsets[start], 1, offsets[start]);
         cmd.update(1);
         return true;
@@ -248,17 +284,15 @@ export function permanentWay() {
     const ballast = crushedStone(random),
         bed = embankment(random),
         loose = looseStone(random);
-    const granite = paint({ gloss: 0.09 });
+    const granite = graniteMaterial();
     const sleepers = Array.from({ length: 41 }, (_, i) => i * bed.primitive[0].count / 40);
     let distantBed;
     const place = (tile, x, offset, far = null, turnout = 0) => {
         const bank = draw('Ballast', turnout ? embankment(random, turnout) : bed, ballast, tile, x, 0, offset, false);
         if (!turnout) {
             const stones = draw('Loose stone', loose.mesh, granite, tile, x, 0, offset, false);
-            if (far && Math.abs(tile.getPosition().z) <= 48) {
-                clipBed(stones, loose.offsets);
-                clipBed(bank, sleepers);
-            }
+            clipBed(stones, loose.offsets, stoneReach);
+            clipBed(bank, sleepers);
         }
         if (far) {
             distantBed ??= embankment(() => 0.5, 0, true);

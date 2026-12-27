@@ -79,7 +79,7 @@ async function capture(instanced) {
             };
         }
 
-        // Grass submits a single indexed range with setMultiDraw. Browsers
+        // Grass submits up to two indexed ranges with setMultiDraw. Browsers
         // without WEBGL_multi_draw pass through the drawElements hook above.
         if (device.extMultiDraw) {
             const ext = device.extMultiDraw;
@@ -128,6 +128,40 @@ async function capture(instanced) {
         }
         if (!track.some(({ far }) => far.enabled) || !track.some(({ near }) => near.enabled)) {
             throw Error('Expected both near and distant track along the platform');
+        }
+        if (instanced) {
+            // Keep rendering every stone and blade in the visible tiles.
+            // Dropping ranges must only remove geometry already below ground.
+            const strips = app.root.findComponents('render')
+                .filter(c => ['Wild grass', 'Loose stone'].includes(c.entity.name))
+                .map(c => c.meshInstances[0]);
+            const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+            const clipped = new Uint8Array(w * h * 4), full = new Uint8Array(clipped.length);
+            let extra = 0;
+            for (const t of [46, 189.35, 213.065, 239.5, 317, 320.52]) {
+                const normal = await sample(t);
+                gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, clipped);
+                const restore = strips.map(mi => mi.isVisibleFunc);
+                for (const mi of strips) {
+                    const cmd = mi.setMultiDraw(null, 2);
+                    mi.isVisibleFunc = view => {
+                        if (!view.frustum.containsAabb(mi.aabb)) return false;
+                        cmd.add(0, mi.mesh.primitive[0].count, 1, 0);
+                        cmd.update(1);
+                        return true;
+                    };
+                }
+                const untrimmed = await sample(t);
+                gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, full);
+                strips.forEach((mi, i) => { mi.isVisibleFunc = restore[i]; });
+                extra += untrimmed.triangles.SceneColor - normal.triangles.SceneColor;
+                let changes = 0;
+                for (let i = 0; i < full.length; i++) {
+                    if (Math.abs(full[i] - clipped[i]) > 8) changes++;
+                }
+                if (changes > 12) throw Error('Ground LOD changed ' + changes + ' colour channels at ' + t);
+            }
+            if (extra <= 0) throw Error('No ground geometry was culled');
         }
         return { frames, pulling };
     }, instanced);

@@ -81,13 +81,20 @@ export function gust(t, z) {
     return [-cos(direction) * speed, sin(direction) * speed];
 }
 
+// Distances also used to trim the grass index ranges on the CPU.
+export const bladeReach = 14;
+export const grassReach = 29;
+
 // Both the colour and shadow passes bend the existing batches. No per-blade
 // entities or updates to the scenery's vertex buffers are needed.
 export function sway(material, blades = false) {
     material.movesVertices = true;
     material.shaderChunksVersion = '2.25';
     const chunks = material.getShaderChunks();
-    chunks.set('litUserDeclarationVS', 'uniform vec4 railBreeze;');
+    chunks.set('litUserDeclarationVS', 'uniform vec4 railBreeze;' + (blades ? `
+        uniform vec3 view_position;
+        attribute vec2 vertex_texCoord0;
+    ` : ''));
     chunks.set(
         'litUserMainEndVS',
         `
@@ -101,9 +108,21 @@ export function sway(material, blades = false) {
             float tip = max(0.0, vPositionW.y + 0.366);
             float ripple = sin(5.3*time - 2.9 * dot(p, breeze) + sin(p.x*3.0 + p.y*1.6));
             float bend = tip * min(1.0, tip*4.4) * (0.40*gust + 0.13*ripple);
-            // Sink distant blades into the turf before the detail tiles switch off.
-            float sink = smoothstep(13.0, 35.0, gl_Position.w) * (vPositionW.y + 0.385);
-            vec3 delta = vec3(breeze.x * bend, -sink - abs(bend)*0.13, breeze.y * bend);
+            // Lower the middle joint to the soil first. The same top
+            // triangle then carries the silhouette until the tip sinks.
+            float radius = distance(view_position, vPositionW);
+            // UV0 carries the horizontal offset from a joint to its
+            // original root. Preserve the fan shape and darken the base.
+            float fold = smoothstep(8.0, ${bladeReach}.0, radius);
+            float joint = any(notEqual(vertex_texCoord0, vec2(0.0))) ? fold : 0.0;
+            vec2 shift = mat2(dModelMatrix[0].xz, dModelMatrix[2].xz) * vertex_texCoord0 * fold;
+            #ifdef VERTEX_COLOR
+                vVertexColor.rgb *= 1.0 - 0.78 * joint;
+            #endif
+            float fade = smoothstep(13.0, ${grassReach}.0, radius);
+            float sink = max(joint, fade) * (vPositionW.y + 0.373);
+            bend *= 1.0 - joint;
+            vec3 delta = vec3(breeze.x * bend + shift.x, -sink - abs(bend)*0.13, breeze.y * bend + shift.y);
         `
                 : `
             float weight = smoothstep(0.0, 8.5, vPositionW.y + 0.32);
@@ -114,6 +133,9 @@ export function sway(material, blades = false) {
         }
         vPositionW += delta;
         gl_Position += matrix_viewProjection * vec4(delta, 0.0);
+        #ifdef LINEAR_DEPTH
+            vLinearDepth = gl_Position.w;
+        #endif
     `
     );
     material.update();
