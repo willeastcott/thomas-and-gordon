@@ -5,7 +5,7 @@ import { createServer } from 'vite';
 const server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
 let browser;
 
-async function capture(instanced) {
+async function capture(instanced, prepass = false) {
     const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -23,10 +23,10 @@ async function capture(instanced) {
             route.fulfill({ contentType: 'text/javascript', body: 'export function instanceScenery() {} export function instanceBoarding() {}' })
         );
     }
-    await page.goto(server.resolvedUrls.local[0]);
+    await page.goto(server.resolvedUrls.local[0] + (prepass ? '?prepass' : ''));
     await page.waitForSelector('#stage[data-story="ready"]');
     await page.locator('#start').click();
-    const frames = await page.evaluate(async (instanced) => {
+    const frames = await page.evaluate(async ([instanced, prepass]) => {
         const { app, geometry, modelExtras } = await import('/src/engine.js');
         const { shots } = await import('/src/direction.js');
         const { newBreeze } = await import('/src/weather.js');
@@ -224,7 +224,7 @@ async function capture(instanced) {
                 rotation('Gordon', 'Gw0');
                 rotation('Gordon', 'TyreGcarry4');
             }
-            for (const pass of ['SceneColor', 'SceneLinearDepthTexture']) {
+            for (const pass of prepass ? ['SceneColor', 'SceneLinearDepthTexture'] : ['SceneColor']) {
                 const counts = [close, near, medium, low].map(frame => frame.triangles[pass]);
                 if (!counts.slice(1).every((n, i) => n < counts[i])) {
                     throw Error('Expected four levels of detail in ' + pass + ' at ' + t + ' got ' + counts);
@@ -256,7 +256,7 @@ async function capture(instanced) {
         const detailed = await sample(46);
         const pulling = await sample(46);
         const depthPass = 'SceneLinearDepthTexture';
-        if (!(pulling.triangles[depthPass] < detailed.triangles[depthPass]) || pulling.calls !== detailed.calls) {
+        if (prepass && (!(pulling.triangles[depthPass] < detailed.triangles[depthPass]) || pulling.calls !== detailed.calls)) {
             throw Error('Expected fewer depth triangles with the same number of draws ' + JSON.stringify({ detailed, pulling }));
         }
         for (const [pass, count] of Object.entries(detailed.triangles)) {
@@ -310,7 +310,7 @@ async function capture(instanced) {
             if (extra <= 0) throw Error('No ground geometry was culled');
         }
         return { frames, pulling };
-    }, instanced);
+    }, [instanced, prepass]);
     await page.close();
     assert.deepEqual(errors, []);
     return frames;
@@ -321,6 +321,7 @@ try {
     browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] });
     const { frames: before, pulling: regular } = await capture(false);
     const { frames: after, pulling } = await capture(true);
+    const { frames: prepass } = await capture(true, true);
     assert.deepEqual(pulling.triangles, regular.triangles, 'Geometry changed while pulling coaches');
     assert(pulling.calls < regular.calls);
     const work = Object.values(pulling.triangles).reduce((a, b) => a + b, 0);
@@ -329,6 +330,11 @@ try {
     assert(after.some((frame) => frame.triangles['Coach reflection']));
     assert(after.some((frame) => frame.triangles.ShadowMap2D_DEPTH));
     for (const [i, frame] of after.entries()) {
+        assert(!frame.triangles.SceneLinearDepthTexture && prepass[i].triangles.SceneLinearDepthTexture);
+        assert(frame.calls < prepass[i].calls, 'Expected fewer draws with shared depth at ' + frame.time);
+        for (const pass of ['SceneColor', 'ShadowMap2D_DEPTH', 'Coach reflection']) {
+            assert.equal(frame.triangles[pass], prepass[i].triangles[pass], pass + ' changed at ' + frame.time);
+        }
         assert.deepEqual(frame.triangles, before[i].triangles, 'Geometry changed at ' + frame.time);
         assert(frame.calls <= before[i].calls, 'More draw calls at ' + frame.time);
     }

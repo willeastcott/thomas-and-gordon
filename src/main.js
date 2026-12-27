@@ -7,7 +7,7 @@ import { parallax } from './parallax.js';
 import { newBreeze } from './weather.js';
 import { animated, setAnimated } from './reply.js';
 import { monitorPlayback } from './playback-stats.js';
-import { benchmark, shotBenchmark } from './benchmark.js';
+import { benchmark, benchmarkHint, shotBenchmark } from './benchmark.js';
 
 const $ = (q) => document.querySelector(q);
 const audio = $('audio'),
@@ -428,7 +428,7 @@ export async function init(progress, failed) {
         }
     });
     if (benchmark) {
-        $('#hint').textContent = 'Five shots · two runs · 31 seconds';
+        $('#hint').textContent = benchmarkHint;
     } else if (!reduced.matches) {
         $('#hint').textContent = matchMedia('(pointer: coarse)').matches
             ? 'Drag the picture to look around'

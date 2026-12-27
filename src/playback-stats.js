@@ -1,4 +1,5 @@
 import { results } from './results.js';
+import { prepass } from './benchmark.js';
 import { shots, threeLods } from './direction.js';
 import { bounds } from './shot-bounds.js';
 import { shadowLod, shotShadows } from './shadow-culling.js';
@@ -45,7 +46,7 @@ export function monitorPlayback(app, stage, canvas, audio, pose) {
         if (!all.length) return;
         const sampled = eligible.filter(t => intervals.get(t)?.length);
         const test = sampled.flatMap(t => intervals.get(t));
-        const mode = shotShadows && shadowLod ? (threeLods ? '3 LODs' : '4 LODs') :
+        const mode = shotShadows && shadowLod ? (threeLods ? '3 LODs' : prepass ? 'Prepass' : 'Shared depth') :
             (shotShadows ? 'Bounds' : 'Cascades') + (shadowLod ? ' + LOD' : '');
         display(mode, size, 'Playback', [
             ['All playback', all],

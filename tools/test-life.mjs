@@ -59,10 +59,11 @@ try {
         const { app, frame } = window.engine;
         if (frame.renderPassCamera.rt.samples !== 4 || app.graphicsDevice.samples !== 1)
             throw Error('Expected 4× MSAA on the scene alone');
-        if (app.graphicsDevice.textureFloatRenderable &&
-            app.graphicsDevice.scope.resolve('opaqueDepth').value !== frame.renderPassCamera.prePass.linearDepthTexture)
-            throw Error('Clouds must use the current camera depth');
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const { prePass, rt } = frame.renderPassCamera;
+        const handle = frame.cameraComponent.camera.sceneDepthMapHandle;
+        if (prePass || !rt.depthBuffer || handle.texture !== rt.depthBuffer || handle.linear)
+            throw Error('Expected the resolved scene depth for steam and focus');
     });
     const pose = () =>
         page.evaluate(() => {

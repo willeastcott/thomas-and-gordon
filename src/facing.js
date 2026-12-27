@@ -8,10 +8,10 @@ import { shadowLod } from './shadow-culling.js';
 // CameraFrame's depth prepass uses the main camera's culled list first.
 // Switch its command to the original surface just before the colour draw.
 // The sun has its own command, shared across any cascades.
-export function bindDepthProxies(scene, camera, mergeVehicle) {
+export function bindDepthProxies(scene, camera, mergeVehicle, prepass) {
     const surfaces = [];
     const owners = new WeakMap();
-    scene.on(EVENT_PRERENDER_LAYER, (view, layer, transparent) => {
+    if (prepass) scene.on(EVENT_PRERENDER_LAYER, (view, layer, transparent) => {
         if (view === camera && layer.id === LAYERID_WORLD && !transparent) {
             for (const surface of surfaces) surface();
         }
@@ -51,7 +51,7 @@ export function bindDepthProxies(scene, camera, mergeVehicle) {
                 main.add(0, tracked ? range.cameraCount : range.count, 1, range.start);
                 main.update(1);
             }
-            if (proxy) surfaces.push(() => {
+            if (prepass && proxy) surfaces.push(() => {
                 if (restore) {
                     cameraRange(restore);
                     restore = null;
@@ -66,7 +66,7 @@ export function bindDepthProxies(scene, camera, mergeVehicle) {
                     tracked = test && test.eye(view);
                     // Thomas's existing depth proxy can still be cheaper than
                     // the near colour range. Never increase prepass work.
-                    const useProxy = proxy && vehicle?.level < 2 && !geometry.fullDepth &&
+                    const useProxy = prepass && proxy && vehicle?.level < 2 && !geometry.fullDepth &&
                         (tracked ? proxy.cameraCount < surface.cameraCount : proxy.count < surface.count);
                     restore = useProxy ? surface : null;
                     cameraRange(useProxy ? proxy : surface);

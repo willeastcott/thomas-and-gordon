@@ -9,11 +9,12 @@ import {
 } from 'playcanvas';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { RailwaySky } from './sky.js';
+import { SceneDepthFrame } from './scene-depth.js';
 import { shadowCulling } from './shadow-culling.js';
 import { registerVehicles, vehicleFinish } from './vehicle-batch.js';
 import { bindDepthProxies } from './facing.js';
 import { registerDetail } from './scene-detail.js';
-import { fixedSize } from './benchmark.js';
+import { fixedSize, prepass } from './benchmark.js';
 import { engineFinish } from './livery.js';
 import { surfaceReflections, loadProbes } from './reflections.js';
 import { wheelShade, wheelRows, gearShade } from './wheel-shade.js';
@@ -113,11 +114,11 @@ camera.addComponent('camera', {
     clearColor: col('c5e0ed'),
     toneMapping: TONEMAP_LINEAR
 });
-export const geometry = bindDepthProxies(app.scene, camera.camera, mergeVehicle);
-export const frame = new CameraFrame(app, camera.camera);
+export const geometry = bindDepthProxies(app.scene, camera.camera, mergeVehicle, prepass);
+const Frame = prepass ? CameraFrame : SceneDepthFrame;
+export const frame = new Frame(app, camera.camera);
 frame.rendering.samples = 4;
-// Steam reads the same linear depth prepass as the depth-of-field effect.
-// Request it before transparent rendering even if the blur is disabled.
+// Steam reads the same depth map as the depth-of-field effect.
 frame.rendering.sceneDepthMap = true;
 // Apply Neutral once at composition, after the HDR effects and grading.
 frame.rendering.toneMapping = TONEMAP_NEUTRAL;
@@ -173,7 +174,7 @@ app.on('update', () => {
     if (window.devicePixelRatio !== displayRatio) resize();
 });
 
-export const sky = new RailwaySky(app.graphicsDevice);
+export const sky = new RailwaySky(app.graphicsDevice, prepass);
 Object.assign(sky, {
     light: sun.light,
     elevation: 42,

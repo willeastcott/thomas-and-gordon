@@ -296,6 +296,7 @@ export function direct(t, p, view) {
     // Keep the canopy bars from obscuring the expressions on both engines.
     sun.light.shadowIntensity = besideCoach ? 0.36 : inExchange(t) ? 0.39 : 1;
     frameShadows(sun.light, start, ox, oz);
+    sky.shot = start;
     sky.seconds = Math.max(0, t);
     frame.rendering.sceneColorMap = pourVisible(t);
     frame.update();

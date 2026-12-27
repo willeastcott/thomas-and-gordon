@@ -5,11 +5,12 @@ import { fullScenery } from './scene-detail.js';
 // device pixel ratio cannot change the render cost between samples.
 const query = new URLSearchParams(location.search);
 export const benchmark = query.has('benchmark');
+export const prepass = query.has('prepass');
 export const fixedSize = benchmark || (query.has('stats') && query.has('fixed'))
     ? query.get(benchmark ? 'benchmark' : 'fixed') === 'landscape' ? [1398, 786] : [786, 442]
     : null;
 
-// Each excerpt fits inside one take. Replay the same camera paths twice
+// Each excerpt fits inside one take. Replay the same camera paths
 // without audio seeks, input motion or time spent waiting for downloads.
 const clips = [
     ['Knapford', 44.8],
@@ -18,13 +19,15 @@ const clips = [
     ['Express', 247.45],
     ['Viaduct', 276.3]
 ];
-const rounds = 2;
+const sustained = query.has('soak');
+const rounds = sustained ? 8 : 2;
 const warmup = 0.3;
 const duration = 3.1;
+export const benchmarkHint = `Five shots · ${rounds} runs · ${clips.length * rounds * duration} seconds`;
 
 export function shotBenchmark(app, stage, canvas, render, finish) {
     const { label, display } = results(stage);
-    const samples = clips.map(() => []);
+    const samples = Array.from({ length: clips.length * rounds }, () => []);
     let index, start, previous, pending, current, caption, windowStart, windowFrames;
     function resetClock() {
         start = previous = undefined;
@@ -59,9 +62,15 @@ export function shotBenchmark(app, stage, canvas, render, finish) {
         index = undefined;
         label.textContent = '';
         finish();
-        display(fullScenery ? 'Original' : 'Optimised', `${canvas.width}×${canvas.height}`, 'Two runs', [
+        const mode = prepass ? 'Prepass' : sustained ? 'Shared depth' : fullScenery ? 'Original' : 'Optimised';
+        const pair = 2 * clips.length;
+        display(mode, `${canvas.width}×${canvas.height}`, sustained ? '8 runs' : 'Two runs', [
             ['Combined', samples.flat()],
-            ...clips.map(([name], i) => [name, samples[i]])
+            ...(sustained ? [
+                ['First 2', samples.slice(0, pair).flat()],
+                ['Last 2', samples.slice(-pair).flat()]
+            ] : []),
+            ...clips.map(([name], i) => [name, samples.filter((_, n) => n % clips.length === i).flat()])
         ]);
     }
     return {
@@ -76,7 +85,7 @@ export function shotBenchmark(app, stage, canvas, render, finish) {
             const now = performance.now();
             if (start !== undefined && now - start >= duration * 1000) {
                 if (current.length) {
-                    samples[index % clips.length].push(...current);
+                    samples[index].push(...current);
                     if (++index === clips.length * rounds) return show();
                 }
                 current = [];
