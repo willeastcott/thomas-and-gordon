@@ -194,6 +194,11 @@ function shotPose(t, p, i) {
     return { ox, oz, shot, start, anchor };
 }
 
+export const threeLods = new URLSearchParams(location.search).has('threeLods');
+
+// These side views span several axles, but the rims and rods fill the frame.
+const runningGearInserts = new Set([224.11, 250.83, 267.12]);
+
 // Hold the finest detail needed anywhere in the take, including its last
 // frame. Sampling the authored paths also makes seeking independent of
 // playback history. Re-evaluate when the story library joins the intro.
@@ -205,28 +210,35 @@ export function vehicleDetail(t, positions) {
     lastShot = i;
     lastCount = vehicles.length;
     for (const vehicle of vehicles) {
-        vehicle.level = vehicle.shadowLevel = i < 0 ? 0 : 2;
+        vehicle.level = vehicle.shadowLevel = i < 0 ? 0 : 3;
     }
     if (i < 0) return;
     const start = shots[i][0];
+    const runningGear = runningGearInserts.has(start);
     const duration = (shots[i + 1]?.[0] ?? 357.29) - start;
     const steps = Math.ceil(duration * 4);
     for (let n = 0; n <= steps; n++) {
         const time = start + (duration - 0.0001) * n / steps;
         const p = positions(time);
-        const { ox, oz, shot: [dx, h, dz, , , , fov] } = shotPose(time, p, i);
+        const { ox, oz, shot: [dx, h, dz, tx, y, tz, fov] } = shotPose(time, p, i);
         // Project the nearest surface into the frame, allowing 2 m for
-        // parallax. Use high below a 12 m vertical span, low above 52 m.
+        // parallax. The bounding sphere of a long vehicle can surround the
+        // camera even in a wide view. Use the framing at the point of
+        // interest to separate close-ups from ordinary near shots.
         const span = 2 * Math.tan(fov * Math.PI / 360);
+        const focusHeight = span * Math.hypot(dx - tx, h - y, dz - tz);
+        const closeUp = focusHeight < 3.5 || runningGear;
         for (const vehicle of vehicles) {
             if (vehicle.level === 0) continue;
             const [x, z] = vehicle.locate(time, p);
             const distance = Math.hypot(x - ox - dx, 2 - h, z - oz - dz) - vehicle.radius - 2;
             const height = span * distance;
-            vehicle.level = min(vehicle.level, height < 12 ? 0 : height < 52 ? 1 : 2);
+            const near = threeLods || (height < 3.5 && closeUp) ? 0 : 1;
+            const level = height < 12 ? near : height < 52 ? 2 : 3;
+            vehicle.level = min(vehicle.level, level);
             // Use the medium silhouette for nearby shadows, including the
             // first part of the medium colour range. Keep both splits alike.
-            if (height < 20) vehicle.shadowLevel = 1;
+            if (height < 20) vehicle.shadowLevel = 2;
         }
     }
 }

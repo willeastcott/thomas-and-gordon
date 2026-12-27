@@ -29,45 +29,51 @@ export function bindDepthProxies(scene, camera, mergeVehicle) {
             }
             mergeVehicle(root, vehicle);
         },
-        register(mi, { facing, depth, medium, low }) {
+        register(mi, { facing, depth, near, medium, low }) {
             const length = mi.mesh.primitive[0].count;
             const midEnd = low?.start ?? length;
             const nearEnd = medium?.start ?? midEnd;
-            // Parts without a medium or far range use the next finer one.
-            const levels = [null, medium, low ?? medium];
+            const depthEnd = near?.start ?? nearEnd;
+            // Resolve missing ranges once. Small parts keep their next finer
+            // surface, with the original vertex and animation buffers.
+            const close = { ...facing, start: 0, count: depth?.start ?? depthEnd };
+            const proxy = depth && { ...depth, count: depthEnd - depth.start };
+            const levels = [close];
+            for (const [range, end] of [[near, nearEnd], [medium, midEnd], [low, length]]) {
+                levels.push(range ? { ...range, count: end - range.start } : levels.at(-1));
+            }
             const main = mi.setMultiDraw(camera, 1);
             const shadow = mi.setMultiDraw(null, 1);
             const visible = mi.isVisibleFunc;
             const test = facing && mi.material.cull === CULLFACE_BACK ? facingTest(mi, facing) : null;
-            let tracked = false;
-
-            function colour() {
-                main.add(0, tracked ? facing.cameraCount : depth.start, 1, 0);
+            let restore, tracked;
+            function cameraRange(range) {
+                main.add(0, tracked ? range.cameraCount : range.count, 1, range.start);
                 main.update(1);
             }
-            if (depth) surfaces.push(() => {
-                if (!levels[owners.get(mi)?.level]) colour();
+            if (proxy) surfaces.push(() => {
+                if (restore) {
+                    cameraRange(restore);
+                    restore = null;
+                }
             });
             mi.isVisibleFunc = (view) => {
                 if (!visible(view)) return false;
                 const vehicle = owners.get(mi);
                 const sun = geometry.shadowLod && view.projection === PROJECTION_ORTHOGRAPHIC;
-                const surface = levels[sun ? vehicle?.shadowLevel : vehicle?.level];
-                const ranges = surface ?? depth ?? facing;
-                const start = ranges?.start ?? 0;
-                const end = surface ? (surface === low ? length : midEnd) : nearEnd;
-                const count = end - start;
+                const surface = levels[sun ? vehicle?.shadowLevel : vehicle?.level] ?? close;
                 if (view === camera.camera) {
                     tracked = test && test.eye(view);
-                    if (!surface && depth && geometry.fullDepth) {
-                        colour();
-                    } else {
-                        main.add(0, tracked ? ranges.cameraCount : count, 1, start);
-                        main.update(1);
-                    }
+                    // Thomas's existing depth proxy can still be cheaper than
+                    // the near colour range. Never increase prepass work.
+                    const useProxy = proxy && vehicle?.level < 2 && !geometry.fullDepth &&
+                        (tracked ? proxy.cameraCount < surface.cameraCount : proxy.count < surface.count);
+                    restore = useProxy ? surface : null;
+                    cameraRange(useProxy ? proxy : surface);
                 } else {
+                    const range = surface === close && proxy ? proxy : surface;
                     const aligned = test && test.sun(view);
-                    shadow.add(0, aligned ? ranges.sunCount : count, 1, start + (aligned ? ranges.sunStart : 0));
+                    shadow.add(0, aligned ? range.sunCount : range.count, 1, range.start + (aligned ? range.sunStart : 0));
                     shadow.update(1);
                 }
                 return true;

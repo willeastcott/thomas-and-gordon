@@ -1,4 +1,4 @@
-import { shots } from './direction.js';
+import { shots, threeLods } from './direction.js';
 import { bounds } from './shot-bounds.js';
 import { shadowLod, shotShadows } from './shadow-culling.js';
 
@@ -58,9 +58,10 @@ export function monitorPlayback(app, stage, canvas, audio, pose) {
         if (!all.length) return;
         const sampled = eligible.filter(t => intervals.get(t)?.length);
         const test = sampled.flatMap(t => intervals.get(t));
-        const mode = shotShadows ? 'Bounds' : 'Cascades';
+        const mode = shotShadows && shadowLod ? (threeLods ? '3 LODs' : '4 LODs') :
+            (shotShadows ? 'Bounds' : 'Cascades') + (shadowLod ? ' + LOD' : '');
         report.innerHTML = `
-            <form method="dialog"><strong>${mode}${shadowLod ? ' + LOD' : ''}</strong>
+            <form method="dialog"><strong>${mode}</strong>
                 <span>${size}</span><button>Done</button></form>
             <table>
                 <thead><tr><th>Playback</th><th>Sec</th><th>FPS</th><th>P95 ms</th></tr></thead>

@@ -21,8 +21,23 @@ export function panelEdges(indices, positions, limit) {
     return lock;
 }
 
+// Neutral-pose distances alone miss the swept eyelids and lips. Protect
+// vertices displaced by more than 1 cm in any expression or speech shape.
+export function protectExpressions(lock, targets) {
+    for (const target of targets) {
+        const delta = target.getAttribute('POSITION')?.getArray();
+        if (!delta) continue;
+        for (let i = 0; i < delta.length; i += 3) {
+            if (Math.hypot(delta[i], delta[i + 1], delta[i + 2]) > 0.01) lock[i / 3] = 1;
+        }
+    }
+}
+
 export function vehicleIndices(name, part, indices, tier) {
     if (!vehicle.test(name) && !fittings.test(name)) return;
+    const near = tier === 'near';
+    // Keep pupils round, including in the three-quarter views at Knapford.
+    if (near && /^[TG]eye/.test(name)) return;
     const far = tier === 'low';
     const positions = part.getAttribute('POSITION').getArray();
     const face = part.listTargets().length > 0;
@@ -45,14 +60,16 @@ export function vehicleIndices(name, part, indices, tier) {
     }
     // Keep the normals and UVs at the ends of long panels. A collapsed
     // bevel here can drag a specular highlight across the entire tender.
-    const lock = panelEdges(indices, positions, far ? 1.65 : 0.65);
-    if (far && (name === 'Thomas' || name === 'Gordon')) {
-        // Protect the yellow side numbers. They are only a few pixels
-        // tall in a wide view, but a collapsed stroke is easy to spot.
+    const lock = panelEdges(indices, positions, far ? 1.65 : near ? 0.35 : 0.65);
+    if (near && face) protectExpressions(lock, part.listTargets());
+    if ((near || far) && (name === 'Thomas' || name === 'Gordon')) {
+        // Keep the side numbers legible at distance. Up close, preserve
+        // the concentric red lining and the yellow cab window surrounds.
         const color = part.getAttribute('COLOR_0');
         for (let i = 0; i < lock.length; i++) {
             color.getElement(i, value);
-            if (value[0] > 0.99 && value[1] > 0.8 && value[2] < 0.25) lock[i] = 1;
+            if (near ? value[0] > 0.94 && value[2] < 0.3 :
+                value[0] > 0.99 && value[1] > 0.8 && value[2] < 0.25) lock[i] = 1;
         }
     }
     const flags = face ? ['LockBorder', 'RegularizeLight'] : ['Permissive', 'Prune'];
@@ -60,7 +77,14 @@ export function vehicleIndices(name, part, indices, tier) {
     // of small moving parts and the expressions intact at distance.
     let error = face ? 0.006 : 0.015;
     if (fittings.test(name)) error = 0.01;
-    if (far) {
+    if (near) {
+        if (face) error = 0.0025;
+        else if (name === 'TBuffer' || /^[TG]Whistle/.test(name)) error = 0.0015;
+        else if (name.startsWith('Tyre')) error = 0.0025;
+        else if (/^(TeakCoach|Coach|Mineral)$/.test(name)) error = 0.0075;
+        else if (/^(Thomas|Gordon)$/.test(name)) error = 0.004;
+        else error = 0.005;
+    } else if (far) {
         if (face) error = 0.03;
         else if (name === 'Annie' || name === 'Clarabel') error = 0.014;
         else if (name.startsWith('Gear')) error = 0.027;

@@ -1,5 +1,5 @@
 import { MeshoptSimplifier } from 'meshoptimizer';
-import { panelEdges } from './vehicle-lod.mjs';
+import { panelEdges, protectExpressions } from './vehicle-lod.mjs';
 import { surfaceRanges } from './facing.mjs';
 
 await MeshoptSimplifier.ready;
@@ -19,13 +19,7 @@ function tolerance(name) {
 // displaced by more than 1 cm by any one of the expression targets.
 function faceIndices(indices, positions, targets) {
     const lock = new Uint8Array(positions.length / 3);
-    for (const target of targets) {
-        const delta = target.getAttribute('POSITION')?.getArray();
-        if (!delta) continue;
-        for (let i = 0; i < delta.length; i += 3) {
-            if (Math.hypot(delta[i], delta[i + 1], delta[i + 2]) > 0.01) lock[i / 3] = 1;
-        }
-    }
+    protectExpressions(lock, targets);
     const [proxy] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3,
         new Float32Array(0), 0, [], lock, 0, 0.002, ['LockBorder', 'ErrorAbsolute']);
     return { proxy, extras: { start: indices.length } };

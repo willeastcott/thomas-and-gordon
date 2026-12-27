@@ -175,20 +175,27 @@ async function capture(instanced) {
             if (!matrix.every((x, i) => pose[start + i] === x)) throw Error('Stale pivot for ' + wheel);
             return pose.slice(start, start + 12);
         }
-        await checkDetail(5, titles, '222');
+        await checkDetail(5, titles, '333');
         const wheels = [['Thomas', 'Tw0'], ['Thomas', 'TyreTw5'], ['Annie', 'TeakAxle'], ['Clarabel', 'TeakAxle']];
         const previous = wheels.map(args => rotation(...args));
-        await checkDetail(5.1, titles, '222');
+        await checkDetail(5.1, titles, '333');
         wheels.forEach((args, i) => {
             if (rotation(...args).every((x, j) => x === previous[i][j])) throw Error('Frozen ' + args[0]);
         });
-        await checkDetail(13.83, titles, '222');
-        await checkDetail(16, titles, '000');
-        await checkDetail(30, titles, '111');
-        await checkDetail(280.29, express, '11111');
-        await checkDetail(280.31, express, '01111');
-        await checkDetail(283.49, express, '01111');
-        // Exercise all three ranges, including the split engine and tender
+        await checkDetail(13.83, titles, '333');
+        await checkDetail(16, titles, '111');
+        await checkDetail(30, titles, '222');
+        await checkDetail(36.9, ['T'], '0');
+        await checkDetail(68.63, ['T'], '1');
+        await checkDetail(74.5, ['T'], '1');
+        await checkDetail(224.5, ['G'], '0');
+        await checkDetail(248.5, ['G'], '1');
+        await checkDetail(252.5, ['T'], '0');
+        await checkDetail(280.29, express, '22222');
+        await checkDetail(280.31, express, '12222');
+        await checkDetail(283.49, express, '12222');
+        await checkDetail(74.5, ['T'], '1');
+        // Exercise all four ranges, including the split engine and tender
         // on the curve, with the same visible parts in each pass.
         for (const t of [5, 25, 213, 277]) {
             await sample(t); // Settle mirrors and shadow updates after a cut.
@@ -196,17 +203,24 @@ async function capture(instanced) {
                 for (const v of geometry.vehicles) v.level = level;
                 return sample(t);
             };
-            const high = await force(0);
-            const medium = await force(1);
-            const low = await force(2);
-            if (low.calls >= high.calls || medium.calls !== high.calls) throw Error('Expected fewer vehicle draws at ' + t);
+            const close = await force(0);
+            const near = await force(1);
+            const medium = await force(2);
+            const low = await force(3);
+            if (low.calls >= close.calls || medium.calls !== close.calls || near.calls !== close.calls) {
+                throw Error('Expected only the far tier to merge vehicle draws at ' + t);
+            }
+            if (near.triangles.ShadowMap2D_DEPTH !== close.triangles.ShadowMap2D_DEPTH) {
+                throw Error('Changing near detail affected shadows at ' + t);
+            }
             if (t === 277) {
                 rotation('Gordon', 'Gw0');
                 rotation('Gordon', 'TyreGcarry4');
             }
             for (const pass of ['SceneColor', 'SceneLinearDepthTexture']) {
-                if (!(low.triangles[pass] < medium.triangles[pass] && medium.triangles[pass] < high.triangles[pass])) {
-                    throw Error('Expected three levels of vehicle detail in ' + pass + ' at ' + t);
+                const counts = [close, near, medium, low].map(frame => frame.triangles[pass]);
+                if (!counts.slice(1).every((n, i) => n < counts[i])) {
+                    throw Error('Expected four levels of detail in ' + pass + ' at ' + t + ' got ' + counts);
                 }
             }
         }

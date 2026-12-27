@@ -142,6 +142,13 @@ function checkIndices(copy, b, indices) {
     assert.deepEqual(copy.getExtras().facing, facing, name + ' camera and sun ranges');
     const depth = depthIndices(name, indices, b.getAttribute('POSITION').getArray(), b.listTargets());
     const original = indices;
+    if (['Thomas', 'Gordon', 'Gframe', 'Tface', 'Gface', 'TeakCoach', 'Coach', 'Mineral'].includes(name)) {
+        const { near, medium, low } = copy.getExtras();
+        const end = b.getIndices().getCount();
+        assert(near && medium && low, name + ' missing vehicle detail tier');
+        assert(indices.length > medium.start - near.start && medium.start - near.start > low.start - medium.start &&
+            low.start - medium.start > end - low.start, name + ' tiers must reduce triangles');
+    }
     assert.deepEqual(copy.getExtras().depth, depth?.extras, name + ' depth range');
     if (depth) {
         assert(depth.proxy.length > 0 && depth.proxy.length < indices.length, name + ' depth proxy');
@@ -150,7 +157,7 @@ function checkIndices(copy, b, indices) {
         both.set(depth.proxy, indices.length);
         indices = both;
     }
-    for (const tier of ['medium', 'low']) {
+    for (const tier of ['near', 'medium', 'low']) {
         const surface = vehicleIndices(name, b, original, tier);
         const ranges = surface && surfaceRanges(name, surface, b.getAttribute('POSITION').getArray(), indices.length);
         assert.deepEqual(copy.getExtras()[tier], ranges, name + ' ' + tier + ' range');

@@ -139,7 +139,7 @@ async function pack(name) {
     // Attach them after quantization and prune away the last two static meshes.
     fitFace(model, rig, tag);
     await model.transform(unpartition(), prune({ keepAttributes: true, keepSolidTextures: true }));
-    // Original surface, optional depth proxy and both simplified surfaces
+    // Original surface, optional depth proxy and three simplified surfaces
     // share one vertex buffer and one index buffer per animated part.
     for (const node of model.getRoot().listNodes()) {
         const [part] = node.getMesh().listPrimitives();
@@ -148,23 +148,29 @@ async function pack(name) {
         const facing = facingRanges(node.getName(), indices, positions);
         if (facing) node.setExtras({ ...node.getExtras(), facing });
         const depth = depthIndices(node.getName(), indices, positions, part.listTargets());
-        const medium = vehicleIndices(node.getName(), part, indices, 'medium');
-        const low = vehicleIndices(node.getName(), part, indices, 'low');
-        if (depth || medium || low) {
-            const midStart = indices.length + (depth?.proxy.length ?? 0);
-            const lowStart = midStart + (medium?.length ?? 0);
-            const combined = new indices.constructor(lowStart + (low?.length ?? 0));
-            combined.set(indices);
-            if (depth) combined.set(depth.proxy, indices.length);
-            for (const [tier, surface, start] of [['medium', medium, midStart], ['low', low, lowStart]]) {
-                if (!surface) continue;
-                const ranges = surfaceRanges(node.getName(), surface, positions, start);
-                node.setExtras({ ...node.getExtras(), [tier]: ranges });
-                combined.set(surface, start);
+        const surfaces = [indices];
+        if (depth) {
+            surfaces.push(depth.proxy);
+            node.setExtras({ ...node.getExtras(), depth: depth.extras });
+        }
+        let length = indices.length + (depth?.proxy.length ?? 0);
+        for (const tier of ['near', 'medium', 'low']) {
+            const surface = vehicleIndices(node.getName(), part, indices, tier);
+            if (!surface) continue;
+            const ranges = surfaceRanges(node.getName(), surface, positions, length);
+            node.setExtras({ ...node.getExtras(), [tier]: ranges });
+            surfaces.push(surface);
+            length += surface.length;
+        }
+        if (surfaces.length > 1) {
+            const combined = new indices.constructor(length);
+            let offset = 0;
+            for (const surface of surfaces) {
+                combined.set(surface, offset);
+                offset += surface.length;
             }
             // Other parts may reference the same source index accessor.
             part.setIndices(model.createAccessor().setType('SCALAR').setBuffer(part.getIndices().getBuffer()).setArray(combined));
-            if (depth) node.setExtras({ ...node.getExtras(), depth: depth.extras });
         }
     }
     await model.transform(prune({ keepAttributes: true, keepSolidTextures: true }));

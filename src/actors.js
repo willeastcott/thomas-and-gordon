@@ -104,10 +104,10 @@ function separateTender(source, pivot) {
     const p = [], indices = [], front = [], rear = [];
     mesh.getPositions(p);
     mesh.getIndices(indices);
-    const { medium, low } = modelExtras(source.name);
+    const { near, medium, low } = modelExtras(source.name);
     const split = [{}, {}];
     for (let i = 0; i < indices.length; i += 3) {
-        const tier = i === medium?.start ? 'medium' : i === low?.start ? 'low' : null;
+        const tier = i === near?.start ? 'near' : i === medium?.start ? 'medium' : i === low?.start ? 'low' : null;
         if (tier) {
             split[0][tier] = { start: front.length };
             split[1][tier] = { start: rear.length };
@@ -130,7 +130,7 @@ function separateTender(source, pivot) {
         const piece = draw(i ? 'Tender on curve' : 'Engine on curve', part, material, i ? pivot : source.parent, 0, 0, 0);
         const [mi] = piece.render.meshInstances;
         copyBakedAO(original, mi);
-        if (medium || low) geometry.register(mi, split[i]);
+        if (near || medium || low) geometry.register(mi, split[i]);
         return piece;
     });
     return (curved) => {

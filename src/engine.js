@@ -517,7 +517,7 @@ function mergeVehicle(root, vehicle) {
     target.setParameter('vehiclePose[0]', pose);
     target.visible = false;
     app.on('prerender', () => {
-        const low = vehicle.level === 2;
+        const low = vehicle.level === 3;
         if (low !== target.visible) {
             target.visible = low;
             for (const mi of items) mi.visible = !low;
@@ -543,7 +543,7 @@ export function part(name, parent, x = 0, y = 0, z = 0, rot = 0) {
     // buildings ahead of the ground, so hidden grass and ballast cost less.
     if (material.blendType === BLEND_NONE) mi.drawBucket = 128;
     if (rows) mi.setParameter('wheelRows', rows);
-    if (extras?.depth || extras?.facing || extras?.medium || extras?.low) geometry.register(mi, extras);
+    if (extras?.depth || extras?.facing || extras?.near || extras?.medium || extras?.low) geometry.register(mi, extras);
     if (rot) e.setLocalEulerAngles(0, rot, 0);
     return e;
 }

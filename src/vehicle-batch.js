@@ -29,7 +29,7 @@ export function vehicleFinish(enamel) {
 // are signed 16-bit, UVs unsigned 16-bit and colours unsigned 8-bit.
 function combine(device, sources, tiles) {
     const ranges = sources.map(({ mesh, extras }) => {
-        const start = extras?.low?.start ?? extras?.medium?.start ?? 0;
+        const start = extras?.low?.start ?? extras?.medium?.start ?? extras?.near?.start ?? 0;
         const buffer = mesh.indexBuffer[0];
         const Type = buffer.getFormat() === INDEXFORMAT_UINT32 ? Uint32Array : Uint16Array;
         return new Type(buffer.lock()).subarray(start, mesh.primitive[0].count);
