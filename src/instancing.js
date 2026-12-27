@@ -34,18 +34,22 @@ function scaledNormals(material) {
     material.update();
 }
 
-function instanceView(entity, source, items, views, slot, moving = false) {
+function instanceView(entity, source, items, views, slot, moving = false, layout = null) {
     const { mesh, material } = source;
     const device = app.graphicsDevice;
     const visibleAt = material.visibleAt;
-    const buffer = new pc.VertexBuffer(device, pc.VertexFormat.getDefaultInstancingFormat(device), items.length, {
+    const format = layout?.format ?? pc.VertexFormat.getDefaultInstancingFormat(device);
+    const stride = format.size / 4;
+    const buffer = new pc.VertexBuffer(device, format, items.length, {
         usage: pc.BUFFER_DYNAMIC
     });
     const matrices = new Float32Array(buffer.lock());
+    const attributes = layout?.fabricKey ? new Uint8Array(matrices.buffer) : matrices;
     const previous = [];
     const bounds = new pc.BoundingBox();
     const batch = new pc.MeshInstance(mesh, material, entity);
     copyBakedAO(source, batch);
+    if (layout?.fabricKey) batch.setParameter('fabricKey', layout.fabricKey(mesh));
     batch.setInstancing(buffer, true);
     if (moving) batch.flipFacesFactor = items[0].node.worldScaleSign;
     entity.once('destroy', () => buffer.destroy());
@@ -65,7 +69,9 @@ function instanceView(entity, source, items, views, slot, moving = false) {
             if (visibleAt && !visibleAt(moving ? item.node.getWorldTransform().data : item.matrix)) continue;
             if (moving || previous[count] !== box) {
                 previous[count] = box;
-                matrices.set(moving ? item.node.getWorldTransform().data : item.matrix, count * 16);
+                const offset = count * stride;
+                matrices.set(moving ? item.node.getWorldTransform().data : item.matrix, offset);
+                if (layout) layout.write(attributes, offset + 16, item);
                 changed = true;
             }
             count++;
@@ -99,27 +105,110 @@ function viewSlots() {
     return views;
 }
 
-// Batch the moving arms, legs and opaque door leaves. Keep the original
-// pivots for walking, boarding and seating. Left and right limbs must go
-// into separate draws because a mirrored transform reverses the winding.
-export function instanceBoarding(parts) {
+// Keep PlayCanvas' four matrix attributes. The passenger batches add a
+// pair of angles, the limb batches add fabric and skin (or shoe) colours.
+function instanceFormat(attributes) {
+    const device = app.graphicsDevice;
+    const matrix = pc.VertexFormat.getDefaultInstancingFormat(device).elements.map(e => ({
+        semantic: e.name, components: e.numComponents, type: e.dataType
+    }));
+    return new pc.VertexFormat(device, [...matrix, ...attributes]);
+}
+
+function passengerLayout() {
+    return {
+        format: instanceFormat([{ semantic: pc.SEMANTIC_ATTR13, components: 2, type: pc.TYPE_FLOAT32 }]),
+        write(data, offset, part) {
+            data[offset] = part.getParameter('headTurn')?.data ?? 0;
+            data[offset + 1] = part.getParameter('hemSwing')?.data ?? 0;
+        }
+    };
+}
+
+// The cast exports one arm and one leg shape with two vertex colours
+// each. Use the first outfit's geometry, UVs and AO for the whole group.
+// The asset test checks that the colour regions match across costumes.
+function limbLayout(limbs) {
+    const { material } = limbs[0];
+    const palettes = new Map();
+    for (const part of limbs) {
+        if (palettes.has(part.mesh)) continue;
+        const colours = [];
+        part.mesh.getColors(colours);
+        const palette = colours.slice(0, 4);
+        for (let i = 4; i < colours.length; i += 4) {
+            if (colours[i] !== palette[0] || colours[i + 1] !== palette[1] || colours[i + 2] !== palette[2]) {
+                palette.push(...colours.slice(i, i + 4));
+                break;
+            }
+        }
+        palettes.set(part.mesh, new Uint8Array(palette));
+    }
+    material.setAttribute('fabric', pc.SEMANTIC_ATTR8);
+    material.setAttribute('trim', pc.SEMANTIC_ATTR9);
+    material.shaderChunksVersion = '2.25';
+    const chunks = material.getShaderChunks();
+    chunks.set('litUserDeclarationVS', `
+        #if defined(INSTANCING) && defined(VERTEX_COLOR)
+            attribute vec4 fabric;
+            attribute vec4 trim;
+            uniform vec3 fabricKey;
+        #endif
+    `);
+    chunks.set('litUserMainEndVS', `
+        #if defined(INSTANCING) && defined(VERTEX_COLOR)
+            vec3 diff = vertex_color.rgb - fabricKey;
+            vVertexColor = gammaCorrectInput(dot(diff, diff) < 0.000001 ? fabric : trim);
+        #endif
+    `);
+    material.update();
+    return {
+        fabricKey: mesh => Float32Array.from(palettes.get(mesh).subarray(0, 3), c => c / 255),
+        format: instanceFormat([pc.SEMANTIC_ATTR8, pc.SEMANTIC_ATTR9].map(semantic => ({
+            semantic, components: 4, type: pc.TYPE_UINT8, normalize: true
+        }))),
+        write(data, offset, part) {
+            data.set(palettes.get(part.mesh), offset * 4);
+        }
+    };
+}
+
+// Keep the original pivots for walking, boarding and seating. Left and
+// right limbs still need separate draws because their winding differs.
+export function instanceBoarding(doors) {
     const groups = new Map();
-    for (const entity of parts) {
+    const limbs = [];
+    const figures = app.root.findComponents('render').map(c => c.entity)
+        .filter(e => e.name.startsWith('Person') ||
+            (e.name === 'Billow' && /^(Person|Onlooker|Luggage barrow)/.test(e.parent.name)));
+    for (const entity of [...doors, ...figures]) {
         const part = entity.render.meshInstances[0];
-        const key = [part.mesh.id, part.material.id, entity.worldScaleSign].join('/');
+        let shape = part.mesh.id;
+        if (entity.tags.has('limb')) {
+            limbs.push(part);
+            shape = entity.name.endsWith('Arm') ? 'arm' : 'leg';
+        }
+        const key = [shape, part.material.id, entity.worldScaleSign].join('/');
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(part);
     }
     const views = viewSlots();
+    const poses = passengerLayout();
+    const colours = limbLayout(limbs);
     for (const items of groups.values()) {
         if (items.length < 2) continue;
         const { material, node: source } = items[0];
-        const entity = node(source.name.endsWith('Door') ? 'Express doors' : 'Boarding passengers');
-        scaledNormals(material);
-        const batches = Array.from({ length: 2 + sun.light.numCascades }, (_, slot) =>
-            instanceView(entity, items[0], items, views, slot, true)
+        const layout = source.tags.has('passenger') ? poses : source.tags.has('limb') ? colours : null;
+        // The soft contact shadows are transparent and only seen by the main camera.
+        const contact = source.name === 'Billow';
+        const entity = node(contact ? 'Billow' : source.name.endsWith('Door') ? 'Express doors' : 'Boarding passengers');
+        if (!contact) scaledNormals(material);
+        const cameras = contact ? viewSlots() : views;
+        const batches = Array.from({ length: contact ? 1 : 2 + sun.light.numCascades }, (_, slot) =>
+            instanceView(entity, items[0], items, cameras, slot, true, layout)
         );
-        entity.addComponent('render', { meshInstances: batches, castShadows: true });
+        const { castShadows, receiveShadows } = source.render;
+        entity.addComponent('render', { meshInstances: batches, castShadows, receiveShadows });
         for (const part of items) part.node.render.enabled = false;
     }
 }

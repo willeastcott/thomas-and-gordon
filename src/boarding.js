@@ -139,9 +139,8 @@ export function boarding(coaches, contact, berth) {
             });
         }
     }
-    // Once both sets are built the walking and working figures can share
-    // the same instance buffers as the boarding party.
-    instanceBoarding([...doors, ...app.root.findByTag('limb')]);
+    // Include the other platforms and the depot once all the sets exist.
+    instanceBoarding(doors);
     // Reset the idle rig on crossing the cue in either direction, including
     // a seek straight from the concourse into a moving carriage.
     let last,

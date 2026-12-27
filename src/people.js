@@ -1,3 +1,4 @@
+import * as pc from 'playcanvas';
 import { modelExtras, part, mix, range, PI, sin, cos } from './engine.js';
 import { breezeTime } from './weather.js';
 
@@ -76,10 +77,22 @@ function turnHead(material) {
     rigged.add(material);
     material.movesVertices = true;
     material.shaderChunksVersion = '2.25';
-    material.getShaderChunks().set('litUserDeclarationVS', 'uniform float headTurn; uniform float hemSwing;');
+    material.setAttribute('passengerPose', pc.SEMANTIC_ATTR13);
+    material.getShaderChunks().set('litUserDeclarationVS', `
+        #ifdef INSTANCING
+            attribute vec2 passengerPose;
+        #else
+            uniform float headTurn;
+            uniform float hemSwing;
+        #endif
+    `);
     material.getShaderChunks().set(
         'litUserMainEndVS',
         `
+        #ifdef INSTANCING
+            float headTurn = passengerPose.x;
+            float hemSwing = passengerPose.y;
+        #endif
         if (vertex_position.y > 1.53) {
             float c = cos(headTurn), s = sin(headTurn);
             mat2 turn = mat2(c, -s, s, c);

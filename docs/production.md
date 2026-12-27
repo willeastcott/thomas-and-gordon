@@ -113,7 +113,9 @@ Append `?stats` to the player URL to see rendered frames per second and the canv
 
 Depth of field keeps the full-resolution blur output in both orientations. At up to 810 pixels high the filter uses 51 samples per pixel, down from 91 on larger canvases. Run `npm run test:dof -- --phone` to compare the two filters during camera motion in landscape. Add `--portrait` for the smaller picture.
 
-[Hardware instancing](../src/instancing.js) groups repeated track sections, fences, trees and station buildings by mesh and material. Each camera and sun cascade has its own list of visible copies. Fixed scenery only needs new matrices when the selection changes. Separate batches follow the original pivots of moving coach doors and the arms and legs shared by figures across the stations and roundhouse. Mirrored limbs use the opposite winding. The [window reflection camera](../src/windows.js) draws just the area sampled by visible panes, including moving doors. It sleeps when all the reflective surfaces are out of view.
+[Hardware instancing](../src/instancing.js) groups repeated track sections, fences, trees and station buildings by mesh and material. Each camera and sun cascade has its own list of visible copies. Fixed scenery only needs new matrices when the selection changes. Moving coach doors keep their original pivots. The [window reflection camera](../src/windows.js) draws just the area sampled by visible panes, including moving doors. It sleeps when all the reflective surfaces are out of view.
+
+[Passengers](../src/people.js) with the same body mesh share draws across the stations and roundhouse. Each instance carries its own head turn and skirt swing. All outfits share one arm shape and one leg shape, with two colours per instance and separate draws for mirrored limbs. The original joints still drive each passenger’s walk. Repeated bags share draws too. The main camera draws the soft contact shadows beneath the people and luggage barrow in one batch.
 
 For a repeatable comparison, watch the cut at 0:44 from the dome to the full length of Knapford. Knapford and the [roundhouse](../src/roundhouse.js) are separate sets. Only the depot shots show the shed, its turntable and operator. The clock and platform cutaways return to Knapford. The distant hills are shared between the sets. The grass culler also checks how much of each row the platforms hide. Check the long view at 4:40 for changes in track detail and the points at 5:17 for continuity.
 
@@ -131,7 +133,7 @@ Blender evaluates the moving parts individually. The exporter trims overlaps bet
 
 The cover and probe atlas use WebP. The web and offline players use KTX2 ambient occlusion maps encoded with Basis Universal ETC1S at quality 192. Two workers transcode the linear mipmaps to a texture format supported by the device. Shaders read visibility from the red channel. With BC1, the 148 runtime maps occupy 27.90 MB on the GPU including mipmaps. Other devices can select different formats. The player generates other surfaces such as ballast and grass procedurally.
 
-The [model loader](../src/engine.js) assigns 13 shared materials to the 148 imported parts. Each mesh instance overrides `texture_aoMap` with its own bake. Instanced batches and the two halves of Gordon on bends inherit that override. The material’s own AO texture enables the shader feature. For an individual draw, inspect `meshInstance.getParameter('texture_aoMap').data`. Passenger bodies use a separate material for their head and clothing animation.
+The [model loader](../src/engine.js) assigns 14 shared materials to the 148 imported parts. Each mesh instance overrides `texture_aoMap` with its own bake. Instanced batches and the two halves of Gordon on bends inherit that override. The material’s own AO texture enables the shader feature. For an individual draw, inspect `meshInstance.getParameter('texture_aoMap').data`. Passenger bodies use a separate material for their head and clothing animation. A second material reads the limb colours.
 
 Opaque imported models use draw bucket 128 so they can occlude the procedural ground in the default bucket before it is shaded. This keeps the order independent of the IDs PlayCanvas assigns to shared materials. Transparent meshes keep their normal depth sorting.
 
@@ -226,7 +228,7 @@ Run `npm ci` and `npm run build` first. The browser tests use the locally instal
 | `npm run audit:shaders` | Unique GLSL, linked programs, pass counts, material usage and binds across the whole story |
 | `npm run test:life` | Framing across all shots, pointer, touch, simulated tilt, reduced motion and reverse seeks |
 | `npm run test:station` | Bridge shadows, branch coach wheels and spacing, doors, passengers, cab crews and glazing, clock, guard, coupling, buffer springs, sleeping faces, steam and water |
-| `npm run test:instancing` | WebGL draw counts and per-pass triangle totals with and without instancing across all shots |
+| `npm run test:instancing` | Shared limb geometry, colour regions and AO, plus WebGL draw counts and per-pass triangle totals with and without instancing across all shots |
 | `npm run test:depth` | Equal-depth comparisons at the beginning, middle and end of each shot |
 | `npm run test:dof` | Blur stability under a one-pixel camera shift |
 | `npm run test:wheel-shade` | Wheel visibility over a full revolution and coupling rod shading at both ends of a stroke |

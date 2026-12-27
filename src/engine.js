@@ -277,7 +277,7 @@ function registerModels(resource) {
         const liveried = mesh.vertexBuffer.format.elements.some((e) => e.name === pc.SEMANTIC_TEXCOORD1);
         const data = extras.get(t.name);
         // Keep the vertex animation on passenger bodies only. Scenery and
-        // limbs share the rigid finish, separate from unbaked procedural matte.
+        // rigid parts use their own finishes and can share depth programs.
         const finish = liveried ? enamel : data?.figure?.passenger ? passenger : surface(t.name);
         if (!bakedMaterials.has(finish)) {
             bakedMaterials.add(finish);
@@ -320,6 +320,7 @@ export async function loadStory(progress) {
 export const matte = paint();
 const bakedMatte = paint();
 const passenger = paint();
+const limb = paint();
 const enamel = engineFinish(
     app.graphicsDevice,
     paint({ gloss: 0.755, clearCoat: 0.31, clearCoatGloss: 0.835, reflectivity: 1.65 })
@@ -438,6 +439,7 @@ export function draw(name, mesh, material, parent, x, y, z, shadows = true) {
     return e;
 }
 function surface(name) {
+    if (/^Person.*(Arm|Leg)$/.test(name)) return limb;
     if (name.endsWith('Whistle')) return polishedBrass;
     if (name.startsWith('Tyre')) return turnedSteel;
     if (name === 'GordonGlass' || name === 'ThomasGlass') return cabGlass;

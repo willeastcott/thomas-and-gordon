@@ -72,7 +72,13 @@ try {
             throw Error('Every baked draw must retain its own map, including instanced batches and the split tender');
         }
         const finishes = new Set(baked.map(mi => mi.material));
-        if (finishes.size > 13) throw Error('Unexpected baked material count ' + finishes.size);
+        // One additional finish reads the two per-instance limb colours.
+        const limbs = baked.filter(mi => mi.node.tags.has('limb'));
+        const costumes = new Set(limbs.map(mi => mi.material));
+        if (costumes.size !== 1 || limbs.some(mi => mi.node.render.enabled)) {
+            throw Error('All arm and leg variants should share one instanced finish');
+        }
+        if (finishes.size > 14) throw Error('Unexpected baked material count ' + finishes.size);
         const wheelsets = baked.filter(mi => /^G(w|carry)\d+$/.test(mi.node.name));
         const rims = baked.filter(mi => mi.node.name.startsWith('Tyre'));
         const gears = baked.filter(mi => mi.node.name.startsWith('Gear'));

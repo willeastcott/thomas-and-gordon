@@ -32,6 +32,41 @@ async function capture(instanced) {
         const { newBreeze } = await import('/src/weather.js');
         if (!instanced) {
             const renders = app.root.findComponents('render');
+            // The limb batches reuse the first costume's mesh and AO. Other
+            // costumes may change the two colours, but not their placement.
+            const shapes = new Map();
+            const checked = new Set();
+            for (const entity of app.root.findByTag('limb')) {
+                const part = entity.render.meshInstances[0];
+                const { mesh } = part;
+                if (checked.has(mesh)) continue;
+                checked.add(mesh);
+                const shape = entity.name.endsWith('Arm') ? 'arm' : 'leg';
+                const positions = [], normals = [], uvs = [], indices = [], colours = [];
+                mesh.getPositions(positions);
+                mesh.getNormals(normals);
+                mesh.getUvs(0, uvs);
+                mesh.getIndices(indices);
+                mesh.getColors(colours);
+                const palette = new Set();
+                const mask = [];
+                for (let i = 0; i < colours.length; i += 4) {
+                    palette.add(colours.slice(i, i + 4).join());
+                    mask.push(colours[i] === colours[0] && colours[i + 1] === colours[1] && colours[i + 2] === colours[2]);
+                }
+                if (palette.size !== 2) throw Error('Expected two colours on ' + entity.name);
+                const ao = part.getParameter('texture_aoMap').data;
+                const mips = Array.from({ length: ao.numLevels }, (_, level) => ao.getSource(level));
+                const streams = { positions, normals, uvs, indices, mask, ...mips };
+                if (!shapes.has(shape)) shapes.set(shape, streams);
+                for (const [name, data] of Object.entries(streams)) {
+                    const reference = shapes.get(shape)[name];
+                    if (data.length !== reference.length || data.some((v, i) => v !== reference[i])) {
+                        throw Error('Cannot share ' + name + ' on ' + entity.name);
+                    }
+                }
+            }
+            if (shapes.size !== 2) throw Error('Missing arm or leg batches');
             const locations = (name) => renders.filter((c) => c.entity.name === name)
                 .map((c) => c.entity.getPosition().z).sort((a, b) => a - b);
             const centres = locations('Station');
