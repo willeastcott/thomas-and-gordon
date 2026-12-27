@@ -27,7 +27,7 @@ async function capture(instanced) {
     await page.waitForSelector('#stage[data-story="ready"]');
     await page.locator('#start').click();
     const frames = await page.evaluate(async (instanced) => {
-        const { app } = await import('/src/engine.js');
+        const { app, geometry } = await import('/src/engine.js');
         const { shots } = await import('/src/direction.js');
         const { newBreeze } = await import('/src/weather.js');
         if (!instanced) {
@@ -151,8 +151,57 @@ async function capture(instanced) {
         for (const [i, [start]] of shots.entries()) {
             frames.push(await sample((start + (shots[i + 1]?.[0] ?? audio.duration)) / 2));
         }
+        // Check per-vehicle choices at cuts, then seek within the same
+        // take. Compare the actual submissions with full detail forced.
+        const checkDetail = async (time, names, expected) => {
+            const frame = await sample(time);
+            const flags = names.flatMap(name => geometry.vehicles.filter(v => v.name === name).map(v => v.level));
+            if (flags.join('') !== expected) throw Error('Vehicle detail at ' + time + ': ' + flags);
+            return frame;
+        };
+        const titles = ['T', 'TeakCoach'];
+        const express = ['T', 'G', 'Coach'];
+        await checkDetail(5, titles, '222');
+        await checkDetail(13.83, titles, '222');
+        await checkDetail(16, titles, '000');
+        await checkDetail(30, titles, '111');
+        await checkDetail(280.29, express, '11111');
+        await checkDetail(280.31, express, '01111');
+        await checkDetail(283.49, express, '01111');
+        // Exercise all three ranges, including the split engine and tender
+        // on the curve, with the same visible parts in each pass.
+        for (const t of [5, 25, 213, 277]) {
+            await sample(t); // Settle mirrors and shadow updates after a cut.
+            const force = async level => {
+                for (const v of geometry.vehicles) v.level = level;
+                return sample(t);
+            };
+            const high = await force(0);
+            const medium = await force(1);
+            const low = await force(2);
+            if (low.calls !== high.calls || medium.calls !== high.calls) throw Error('Vehicle draws changed at ' + t);
+            for (const pass of ['SceneColor', 'SceneLinearDepthTexture']) {
+                if (!(low.triangles[pass] < medium.triangles[pass] && medium.triangles[pass] < high.triangles[pass])) {
+                    throw Error('Expected three levels of vehicle detail in ' + pass + ' at ' + t);
+                }
+            }
+        }
         // Seek back to the first long view along Knapford with the coaches.
+        // Compare both index ranges in a single camera pose. Only the
+        // linear depth pass should change. Run the fallback path too.
+        await sample(46);
+        app.once('prerender', () => { geometry.fullDepth = true; });
+        const detailed = await sample(46);
         const pulling = await sample(46);
+        const depthPass = 'SceneLinearDepthTexture';
+        if (!(pulling.triangles[depthPass] < detailed.triangles[depthPass]) || pulling.calls !== detailed.calls) {
+            throw Error('Expected fewer depth triangles with the same number of draws ' + JSON.stringify({ detailed, pulling }));
+        }
+        for (const [pass, count] of Object.entries(detailed.triangles)) {
+            if (pass !== depthPass && pulling.triangles[pass] !== count) {
+                throw Error('Changing depth detail affected ' + pass);
+            }
+        }
         if (!track.some(({ road }) => road.parent.enabled && !road.enabled)) {
             throw Error('Expected to skip the track behind the train while keeping the scenery');
         }

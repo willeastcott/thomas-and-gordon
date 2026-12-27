@@ -125,7 +125,15 @@ For a repeatable comparison, watch the cut at 0:44 from the dome to the full len
 
 The [shadow culler](../src/shadow-culling.js) follows the sunlight from each object to check whether its shadow can reach the camera’s slice of a cascade. The [sky](../src/sky.js) uses the floating-point depth prepass to skip cloud calculations behind nearby surfaces. Devices using packed depth retain the full cloud pass.
 
-The [model packer](../tools/facing.mjs) groups the triangles on Thomas and the express coach bodies by which faces can point towards the tracking camera and the sun. It saves the index ranges and their bounds in the GLB. The [player](../src/facing.js) checks those bounds in model space each frame. Other viewpoints and light directions use the complete mesh.
+The [model packer](../tools/facing.mjs) groups the triangles on Thomas and the express coach bodies by which faces can point towards the tracking camera and the sun. It saves the index ranges and their bounds in the GLB. The [player](../src/facing.js) checks those bounds in model space each frame. Other viewpoints and light directions use the complete index range for that pass.
+
+The [vehicle LOD builder](../tools/vehicle-lod.mjs) generates medium and low detail for both engines, their crews, Annie, Clarabel, the express coaches and the mineral wagons. Each tier references the same vertices, textures and animation data. The builder protects long panel edges, side numbers and coach lettering. Parts with little to gain reuse the next finer tier. Glass and the shared door batches keep their original geometry.
+
+At each cut the player samples the camera and vehicle paths four times per second of the upcoming shot. It chooses the finest detail each vehicle needs anywhere in the shot. The vertical span of the view at the closest surface, with 2 m reserved for parallax, determines the tier. High covers spans under 12 m, medium covers 12 m to just under 52 m and low covers 52 m and above. Medium and low use the same surface for colour, depth, shadows and reflections.
+
+The opening train uses low detail at the windmill, high detail under the bridge and medium detail at Ffarquhar. The viaduct uses medium detail throughout the train. On the bend Thomas returns to high detail in the foreground.
+
+At close range Thomas keeps the full surface in the colour pass. The [depth proxy builder](../tools/depth-proxy.mjs) appends a simpler set of triangles to the same index buffer for linear depth and both shadow cascades. The two ranges share the original vertices, pivots and face animation. The builder protects long panel edges, facial boundaries and vertices that move more than 1 cm in any expression. Eyes, glazing and the water filler lid keep their original geometry. The [shot list](../src/direction.js) selects full depth for extreme close-ups at the cut to keep background blur off sharp edges.
 
 ### Baked lighting
 

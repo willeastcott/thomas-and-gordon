@@ -2,9 +2,17 @@
 // space. The player checks the actual eye and sun against the same bounds
 // (stored in glTF extras) and uses the full mesh outside them.
 const tracking = {
-    Thomas: { center: [4.2, 2.6, 9.5], half: [2, 1.4, 2.5] },
+    Thomas: { center: [4.85, 2.95, 41.775], half: [3.15, 1.15, 38.225] },
     Coach: { center: [4.2, 2.6, 33], half: [2, 1.4, 18] }
 };
+
+// Additional surfaces use the original camera bounds and sun direction.
+export function surfaceRanges(name, indices, positions, start) {
+    const ranges = facingRanges(name, indices, positions);
+    if (!ranges) return { start };
+    const { cameraCount, sunStart, sunCount } = ranges;
+    return { start, cameraCount, sunStart, sunCount };
+}
 
 export function facingRanges(name, indices, p) {
     const box = tracking[name];

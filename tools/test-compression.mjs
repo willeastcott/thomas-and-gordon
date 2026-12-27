@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readLibraries } from './libraries.mjs';
-import { facingRanges } from './facing.mjs';
+import { facingRanges, surfaceRanges } from './facing.mjs';
+import { depthIndices } from './depth-proxy.mjs';
+import { vehicleIndices } from './vehicle-lod.mjs';
 import { readdirSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { NodeIO } from '@gltf-transform/core';
@@ -117,6 +119,41 @@ function checkPantingLip(mesh) {
 }
 checkPantingLip(nodes.get('Tface').getMesh());
 
+function checkIndices(copy, b, indices) {
+    const name = copy.getName();
+    const facing = facingRanges(name, indices, b.getAttribute('POSITION').getArray());
+    assert.deepEqual(copy.getExtras().facing, facing, name + ' camera and sun ranges');
+    const depth = depthIndices(name, indices, b.getAttribute('POSITION').getArray(), b.listTargets());
+    const original = indices;
+    assert.deepEqual(copy.getExtras().depth, depth?.extras, name + ' depth range');
+    if (depth) {
+        assert(depth.proxy.length > 0 && depth.proxy.length < indices.length, name + ' depth proxy');
+        const both = new Uint32Array(indices.length + depth.proxy.length);
+        both.set(indices);
+        both.set(depth.proxy, indices.length);
+        indices = both;
+    }
+    for (const tier of ['medium', 'low']) {
+        const surface = vehicleIndices(name, b, original, tier);
+        const ranges = surface && surfaceRanges(name, surface, b.getAttribute('POSITION').getArray(), indices.length);
+        assert.deepEqual(copy.getExtras()[tier], ranges, name + ' ' + tier + ' range');
+        if (!surface) continue;
+        const combined = new Uint32Array(indices.length + surface.length);
+        combined.set(indices);
+        combined.set(surface, indices.length);
+        indices = combined;
+    }
+    const actual = b.getIndices().getArray();
+    assert.equal(indices.length, actual.length);
+    // The triangle codec can rotate corners, but must preserve winding.
+    for (let i = 0; i < indices.length; i += 3) {
+        const k = indices[i] === actual[i] ? 0 : indices[i] === actual[i + 1] ? 1 : 2;
+        for (let j = 0; j < 3; j++) {
+            if (indices[i + j] !== actual[i + (k + j) % 3]) assert.fail(name + ' triangle ' + i / 3);
+        }
+    }
+}
+
 for (const node of original) {
     const name = node.getName();
     if (name === 'Shed') continue;
@@ -153,6 +190,7 @@ for (const node of original) {
         const [rig] = mesh.listPrimitives();
         assert.deepEqual(copy.getMesh().getExtras().targetNames, mesh.getExtras().targetNames);
         assert.equal(b.listTargets().length, rig.listTargets().length);
+        checkIndices(copy, b, rig.getIndices().getArray());
         for (const [i, target] of [rig, ...rig.listTargets()].entries()) {
             const packed = i === 0 ? b : b.listTargets()[i - 1];
             for (const semantic of target.listSemantics()) {
@@ -163,17 +201,7 @@ for (const node of original) {
     }
     const indices = new Uint32Array(a.getIndices().getArray());
     const [remap] = MeshoptEncoder.reorderMesh(indices, true, true);
-    const facing = facingRanges(name, indices, b.getAttribute('POSITION').getArray());
-    assert.deepEqual(copy.getExtras().facing, facing, name + ' camera and sun ranges');
-    const actual = b.getIndices().getArray();
-    assert.equal(indices.length, actual.length);
-    // The triangle codec can rotate corners, but must preserve winding.
-    for (let i = 0; i < indices.length; i += 3) {
-        const k = indices[i] === actual[i] ? 0 : indices[i] === actual[i + 1] ? 1 : 2;
-        for (let j = 0; j < 3; j++) {
-            if (indices[i + j] !== actual[i + (k + j) % 3]) assert.fail(name + ' triangle ' + i / 3);
-        }
-    }
+    checkIndices(copy, b, indices);
     for (const semantic of a.listSemantics()) {
         const before = a.getAttribute(semantic);
         const after = b.getAttribute(semantic);

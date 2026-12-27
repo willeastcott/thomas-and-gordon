@@ -1,6 +1,6 @@
 import { pourVisible } from './water.js';
 import { pickupZ } from './buffers.js';
-import { camera, frame, sky, sun, mix, min, max, range, sin, smooth } from './engine.js';
+import { camera, frame, geometry, sky, sun, mix, min, max, range, sin, smooth } from './engine.js';
 import { exchangeIn, exchangeOut, inExchange, replyIn, replyOut, reverseAngle } from './reply.js';
 import { arc, centre, valleyZ } from './curve.js';
 
@@ -159,8 +159,7 @@ const clearance = new Map([
     [338.52, 0.64],
     [341.46, 0.55]
 ]);
-export function direct(t, p, view) {
-    const i = shots.findLastIndex(([time]) => t >= time);
+function shotPose(t, p, i) {
     const [start, anchor, a, b = a] = shots[i] ?? cover;
     const end = shots[i + 1]?.[0] ?? 357.29;
     const u = (t - start) / (end - start);
@@ -191,6 +190,44 @@ export function direct(t, p, view) {
             shot[i + 2] = c * z - s * x;
         }
     }
+    return { ox, oz, shot, start, anchor };
+}
+
+// Hold the finest detail needed anywhere in the take, including its last
+// frame. Sampling the authored paths also makes seeking independent of
+// playback history. Re-evaluate when the story library joins the intro.
+let lastShot, lastCount;
+export function vehicleDetail(t, positions) {
+    const i = shots.findLastIndex(([time]) => t >= time);
+    const { vehicles } = geometry;
+    if (i === lastShot && vehicles.length === lastCount) return;
+    lastShot = i;
+    lastCount = vehicles.length;
+    for (const vehicle of vehicles) vehicle.level = i < 0 ? 0 : 2;
+    if (i < 0) return;
+    const start = shots[i][0];
+    const duration = (shots[i + 1]?.[0] ?? 357.29) - start;
+    const steps = Math.ceil(duration * 4);
+    for (let n = 0; n <= steps; n++) {
+        const time = start + (duration - 0.0001) * n / steps;
+        const p = positions(time);
+        const { ox, oz, shot: [dx, h, dz, , , , fov] } = shotPose(time, p, i);
+        // Project the nearest surface into the frame, allowing 2 m for
+        // parallax. Use high below a 12 m vertical span, low above 52 m.
+        const span = 2 * Math.tan(fov * Math.PI / 360);
+        for (const vehicle of vehicles) {
+            if (vehicle.level === 0) continue;
+            const [x, z] = vehicle.locate(time, p);
+            const distance = Math.hypot(x - ox - dx, 2 - h, z - oz - dz) - vehicle.radius - 2;
+            const height = span * distance;
+            vehicle.level = min(vehicle.level, height < 12 ? 0 : height < 52 ? 1 : 2);
+        }
+    }
+}
+
+export function direct(t, p, view) {
+    const i = shots.findLastIndex(([time]) => t >= time);
+    const { ox, oz, shot, start, anchor } = shotPose(t, p, i);
     const [dx, h, dz, tx, y, tz, fov] = shot;
     const jump = range(t, 73.94, 74.12) - range(t, 74.12, 74.46);
     const jolt = 0.31 * jump + sin(21 * (t - 140.98)) * 0.033 * range(t, 140.91, 141.12) * (1 - range(t, 141, 141.69));
@@ -211,6 +248,9 @@ export function direct(t, p, view) {
     }
     camera.lookAt(ox + tx, y, oz + tz);
     camera.camera.fov = fov;
+    // At macro scale even a small depth error can blur the steel rims or
+    // dome against the background. Change detail only at a cut.
+    geometry.fullDepth = (start >= 35.87 && start < 44.41) || start === 254.42 || start === 286.98 || start === 341.46;
     camera.camera.farClip = inValley(t) ? 425 : 212;
     // Reserve precision for painted trim in wider shots, while allowing
     // close-ups of the crosshead, clock and buffer beams.

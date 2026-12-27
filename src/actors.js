@@ -1,7 +1,7 @@
 import * as pc from 'playcanvas';
 import { lidAngle } from './water.js';
 import { exhaust } from './exhaust.js';
-import { opening, pullingCoaches, inDepot, reveal, runUp, nextMorning, onSiding, crossing, chaseEnd, inValley, alongside } from './direction.js';
+import { opening, vehicleDetail, pullingCoaches, inDepot, reveal, runUp, nextMorning, onSiding, crossing, chaseEnd, inValley, alongside } from './direction.js';
 import { footplate } from './people.js';
 import { boarding } from './boarding.js';
 import { exchangeOut, performanceFor } from './reply.js';
@@ -10,7 +10,7 @@ import { approach, bump, coachStop, coupling, pickupZ, sleepZ, thomasStroke, ten
 import { chassis, curveTravel, drinkZ, pointsZ, clearTime, forwardTime } from './siding.js';
 import { arc, centre, radius, valleyZ } from './curve.js';
 import { carrying, gear, links, rest, drivingRadius, thomas as tankDrive } from './motion.js';
-import { app, node, part, draw, copyBakedAO, paint, texture, col, min, max, sin, cos, abs, PI, range } from './engine.js';
+import { app, node, part, draw, geometry, modelExtras, copyBakedAO, paint, texture, col, min, max, sin, cos, abs, PI, range } from './engine.js';
 
 const bridgeSpeed = 17;
 const wakeUp = 123.89;
@@ -104,7 +104,14 @@ function separateTender(source, pivot) {
     const p = [], indices = [], front = [], rear = [];
     mesh.getPositions(p);
     mesh.getIndices(indices);
+    const { medium, low } = modelExtras(source.name);
+    const split = [{}, {}];
     for (let i = 0; i < indices.length; i += 3) {
+        const tier = i === medium?.start ? 'medium' : i === low?.start ? 'low' : null;
+        if (tier) {
+            split[0][tier] = { start: front.length };
+            split[1][tier] = { start: rear.length };
+        }
         const a = 3 * indices[i], b = 3 * indices[i + 1], c = 3 * indices[i + 2];
         const aft = -max(p[a + 2], p[b + 2], p[c + 2]);
         const high = max(p[a + 1], p[b + 1], p[c + 1]);
@@ -121,7 +128,9 @@ function separateTender(source, pivot) {
         part.update();
         part.aabb = mesh.aabb;
         const piece = draw(i ? 'Tender on curve' : 'Engine on curve', part, material, i ? pivot : source.parent, 0, 0, 0);
-        copyBakedAO(original, piece.render.meshInstances[0]);
+        const [mi] = piece.render.meshInstances;
+        copyBakedAO(original, mi);
+        if (medium || low) geometry.register(mi, split[i]);
         return piece;
     });
     return (curved) => {
@@ -217,6 +226,12 @@ function crewShift(tag, body) {
     };
 }
 
+function railPosition(time, x, z) {
+    if (!inValley(time)) return [x, z];
+    const point = arc(z - centre);
+    return [point.x, valleyZ + point.z];
+}
+
 function locomotive(tag) {
     const big = tag === 'G';
     const base = node(tag),
@@ -232,6 +247,7 @@ function locomotive(tag) {
     const motion = big ? outsideMotion(base, engine, buffers) : null;
     const eyes = ['L', 'R'].map((id) => part(tag + 'eye' + id, body));
     const face = part(tag + 'face', body);
+    geometry.vehicle(base, big ? 13.5 : 5, (t, p) => railPosition(t, big ? p.gx : p.x, big ? p.gz : p.z));
     const perform = performanceFor(face.render.meshInstances[0].morphInstance, big);
     contact(base, 0, 4.24, big ? 17 : 10.7);
     if (big) contact(buffers.parent, -9.6, 4.38, 10.5);
@@ -448,6 +464,7 @@ function titleCoaches() {
         const pivot = front.getLocalPosition();
         rear.setLocalPosition(0, pivot.y, -pivot.z);
         axles.push(front, rear);
+        geometry.vehicle(body, 6.1, (_, p) => [p.cx, p.cz - i * teakLength]);
     }
     // The exported axle centre is one rolling radius above the rail.
     const radius = axles[0].getLocalPosition().y;
@@ -468,6 +485,7 @@ export function cast() {
         express = expressTrain();
     }
     function animate(t, p) {
+        vehicleDetail(t, positions);
         // Sample on the same side of the edit, even on the first frame.
         const dt = sampleStep(t, takeStart(t));
         const q = positions(t + dt);
@@ -485,10 +503,12 @@ export function cast() {
 function expressTrain() {
     const gordon = locomotive('G');
     const coachBuffers = [];
-    const coaches = Array.from({ length: 3 }, () => {
+    const coachZ = (t, cz, i) => cz + i * 13.41 * (t < 64.25 ? -1 : 1);
+    const coaches = Array.from({ length: 3 }, (_, i) => {
         const c = part('Coach', app.root);
         coachBuffers.push({ front: part('CoachFrontBuffer', c), rear: part('CoachRearBuffer', c) });
         part('CoachGlass', c);
+        geometry.vehicle(c, 7.3, (t, p) => railPosition(t, p.cx, coachZ(t, p.cz, i)));
         contact(c, 0, 4.13, 18.64);
         return c;
     });
@@ -499,7 +519,7 @@ function expressTrain() {
             if (i === 0) coachBuffers[i].rear.setLocalPosition(0, 0, thomasStroke(t) * 0.5);
             if (i === 2) coachBuffers[i].front.setLocalPosition(0, 0, -tenderStroke(t) * 0.5);
             e.enabled = pullingCoaches(t) || t >= nextMorning;
-            const z = cz + i * 13.41 * (t < 64.25 ? -1 : 1);
+            const z = coachZ(t, cz, i);
             // The coach body spans the chord between its bogie centres.
             const curve = inValley(t) && arc(z - centre, 4.4965 ** 2 / (2 * radius));
             const lift = 0.007 * sin(t * 17 + i) * range(t, 140.9, 141.2) * (1 - range(t, 141.8, 143.6));

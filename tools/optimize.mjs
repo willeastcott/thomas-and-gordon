@@ -10,11 +10,14 @@ import { EXTMeshoptCompression, KHRMeshQuantization, KHRTextureBasisu } from '@g
 import basis from '@gpu-tex-enc/basis/package.json' with { type: 'json' };
 import { copyToDocument, prune, quantize, reorder, unpartition } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
-import { facingRanges } from './facing.mjs';
+import { facingRanges, surfaceRanges } from './facing.mjs';
+import { depthIndices } from './depth-proxy.mjs';
+import { vehicleIndices } from './vehicle-lod.mjs';
 
 // Keep the full-precision export available for Blender and geometry checks.
 // Shared models live in the opening library and stay resident for the story.
 const sources = readLibraries();
+const proxyVersion = hash(readFileSync(new URL('./depth-proxy.mjs', import.meta.url)));
 const intro = new Set([
     'Thomas', 'TWhistle', 'TLid', 'TBuffer', 'Tr0', 'Tr1', 'TeyeL', 'TeyeR', 'Tsour',
     'ThomasGlass', 'TCrew', 'TDriver', 'TFireman',
@@ -38,7 +41,7 @@ function hash(...chunks) {
     return h.digest('hex');
 }
 const encoderVersion = hash(readFileSync(encoder), 'ETC1S-192-linear-mips');
-const toolchain = hash(encoderVersion, ...[import.meta.url, './libraries.mjs', './facing.mjs', '../package-lock.json']
+const toolchain = hash(encoderVersion, ...[import.meta.url, './libraries.mjs', './facing.mjs', './vehicle-lod.mjs', '../package-lock.json']
     .map(path => readFileSync(new URL(path, import.meta.url))));
 
 function encodeOcclusion(model) {
@@ -114,7 +117,7 @@ async function pack(name) {
     const rig = new Document();
     const face = faces.getRoot().listNodes().find((n) => n.getName() === tag + 'reply');
     rig.createScene().addChild(copyToDocument(rig, faces, [face]).get(face));
-    const source = hash(toolchain, await io.writeBinary(rig), await io.writeBinary(model));
+    const source = hash(toolchain, tag === 'T' ? proxyVersion : '', await io.writeBinary(rig), await io.writeBinary(model));
     if (existsSync(stamp) && existsSync(destination)) {
         const previous = JSON.parse(readFileSync(stamp, 'utf8'));
         const packed = readFileSync(destination);
@@ -135,13 +138,35 @@ async function pack(name) {
     // Attach them after quantization and prune away the last two static meshes.
     fitFace(model, rig, tag);
     await model.transform(unpartition(), prune({ keepAttributes: true, keepSolidTextures: true }));
-    // Keep the vertex order and original triangles. Group indices offline
-    // so the phone never has to build or upload an alternate mesh.
+    // Original surface, optional depth proxy and both simplified surfaces
+    // share one vertex buffer and one index buffer per animated part.
     for (const node of model.getRoot().listNodes()) {
         const [part] = node.getMesh().listPrimitives();
-        const facing = facingRanges(node.getName(), part.getIndices().getArray(), part.getAttribute('POSITION').getArray());
+        const indices = part.getIndices().getArray();
+        const positions = part.getAttribute('POSITION').getArray();
+        const facing = facingRanges(node.getName(), indices, positions);
         if (facing) node.setExtras({ ...node.getExtras(), facing });
+        const depth = depthIndices(node.getName(), indices, positions, part.listTargets());
+        const medium = vehicleIndices(node.getName(), part, indices, 'medium');
+        const low = vehicleIndices(node.getName(), part, indices, 'low');
+        if (depth || medium || low) {
+            const midStart = indices.length + (depth?.proxy.length ?? 0);
+            const lowStart = midStart + (medium?.length ?? 0);
+            const combined = new indices.constructor(lowStart + (low?.length ?? 0));
+            combined.set(indices);
+            if (depth) combined.set(depth.proxy, indices.length);
+            for (const [tier, surface, start] of [['medium', medium, midStart], ['low', low, lowStart]]) {
+                if (!surface) continue;
+                const ranges = surfaceRanges(node.getName(), surface, positions, start);
+                node.setExtras({ ...node.getExtras(), [tier]: ranges });
+                combined.set(surface, start);
+            }
+            // Other parts may reference the same source index accessor.
+            part.setIndices(model.createAccessor().setType('SCALAR').setBuffer(part.getIndices().getBuffer()).setArray(combined));
+            if (depth) node.setExtras({ ...node.getExtras(), depth: depth.extras });
+        }
     }
+    await model.transform(prune({ keepAttributes: true, keepSolidTextures: true }));
     model.createExtension(KHRMeshQuantization).setRequired(true);
     model.createExtension(EXTMeshoptCompression).setRequired(true);
     encodeOcclusion(model);

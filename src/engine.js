@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { RailwaySky } from './sky.js';
 import { shadowCulling } from './shadow-culling.js';
-import { selectFacing } from './facing.js';
+import { bindDepthProxies } from './facing.js';
 import { engineFinish } from './livery.js';
 import { surfaceReflections, loadProbes } from './reflections.js';
 import { wheelShade, wheelRows, gearShade } from './wheel-shade.js';
@@ -98,6 +98,7 @@ camera.addComponent('camera', {
     clearColor: col('c5e0ed'),
     toneMapping: pc.TONEMAP_LINEAR
 });
+export const geometry = bindDepthProxies(app.scene, camera.camera);
 export const frame = new pc.CameraFrame(app, camera.camera);
 frame.rendering.samples = 4;
 // Steam reads the same linear depth prepass as the depth-of-field effect.
@@ -308,7 +309,7 @@ export async function loadIntro(progress) {
 // Keep a successful download if the other request needs retrying.
 let railway, atlas;
 export async function loadStory(progress) {
-    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb?v=people', progress)
+    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb?v=lod3', progress)
         .catch((error) => { railway = null; throw error; });
     atlas ??= loadProbes(app.graphicsDevice).catch((error) => { atlas = null; throw error; });
     const [resource, probes] = await Promise.all([railway, atlas]);
@@ -472,7 +473,7 @@ export function part(name, parent, x = 0, y = 0, z = 0, rot = 0) {
     // buildings ahead of the ground, so hidden grass and ballast cost less.
     if (material.blendType === pc.BLEND_NONE) mi.drawBucket = 128;
     if (rows) mi.setParameter('wheelRows', rows);
-    if (extras?.facing) selectFacing(mi, camera.camera, extras.facing);
+    if (extras?.depth || extras?.facing || extras?.medium || extras?.low) geometry.register(mi, extras);
     if (rot) e.setLocalEulerAngles(0, rot, 0);
     return e;
 }

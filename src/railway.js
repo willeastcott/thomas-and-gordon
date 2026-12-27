@@ -18,6 +18,7 @@ import { roundhouse } from './roundhouse.js';
 import { pointsZ, turnoutZ, sidingEnd, sidingX } from './siding.js';
 import {
     app,
+    geometry,
     node,
     draw,
     part,
@@ -325,9 +326,11 @@ function buildStations() {
     stops.add(town);
     const wagons = node('Goods siding wagons', town);
     for (let j = 0; j < 5; j++) {
-        const truck = part('Mineral', wagons, -5.6, 0, 64.95 + j * 7.086);
+        const position = [-5.6, 64.95 + j * 7.086];
+        const truck = part('Mineral', wagons, position[0], 0, position[1]);
         const load = part('MineralLoad', truck, 0, [0, -0.23, -0.09, -0.45, -0.07][j], 180 * (j % 2));
         if (j === 3) load.enabled = false;
+        geometry.vehicle(truck, 4.2, () => position);
         contact(truck, 0, 3.96, 9.16);
     }
 

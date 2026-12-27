@@ -1,33 +1,89 @@
 import * as pc from 'playcanvas';
 
-// These bodies only appear in the main view and the two sun cascades.
-// Depth shares the main view's command. Each pass still makes one draw,
-// including on devices where PlayCanvas falls back to drawElements.
-export function selectFacing(mi, camera, ranges) {
-    if (mi.material.cull !== pc.CULLFACE_BACK) return;
-    const { center, half, tolerance, cameraCount, sunStart, sunCount } = ranges;
+// One index range per pass, including on browsers without WEBGL_multi_draw.
+// CameraFrame's depth prepass uses the main camera's culled list first.
+// Switch its command to the original surface just before the colour draw.
+// The two sun cascades have an independent command throughout.
+export function bindDepthProxies(scene, camera) {
+    const surfaces = [];
+    const owners = new WeakMap();
+    scene.on(pc.EVENT_PRERENDER_LAYER, (view, layer, transparent) => {
+        if (view === camera && layer.id === pc.LAYERID_WORLD && !transparent) {
+            for (const surface of surfaces) surface();
+        }
+    });
+
+    const geometry = {
+        fullDepth: false,
+        vehicles: [],
+        vehicle(root, radius, locate) {
+            const vehicle = { name: root.name, radius, locate, level: 0 };
+            geometry.vehicles.push(vehicle);
+            for (const render of root.findComponents('render')) {
+                for (const mi of render.meshInstances) owners.set(mi, vehicle);
+            }
+        },
+        register(mi, { facing, depth, medium, low }) {
+            const length = mi.mesh.primitive[0].count;
+            const midEnd = low?.start ?? length;
+            const nearEnd = medium?.start ?? midEnd;
+            // Parts without a medium or far range use the next finer one.
+            const levels = [null, medium, low ?? medium];
+            const main = mi.setMultiDraw(camera, 1);
+            const shadow = mi.setMultiDraw(null, 1);
+            const visible = mi.isVisibleFunc;
+            const test = facing && mi.material.cull === pc.CULLFACE_BACK ? facingTest(mi, facing) : null;
+            let tracked = false;
+
+            function colour() {
+                main.add(0, tracked ? facing.cameraCount : depth.start, 1, 0);
+                main.update(1);
+            }
+            if (depth) surfaces.push(() => {
+                if (!levels[owners.get(mi)?.level]) colour();
+            });
+            mi.isVisibleFunc = (view) => {
+                if (!visible(view)) return false;
+                // The distant surface serves every pass, including reflections.
+                const surface = levels[owners.get(mi)?.level];
+                const ranges = surface ?? depth ?? facing;
+                const start = ranges?.start ?? 0;
+                const end = surface ? (surface === low ? length : midEnd) : nearEnd;
+                const count = end - start;
+                if (view === camera.camera) {
+                    tracked = test && test.eye(view);
+                    if (!surface && depth && geometry.fullDepth) {
+                        colour();
+                    } else {
+                        main.add(0, tracked ? ranges.cameraCount : count, 1, start);
+                        main.update(1);
+                    }
+                } else {
+                    const aligned = test && test.sun(view);
+                    shadow.add(0, aligned ? ranges.sunCount : count, 1, start + (aligned ? ranges.sunStart : 0));
+                    shadow.update(1);
+                }
+                return true;
+            };
+        }
+    };
+    return geometry;
+}
+
+function facingTest(mi, { center, half, light, tolerance }) {
     const box = new pc.BoundingBox(new pc.Vec3(center), new pc.Vec3(half));
-    const light = new pc.Vec3(ranges.light);
-    const full = mi.mesh.primitive[0].count;
-    const main = mi.setMultiDraw(camera, 1);
-    const shadow = mi.setMultiDraw(null, 1);
-    const visible = mi.isVisibleFunc;
+    const direction = new pc.Vec3(light);
     const inverse = new pc.Mat4();
     const local = new pc.Vec3();
-    mi.isVisibleFunc = (view) => {
-        if (!visible(view)) return false;
-        inverse.invert(mi.node.getWorldTransform());
-        const eye = view === camera.camera;
-        const cmd = eye ? main : shadow;
-        if (eye) {
-            inverse.transformPoint(view.node.getPosition(), local);
-            cmd.add(0, box.containsPoint(local) ? cameraCount : full, 1, 0);
-        } else {
-            inverse.transformVector(view.node.forward, local);
-            const aligned = view.projection === pc.PROJECTION_ORTHOGRAPHIC && local.add(light).lengthSq() < tolerance * tolerance;
-            cmd.add(0, aligned ? sunCount : full, 1, aligned ? sunStart : 0);
+    return {
+        eye(view) {
+            inverse.invert(mi.node.getWorldTransform()).transformPoint(view.node.getPosition(), local);
+            return box.containsPoint(local);
+        },
+        sun(view) {
+            if (view.projection !== pc.PROJECTION_ORTHOGRAPHIC) return false;
+            inverse.invert(mi.node.getWorldTransform()).transformVector(view.node.forward, local);
+            return local.add(direction).lengthSq() < tolerance * tolerance;
         }
-        cmd.update(1);
-        return true;
     };
 }
