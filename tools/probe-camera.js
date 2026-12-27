@@ -1,4 +1,6 @@
-import * as pc from 'playcanvas';
+import {
+    ASPECT_MANUAL, Color, LAYERID_WORLD, PIXELFORMAT_RGBA8, RenderTarget, Texture, Vec3, math
+} from 'playcanvas';
 import { app, node, sun } from '../src/engine.js';
 import { layout } from '../src/probe-layout.js';
 
@@ -22,10 +24,10 @@ function samples(camera) {
         return [camera.forward.clone(), camera.right.clone(), camera.up.clone()];
     });
     const offsets = new Uint32Array(width * height * taps);
-    const ray = new pc.Vec3(),
-        axis = new pc.Vec3(),
-        side = new pc.Vec3(),
-        up = new pc.Vec3();
+    const ray = new Vec3(),
+        axis = new Vec3(),
+        side = new Vec3(),
+        up = new Vec3();
     let k = 0;
     for (let y = 0; y < height; y++) {
         const lat = (0.5 - (y + 0.5) / height) * Math.PI;
@@ -44,7 +46,7 @@ function samples(camera) {
                 for (let j = 1; j < 6; j++) if (ray.dot(faces[j][0]) > ray.dot(faces[f][0])) f = j;
                 const [forward, right, vertical] = faces[f];
                 const scale = 0.5 / ray.dot(forward);
-                const texel = (v) => pc.math.clamp(Math.floor(size * (0.5 + scale * ray.dot(v))), 0, size - 1);
+                const texel = (v) => math.clamp(Math.floor(size * (0.5 + scale * ray.dot(v))), 0, size - 1);
                 offsets[k++] = 4 * (f * size * size + texel(vertical) * size + texel(right));
             }
         }
@@ -101,17 +103,17 @@ export async function bake() {
     for (const e of app.root.find((e) => skip.has(e.name) || e.name.startsWith('Person') || e.camera)) e.enabled = false;
     const tiles = app.root.children.filter((e) => e.name.startsWith('Lineside '));
     const device = app.graphicsDevice;
-    const target = new pc.RenderTarget({
-        colorBuffer: new pc.Texture(device, { width: size, height: size, format: pc.PIXELFORMAT_RGBA8, mipmaps: false })
+    const target = new RenderTarget({
+        colorBuffer: new Texture(device, { width: size, height: size, format: PIXELFORMAT_RGBA8, mipmaps: false })
     });
     const camera = node('Scenery capture');
     camera.addComponent('camera', {
         fov: 90,
         nearClip: 0.15,
         farClip: 135,
-        clearColor: new pc.Color(0, 0, 0, 0),
-        layers: [pc.LAYERID_WORLD],
-        aspectRatioMode: pc.ASPECT_MANUAL,
+        clearColor: new Color(0, 0, 0, 0),
+        layers: [LAYERID_WORLD],
+        aspectRatioMode: ASPECT_MANUAL,
         aspectRatio: 1,
         renderTarget: target
     });

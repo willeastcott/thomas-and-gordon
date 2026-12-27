@@ -1,4 +1,4 @@
-import * as pc from 'playcanvas';
+import { ShaderChunks } from 'playcanvas';
 import { app, sky, sun, texture, PI, cos, sin, range } from './engine.js';
 
 // Keep the procedural scenery's random sequence intact. Only the time of
@@ -33,7 +33,7 @@ function cloudCover() {
 
 export function weather() {
     const device = app.graphicsDevice;
-    const chunks = pc.ShaderChunks.get(device);
+    const chunks = ShaderChunks.get(device);
     chunks.set(
         'lightDiffuseLambertPS',
         `

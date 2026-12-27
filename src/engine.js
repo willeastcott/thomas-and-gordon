@@ -1,4 +1,12 @@
-import * as pc from 'playcanvas';
+import {
+    AppBase, AppOptions, Asset, BLEND_NONE, BLEND_NORMAL, CLOUDTYPE_VOLUMETRIC, CULLFACE_NONE,
+    CameraComponentSystem, CameraFrame, Color, ContainerHandler, Entity, FOG_EXP2,
+    LightComponentSystem, Mesh, MeshInstance, MorphInstance, PIXELFORMAT_SRGBA8, RenderComponentSystem,
+    SEMANTIC_TANGENT, SEMANTIC_TEXCOORD0, SEMANTIC_TEXCOORD1, SHADER_PREPASS, SHADOW_PCF5_32F,
+    SPECOCC_AO, SPECOCC_NONE, ShaderChunks, ShaderPass, StandardMaterial, TONEMAP_LINEAR,
+    TONEMAP_NEUTRAL, Texture, TextureHandler, Vec3, WebglGraphicsDevice, basisInitialize,
+    calculateTangents, meshoptInitialize
+} from 'playcanvas';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { RailwaySky } from './sky.js';
 import { shadowCulling } from './shadow-culling.js';
@@ -28,19 +36,23 @@ export function withSeed(initial, build) {
         seed = saved;
     }
 }
-export const col = (h) => new pc.Color().fromString('#' + h);
+export const col = (h) => new Color().fromString('#' + h);
 export const canvas = document.querySelector('#film');
-export const app = new pc.Application(canvas, {
-    // CameraFrame already resolves the 4× MSAA scene. The canvas only
-    // receives a full-screen composite, so it needs no second MSAA buffer.
-    graphicsDeviceOptions: { antialias: false, alpha: false, powerPreference: 'high-performance' }
+export const app = new AppBase(canvas);
+const options = new AppOptions();
+// CameraFrame resolves the 4× MSAA scene before the full-screen composite.
+options.graphicsDevice = new WebglGraphicsDevice(canvas, {
+    antialias: false, alpha: false, powerPreference: 'high-performance'
 });
+options.componentSystems = [RenderComponentSystem, CameraComponentSystem, LightComponentSystem];
+options.resourceHandlers = [TextureHandler, ContainerHandler];
+app.init(options);
 app.graphicsDevice.maxPixelRatio = 2;
 // The sun, bounce and mirror fills are directional. No local
 // lights need a clustered grid, light textures or per-fragment lookup.
 app.scene.clusteredLightingEnabled = false;
 export function node(name, parent = app.root, x = 0, y = 0, z = 0) {
-    const obj = new pc.Entity(name);
+    const obj = new Entity(name);
     parent.addChild(obj);
     obj.setLocalPosition(x, y, z);
     return obj;
@@ -49,13 +61,13 @@ export function node(name, parent = app.root, x = 0, y = 0, z = 0) {
 // depth and shadow maps. Use one material to generate those programs so
 // colour textures, UV layouts, enamel and reflection chunks don't split
 // them. PlayCanvas still selects instanced transforms from the mesh.
-const depthOnly = new pc.StandardMaterial();
+const depthOnly = new StandardMaterial();
 depthOnly.useLighting = false;
 depthOnly.useSkybox = false;
-class RailwayMaterial extends pc.StandardMaterial {
+class RailwayMaterial extends StandardMaterial {
     getShaderVariant(params) {
-        if (!this.movesVertices && !this.alphaTest && !this.opacityMap && this.blendType === pc.BLEND_NONE &&
-            (params.pass === pc.SHADER_PREPASS || pc.ShaderPass.get(params.device).getByIndex(params.pass).isShadow)) {
+        if (!this.movesVertices && !this.alphaTest && !this.opacityMap && this.blendType === BLEND_NONE &&
+            (params.pass === SHADER_PREPASS || ShaderPass.get(params.device).getByIndex(params.pass).isShadow)) {
             return depthOnly.getShaderVariant(params);
         }
         return super.getShaderVariant(params);
@@ -67,7 +79,7 @@ export function paint(options = {}) {
         {
             diffuseVertexColor: true,
             vertexColorGamma: true,
-            occludeSpecular: pc.SPECOCC_AO,
+            occludeSpecular: SPECOCC_AO,
             useMetalness: true,
             metalness: 0,
             gloss: 0.19
@@ -82,10 +94,10 @@ export function texture(size, draw, height = size) {
     c.width = size;
     c.height = height;
     draw(c.getContext('2d'), size, height);
-    const tex = new pc.Texture(app.graphicsDevice, {
+    const tex = new Texture(app.graphicsDevice, {
         width: size,
         height,
-        format: pc.PIXELFORMAT_SRGBA8,
+        format: PIXELFORMAT_SRGBA8,
         mipmaps: true,
         anisotropy: 8
     });
@@ -97,22 +109,22 @@ camera.addComponent('camera', {
     nearClip: 0.85,
     farClip: 212,
     clearColor: col('c5e0ed'),
-    toneMapping: pc.TONEMAP_LINEAR
+    toneMapping: TONEMAP_LINEAR
 });
 export const geometry = bindDepthProxies(app.scene, camera.camera, mergeVehicle);
-export const frame = new pc.CameraFrame(app, camera.camera);
+export const frame = new CameraFrame(app, camera.camera);
 frame.rendering.samples = 4;
 // Steam reads the same linear depth prepass as the depth-of-field effect.
 // Request it before transparent rendering even if the blur is disabled.
 frame.rendering.sceneDepthMap = true;
 // Apply Neutral once at composition, after the HDR effects and grading.
-frame.rendering.toneMapping = pc.TONEMAP_NEUTRAL;
+frame.rendering.toneMapping = TONEMAP_NEUTRAL;
 // Full-size blur output keeps slow pans off the quarter-resolution sampling
 // grid. PlayCanvas already scales this radius with the render height.
 Object.assign(frame.dof, { enabled: true, nearBlur: false, highQuality: true });
 Object.assign(frame.grading, { enabled: true, saturation: 1.07, contrast: 0.98, brightness: 1.16 });
 Object.assign(frame.bloom, { intensity: 0.049, threshold: 0.676, blurLevel: 4 });
-app.scene.fog.type = pc.FOG_EXP2;
+app.scene.fog.type = FOG_EXP2;
 app.scene.fog.density = 0.0103;
 app.scene.skyboxIntensity = 0.53;
 app.scene.fog.color = col('c3d6da');
@@ -126,7 +138,7 @@ sun.addComponent('light', {
     shadowDistance: 54,
     shadowBias: 0.18,
     normalOffsetBias: 0.035,
-    shadowType: pc.SHADOW_PCF5_32F,
+    shadowType: SHADOW_PCF5_32F,
     numCascades: 2,
     cascadeDistribution: 0.58
 });
@@ -165,7 +177,7 @@ Object.assign(sky, {
     luminance: 0.82,
     rayleigh: 1.55,
     turbidity: 2.1,
-    cloudType: pc.CLOUDTYPE_VOLUMETRIC,
+    cloudType: CLOUDTYPE_VOLUMETRIC,
     cloudCoverage: 0.43,
     cloudResolution: 0.5,
     cloudQuality: 0.46,
@@ -185,10 +197,10 @@ const bakedMaterials = new Set();
 const shadeTyre = wheelShade(app.graphicsDevice);
 const shadeGear = gearShade(app.graphicsDevice);
 let aoEnabled = true, reflectionsEnabled = true;
-pc.meshoptInitialize({ decoder: MeshoptDecoder });
+meshoptInitialize({ decoder: MeshoptDecoder });
 // Start the transcoder alongside the opening download. PlayCanvas chooses
 // a supported GPU format and keeps the linear mip chain from each KTX2.
-pc.basisInitialize({
+basisInitialize({
     glueUrl: './basis/basis.wasm.js',
     wasmUrl: './basis/basis.wasm.wasm',
     numWorkers: 2,
@@ -242,7 +254,7 @@ async function loadLibrary(name, source, progress) {
     // Hand the decoded bytes straight to PlayCanvas. A second request
     // through a blob URL would copy the whole model again.
     return new Promise((resolve, reject) => {
-        const asset = new pc.Asset(name, 'container', { url: name + '.glb', contents }, {}, {
+        const asset = new Asset(name, 'container', { url: name + '.glb', contents }, {}, {
             image: { processAsync: name === 'Railway' ? storyImages() : undefined }
         });
         asset.once('load', () => {
@@ -276,7 +288,7 @@ function registerModels(resource) {
         const map = material.aoMap;
         if (!map) throw new Error('Missing AO texture on ' + t.name);
         map.anisotropy = 4;
-        const liveried = mesh.vertexBuffer.format.elements.some((e) => e.name === pc.SEMANTIC_TEXCOORD1);
+        const liveried = mesh.vertexBuffer.format.elements.some((e) => e.name === SEMANTIC_TEXCOORD1);
         const data = extras.get(t.name);
         // Keep the vertex animation on passenger bodies only. Scenery and
         // rigid parts use their own finishes and can share depth programs.
@@ -350,7 +362,7 @@ turnedSteel.getShaderChunks().set(
     'reflectionEnvPS',
     `
     #define addReflection addSkyReflection
-    ${pc.ShaderChunks.get(app.graphicsDevice).get('reflectionEnvPS')}
+    ${ShaderChunks.get(app.graphicsDevice).get('reflectionEnvPS')}
     #undef addReflection
     void addReflection(vec3 ray, float gloss) {
         vec3 sky = calcReflection(ray, gloss);
@@ -391,7 +403,7 @@ const eyes = paint({
     gloss: 0.79,
     reflectivity: 1.55,
     useMetalnessSpecularColor: true,
-    specular: pc.Color.WHITE.clone(),
+    specular: Color.WHITE.clone(),
     specularityFactor: 0.53
 });
 eyes.shaderChunksVersion = '2.25';
@@ -412,9 +424,9 @@ const glazing = paint({
     metalness: 0.18,
     opacity: 0.29,
     opacityFadesSpecular: false,
-    blendType: pc.BLEND_NORMAL,
+    blendType: BLEND_NORMAL,
     depthWrite: false,
-    cull: pc.CULLFACE_NONE,
+    cull: CULLFACE_NONE,
     twoSidedLighting: true
 });
 const cabGlass = glazing.clone();
@@ -422,7 +434,7 @@ const cabGlass = glazing.clone();
 // frame occludes diffuse light, but the glass still reflects the sky.
 cabGlass.diffuse = col('213842');
 cabGlass.opacity = 0.47;
-cabGlass.occludeSpecular = pc.SPECOCC_NONE;
+cabGlass.occludeSpecular = SPECOCC_NONE;
 cabGlass.reflectivity = 3.6;
 cabGlass.shaderChunksVersion = '2.25';
 surfaceReflections(app.graphicsDevice, cabGlass.getShaderChunks());
@@ -443,12 +455,12 @@ export function setSceneryReflections(enabled) {
 }
 export function draw(name, mesh, material, parent, x, y, z, shadows = true) {
     const e = node(name, parent, x, y, z);
-    const mi = new pc.MeshInstance(mesh, material, e);
+    const mi = new MeshInstance(mesh, material, e);
     if (shadows) mi.isVisibleFunc = (view) => inView(view, mi.aabb);
     if (material.visibleAt) {
         mi.isVisibleFunc = (view) => inView(view, mi.aabb) && material.visibleAt(e.getWorldTransform().data);
     }
-    if (mesh.morph) mi.morphInstance = new pc.MorphInstance(mesh.morph);
+    if (mesh.morph) mi.morphInstance = new MorphInstance(mesh.morph);
     e.addComponent('render', { meshInstances: [mi], castShadows: shadows });
     return e;
 }
@@ -529,7 +541,7 @@ export function part(name, parent, x = 0, y = 0, z = 0, rot = 0) {
     mi.setParameter('texture_aoMap', map);
     // Material IDs change as libraries load. Keep the opaque train and
     // buildings ahead of the ground, so hidden grass and ballast cost less.
-    if (material.blendType === pc.BLEND_NONE) mi.drawBucket = 128;
+    if (material.blendType === BLEND_NONE) mi.drawBucket = 128;
     if (rows) mi.setParameter('wheelRows', rows);
     if (extras?.depth || extras?.facing || extras?.medium || extras?.low) geometry.register(mi, extras);
     if (rot) e.setLocalEulerAngles(0, rot, 0);
@@ -539,9 +551,9 @@ export function part(name, parent, x = 0, y = 0, z = 0, rot = 0) {
 // Round members, including bicycle spokes and lamp brackets, share a mesh
 // with the rest of the set. Build a ring perpendicular to the member.
 export function rod(batch, from, to, radius, colour = 0x292728, top = radius, sides = 8) {
-    const axis = new pc.Vec3(...to).sub(new pc.Vec3(...from)).normalize();
-    const u = new pc.Vec3().cross(axis, Math.abs(axis.y) > 0.9 ? pc.Vec3.RIGHT : pc.Vec3.UP).normalize();
-    const v = new pc.Vec3().cross(axis, u);
+    const axis = new Vec3(...to).sub(new Vec3(...from)).normalize();
+    const u = new Vec3().cross(axis, Math.abs(axis.y) > 0.9 ? Vec3.RIGHT : Vec3.UP).normalize();
+    const v = new Vec3().cross(axis, u);
     const start = batch.p.length / 3;
     for (let i = 0; i < sides; i++) {
         const a = i * (2 * PI) / sides;
@@ -623,14 +635,14 @@ export class Batch {
         }
     }
     mesh(tangents = false, centres = null) {
-        const mesh = new pc.Mesh(app.graphicsDevice);
+        const mesh = new Mesh(app.graphicsDevice);
         mesh.setPositions(this.p);
         mesh.setNormals(this.n);
         mesh.setColors32(new Uint8Array(this.c));
-        if (centres) mesh.setVertexStream(pc.SEMANTIC_TEXCOORD0, centres, 3);
+        if (centres) mesh.setVertexStream(SEMANTIC_TEXCOORD0, centres, 3);
         else mesh.setUvs(0, this.uv);
         if (tangents)
-            mesh.setVertexStream(pc.SEMANTIC_TANGENT, pc.calculateTangents(this.p, this.n, this.uv, this.f), 4);
+            mesh.setVertexStream(SEMANTIC_TANGENT, calculateTangents(this.p, this.n, this.uv, this.f), 4);
         mesh.setIndices(this.f);
         mesh.update();
         return mesh;

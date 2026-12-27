@@ -1,4 +1,4 @@
-import * as pc from 'playcanvas';
+import { ShaderChunks } from 'playcanvas';
 import { app, Batch, draw, matte, paint, range, texture, withSeed, random } from './engine.js';
 import { branchX, pointsZ, railX, sidingX, clearTime, forwardTime } from './siding.js';
 import { bend } from './curve.js';
@@ -79,7 +79,7 @@ polished.getShaderChunks().set('endPS', `
         vec3 peak = max(vec3(0.0), dReflection.rgb - 0.28);
         dReflection.rgb += peak / (1.0 + peak * 3.2) - peak;
     #endif
-    ${pc.ShaderChunks.get(app.graphicsDevice).get('endPS')}
+    ${ShaderChunks.get(app.graphicsDevice).get('endPS')}
 `);
 polished.update();
 

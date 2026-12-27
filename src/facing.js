@@ -1,4 +1,7 @@
-import * as pc from 'playcanvas';
+import {
+    BoundingBox, CULLFACE_BACK, EVENT_PRERENDER_LAYER, LAYERID_WORLD, Mat4, PROJECTION_ORTHOGRAPHIC,
+    Vec3
+} from 'playcanvas';
 
 // One index range per pass, including on browsers without WEBGL_multi_draw.
 // CameraFrame's depth prepass uses the main camera's culled list first.
@@ -7,8 +10,8 @@ import * as pc from 'playcanvas';
 export function bindDepthProxies(scene, camera, mergeVehicle) {
     const surfaces = [];
     const owners = new WeakMap();
-    scene.on(pc.EVENT_PRERENDER_LAYER, (view, layer, transparent) => {
-        if (view === camera && layer.id === pc.LAYERID_WORLD && !transparent) {
+    scene.on(EVENT_PRERENDER_LAYER, (view, layer, transparent) => {
+        if (view === camera && layer.id === LAYERID_WORLD && !transparent) {
             for (const surface of surfaces) surface();
         }
     });
@@ -33,7 +36,7 @@ export function bindDepthProxies(scene, camera, mergeVehicle) {
             const main = mi.setMultiDraw(camera, 1);
             const shadow = mi.setMultiDraw(null, 1);
             const visible = mi.isVisibleFunc;
-            const test = facing && mi.material.cull === pc.CULLFACE_BACK ? facingTest(mi, facing) : null;
+            const test = facing && mi.material.cull === CULLFACE_BACK ? facingTest(mi, facing) : null;
             let tracked = false;
 
             function colour() {
@@ -72,17 +75,17 @@ export function bindDepthProxies(scene, camera, mergeVehicle) {
 }
 
 function facingTest(mi, { center, half, light, tolerance }) {
-    const box = new pc.BoundingBox(new pc.Vec3(center), new pc.Vec3(half));
-    const direction = new pc.Vec3(light);
-    const inverse = new pc.Mat4();
-    const local = new pc.Vec3();
+    const box = new BoundingBox(new Vec3(center), new Vec3(half));
+    const direction = new Vec3(light);
+    const inverse = new Mat4();
+    const local = new Vec3();
     return {
         eye(view) {
             inverse.invert(mi.node.getWorldTransform()).transformPoint(view.node.getPosition(), local);
             return box.containsPoint(local);
         },
         sun(view) {
-            if (view.projection !== pc.PROJECTION_ORTHOGRAPHIC) return false;
+            if (view.projection !== PROJECTION_ORTHOGRAPHIC) return false;
             inverse.invert(mi.node.getWorldTransform()).transformVector(view.node.forward, local);
             return local.add(direction).lengthSq() < tolerance * tolerance;
         }

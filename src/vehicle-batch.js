@@ -1,4 +1,7 @@
-import * as pc from 'playcanvas';
+import {
+    INDEXFORMAT_UINT32, Mesh, SEMANTIC_COLOR, SEMANTIC_NORMAL, SEMANTIC_TEXCOORD0, SEMANTIC_TEXCOORD1,
+    SEMANTIC_TEXCOORD2, TYPE_INT16, TYPE_UINT16, TYPE_UINT8, Vec3, VertexIterator
+} from 'playcanvas';
 import { tyreCode } from './wheel-shade.js';
 
 // The low tier uses one transform per rigid part. Keep the existing pivot
@@ -9,7 +12,7 @@ export function vehicleFinish(enamel) {
     const material = enamel.clone();
     material.movesVertices = true;
     material.setDefine('BATCH', true);
-    material.setAttribute('vehicleSlot', pc.SEMANTIC_TEXCOORD2);
+    material.setAttribute('vehicleSlot', SEMANTIC_TEXCOORD2);
     material.getShaderChunks().set('skinBatchVS', `
         attribute vec2 vehicleSlot;
         uniform mat4 vehiclePose[${capacity}];
@@ -28,7 +31,7 @@ function combine(device, sources, tiles) {
     const ranges = sources.map(({ mesh, extras }) => {
         const start = extras?.low?.start ?? extras?.medium?.start ?? 0;
         const buffer = mesh.indexBuffer[0];
-        const Type = buffer.getFormat() === pc.INDEXFORMAT_UINT32 ? Uint32Array : Uint16Array;
+        const Type = buffer.getFormat() === INDEXFORMAT_UINT32 ? Uint32Array : Uint16Array;
         return new Type(buffer.lock()).subarray(start, mesh.primitive[0].count);
     });
     const length = ranges.reduce((sum, range) => sum + range.length, 0);
@@ -43,7 +46,7 @@ function combine(device, sources, tiles) {
     let count = 0, cursor = 0;
     for (const [slot, { mesh, material, name, rows }] of sources.entries()) {
         const [u, v, w, h] = tiles[name];
-        const { POSITION: p, NORMAL: n, COLOR: c, TEXCOORD0: ao, TEXCOORD1: paint } = new pc.VertexIterator(mesh.vertexBuffer).element;
+        const { POSITION: p, NORMAL: n, COLOR: c, TEXCOORD0: ao, TEXCOORD1: paint } = new VertexIterator(mesh.vertexBuffer).element;
         const remap = new Uint32Array(mesh.vertexBuffer.numVertices);
         for (const index of ranges[slot]) {
             if (!remap[index]) {
@@ -67,13 +70,13 @@ function combine(device, sources, tiles) {
         }
     }
     if (count > 65535 || sources.length > capacity) throw Error('Vehicle exceeds batch capacity');
-    const mesh = new pc.Mesh(device);
+    const mesh = new Mesh(device);
     mesh.setPositions(positions, 3, count);
-    mesh.setVertexStream(pc.SEMANTIC_NORMAL, normals, 4, count, pc.TYPE_INT16, true);
-    mesh.setVertexStream(pc.SEMANTIC_COLOR, colors, 4, count, pc.TYPE_UINT8, true);
-    mesh.setVertexStream(pc.SEMANTIC_TEXCOORD0, uv, 2, count, pc.TYPE_UINT16, true);
-    mesh.setVertexStream(pc.SEMANTIC_TEXCOORD1, finish, 2, count, pc.TYPE_UINT16, true);
-    mesh.setVertexStream(pc.SEMANTIC_TEXCOORD2, slots, 4, count, pc.TYPE_UINT8, true);
+    mesh.setVertexStream(SEMANTIC_NORMAL, normals, 4, count, TYPE_INT16, true);
+    mesh.setVertexStream(SEMANTIC_COLOR, colors, 4, count, TYPE_UINT8, true);
+    mesh.setVertexStream(SEMANTIC_TEXCOORD0, uv, 2, count, TYPE_UINT16, true);
+    mesh.setVertexStream(SEMANTIC_TEXCOORD1, finish, 2, count, TYPE_UINT16, true);
+    mesh.setVertexStream(SEMANTIC_TEXCOORD2, slots, 4, count, TYPE_UINT8, true);
     mesh.setIndices(indices);
     mesh.update();
     return mesh;
@@ -87,6 +90,6 @@ export function registerVehicles(device, resource, models, material) {
     for (const [vehicle, parts] of Object.entries(vehicles)) {
         const sources = parts.map(name => ({ name, ...models.get(name) }));
         const mesh = combine(device, sources, tiles);
-        models.set('Distant ' + vehicle, { mesh, material, map, pivot: pc.Vec3.ZERO, extras: { parts } });
+        models.set('Distant ' + vehicle, { mesh, material, map, pivot: Vec3.ZERO, extras: { parts } });
     }
 }

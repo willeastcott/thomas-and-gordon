@@ -109,6 +109,8 @@ The [viaduct](../src/viaduct.js) is a separate set. The track, train, exhaust an
 
 ### Mobile rendering
 
+The [player](../src/engine.js) initialises PlayCanvas `AppBase` with a WebGL 2 device, the render, camera and light component systems, and the texture and container handlers. The browser handles narration, input and playback controls. Use named PlayCanvas imports and register any new systems or handlers in the same initialisation block.
+
 Append `?stats` to the player URL to see rendered frames per second and the canvas dimensions. The counter updates once a second during playback and resets on pause, seek or tab switch. Compare the same stretch in the same orientation. The platform at 3:09 and the departure at 3:33 put the most passengers on screen. The 2× pixel cap gives a 393 × 852 CSS viewport a 786 × 442 picture, rising to 1398 × 786 in landscape. CameraFrame resolves 4× MSAA before the final full-screen composite.
 
 Depth of field keeps the full-resolution blur output in both orientations. At up to 810 pixels high the filter uses 51 samples per pixel, down from 91 on larger canvases. Run `npm run test:dof -- --phone` to compare the two filters during camera motion in landscape. Add `--portrait` for the smaller picture.

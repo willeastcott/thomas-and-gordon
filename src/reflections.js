@@ -1,4 +1,4 @@
-import * as pc from 'playcanvas';
+import { FILTER_LINEAR, PIXELFORMAT_SRGBA8, ShaderChunks, Texture } from 'playcanvas';
 import { layout } from './probe-layout.js';
 import { shedFrontZ, turntableZ } from './buffers.js';
 
@@ -13,14 +13,14 @@ export async function loadProbes(device) {
     if (image.width !== tileWidth * columns || image.height !== tileHeight * rows) {
         throw Error('Rebake the scenery probes for the current layout');
     }
-    const atlas = new pc.Texture(device, {
+    const atlas = new Texture(device, {
         name: 'Lineside reflections',
         width: image.width,
         height: image.height,
-        format: pc.PIXELFORMAT_SRGBA8,
+        format: PIXELFORMAT_SRGBA8,
         mipmaps: false,
-        minFilter: pc.FILTER_LINEAR,
-        magFilter: pc.FILTER_LINEAR
+        minFilter: FILTER_LINEAR,
+        magFilter: FILTER_LINEAR
     });
     atlas.setSource(image);
     return atlas;
@@ -29,7 +29,7 @@ export async function loadProbes(device) {
 function scenerySampler(device) {
     return `
         #define addReflection addSkyReflection
-        ${pc.ShaderChunks.get(device).get('reflectionEnvPS')}
+        ${ShaderChunks.get(device).get('reflectionEnvPS')}
         #undef addReflection
         uniform sampler2D sceneryAtlas;
         uniform float sceneryStrength;

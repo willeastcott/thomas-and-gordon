@@ -1,4 +1,7 @@
-import * as pc from 'playcanvas';
+import {
+    BUFFER_DYNAMIC, BoundingBox, MeshInstance, SEMANTIC_ATTR13, SEMANTIC_ATTR8, SEMANTIC_ATTR9,
+    ShaderChunks, TYPE_FLOAT32, TYPE_UINT8, VertexBuffer, VertexFormat
+} from 'playcanvas';
 import { app, copyBakedAO, inView, node, sun } from './engine.js';
 
 // Only fixed, opaque props. Foliage still bends in the vertex shader.
@@ -27,7 +30,7 @@ function scaledNormals(material) {
                 return normalize(dNormalMatrix * getLocalNormal(vertex_normal));
             }
         #else
-            ${pc.ShaderChunks.get(app.graphicsDevice).get('normalVS')}
+            ${ShaderChunks.get(app.graphicsDevice).get('normalVS')}
         #endif
     `
     );
@@ -38,16 +41,16 @@ function instanceView(entity, source, items, views, slot, moving = false, layout
     const { mesh, material } = source;
     const device = app.graphicsDevice;
     const visibleAt = material.visibleAt;
-    const format = layout?.format ?? pc.VertexFormat.getDefaultInstancingFormat(device);
+    const format = layout?.format ?? VertexFormat.getDefaultInstancingFormat(device);
     const stride = format.size / 4;
-    const buffer = new pc.VertexBuffer(device, format, items.length, {
-        usage: pc.BUFFER_DYNAMIC
+    const buffer = new VertexBuffer(device, format, items.length, {
+        usage: BUFFER_DYNAMIC
     });
     const matrices = new Float32Array(buffer.lock());
     const attributes = layout?.fabricKey ? new Uint8Array(matrices.buffer) : matrices;
     const previous = [];
-    const bounds = new pc.BoundingBox();
-    const batch = new pc.MeshInstance(mesh, material, entity);
+    const bounds = new BoundingBox();
+    const batch = new MeshInstance(mesh, material, entity);
     copyBakedAO(source, batch);
     if (layout?.fabricKey) batch.setParameter('fabricKey', layout.fabricKey(mesh));
     batch.setInstancing(buffer, true);
@@ -109,15 +112,15 @@ function viewSlots() {
 // pair of angles, the limb batches add fabric and skin (or shoe) colours.
 function instanceFormat(attributes) {
     const device = app.graphicsDevice;
-    const matrix = pc.VertexFormat.getDefaultInstancingFormat(device).elements.map(e => ({
+    const matrix = VertexFormat.getDefaultInstancingFormat(device).elements.map(e => ({
         semantic: e.name, components: e.numComponents, type: e.dataType
     }));
-    return new pc.VertexFormat(device, [...matrix, ...attributes]);
+    return new VertexFormat(device, [...matrix, ...attributes]);
 }
 
 function passengerLayout() {
     return {
-        format: instanceFormat([{ semantic: pc.SEMANTIC_ATTR13, components: 2, type: pc.TYPE_FLOAT32 }]),
+        format: instanceFormat([{ semantic: SEMANTIC_ATTR13, components: 2, type: TYPE_FLOAT32 }]),
         write(data, offset, part) {
             data[offset] = part.getParameter('headTurn')?.data ?? 0;
             data[offset + 1] = part.getParameter('hemSwing')?.data ?? 0;
@@ -144,8 +147,8 @@ function limbLayout(limbs) {
         }
         palettes.set(part.mesh, new Uint8Array(palette));
     }
-    material.setAttribute('fabric', pc.SEMANTIC_ATTR8);
-    material.setAttribute('trim', pc.SEMANTIC_ATTR9);
+    material.setAttribute('fabric', SEMANTIC_ATTR8);
+    material.setAttribute('trim', SEMANTIC_ATTR9);
     material.shaderChunksVersion = '2.25';
     const chunks = material.getShaderChunks();
     chunks.set('litUserDeclarationVS', `
@@ -164,8 +167,8 @@ function limbLayout(limbs) {
     material.update();
     return {
         fabricKey: mesh => Float32Array.from(palettes.get(mesh).subarray(0, 3), c => c / 255),
-        format: instanceFormat([pc.SEMANTIC_ATTR8, pc.SEMANTIC_ATTR9].map(semantic => ({
-            semantic, components: 4, type: pc.TYPE_UINT8, normalize: true
+        format: instanceFormat([SEMANTIC_ATTR8, SEMANTIC_ATTR9].map(semantic => ({
+            semantic, components: 4, type: TYPE_UINT8, normalize: true
         }))),
         write(data, offset, part) {
             data.set(palettes.get(part.mesh), offset * 4);

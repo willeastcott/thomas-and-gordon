@@ -1,4 +1,4 @@
-import * as pc from 'playcanvas';
+import { ADDRESS_CLAMP_TO_EDGE, Color, Layer, PIXELFORMAT_SRGBA8, RenderTarget, Texture } from 'playcanvas';
 import { app, Batch, camera, col, draw, node, paint, part, PI, cos, sin, random, rod, texture, sun, withSeed } from './engine.js';
 import { figure } from './people.js';
 import { opening, inValley, nextMorning, clockInsert } from './direction.js';
@@ -15,7 +15,7 @@ const tau = PI * 2;
 export function waterReflection(set, scenery, {
     x, y, width, depth, near = 25, far, name, material, resolution = 512, clearColor = col('8091a6'), azimuth = -47
 }) {
-    const layer = new pc.Layer({ name: name + ' reflection' });
+    const layer = new Layer({ name: name + ' reflection' });
     app.scene.layers.pushOpaque(layer);
     for (const component of scenery) {
         component.layers = [...component.layers, layer.id];
@@ -25,13 +25,13 @@ export function waterReflection(set, scenery, {
     fill.setEulerAngles(56, azimuth, 0);
     const mirror = node(name + ' camera', set);
     mirror.enabled = false;
-    const image = new pc.Texture(app.graphicsDevice, {
-        name: name + ' reflection', width: resolution, height: resolution * 9 / 16, format: pc.PIXELFORMAT_SRGBA8,
-        mipmaps: false, addressU: pc.ADDRESS_CLAMP_TO_EDGE, addressV: pc.ADDRESS_CLAMP_TO_EDGE
+    const image = new Texture(app.graphicsDevice, {
+        name: name + ' reflection', width: resolution, height: resolution * 9 / 16, format: PIXELFORMAT_SRGBA8,
+        mipmaps: false, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE
     });
     mirror.addComponent('camera', {
         priority: -6, layers: [layer.id], clearColor, nearClip: near, farClip: far,
-        renderTarget: new pc.RenderTarget({ colorBuffer: image, depth: true })
+        renderTarget: new RenderTarget({ colorBuffer: image, depth: true })
     });
     const water = new Batch();
     water.box(x, y - 0.05, 0, width, 0.1, depth, 0x11202b);
@@ -52,7 +52,7 @@ function millPond(set, grass, leaf, woodland) {
     const { scenery, material, water } = shoreline(set, grass, leaf, woodland);
     const reflect = waterReflection(set, [...mill.findComponents('render'), ...scenery], {
         x: -125, y: water, width: 80, depth: 115, near: 8, far: 90, name: 'Pond', material,
-        resolution: 896, clearColor: new pc.Color(0, 0, 0, 0), azimuth: opening.millAzimuth
+        resolution: 896, clearColor: new Color(0, 0, 0, 0), azimuth: opening.millAzimuth
     });
     return (t) => {
         // The reference advances a quarter turn in 55 frames at 25 fps.

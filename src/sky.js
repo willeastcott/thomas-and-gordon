@@ -1,21 +1,21 @@
-import * as pc from 'playcanvas';
+import { DynamicSkyEffect, FRAMERESOURCE_PREPASSDEPTH, ShaderChunks } from 'playcanvas';
 
 // Drive cloud drift from the recording so replay, pause and seeking agree.
-export class RailwaySky extends pc.DynamicSkyEffect {
+export class RailwaySky extends DynamicSkyEffect {
     seconds = 0;
     previous = 0;
 
     constructor(device) {
         super(device);
         if (!device.textureFloatRenderable) return;
-        const chunks = pc.ShaderChunks.get(device);
+        const chunks = ShaderChunks.get(device);
         // Only skip the expensive view-dependent march, never sky lighting.
         // Look beyond the upsampling filter on all four sides. Keep the
         // original shading at depth discontinuities and on distant scenery.
         const cloud = chunks.get('dynamicSkyCloudBufferPS');
         const main = 'void main(void) {';
         if (!cloud?.includes(main)) return;
-        this.requires.push(pc.FRAMERESOURCE_PREPASSDEPTH);
+        this.requires.push(FRAMERESOURCE_PREPASSDEPTH);
         chunks.set('dynamicSkyCloudBufferPS', `
             uniform highp sampler2D opaqueDepth;
             bool coveredByScenery(vec2 uv) {

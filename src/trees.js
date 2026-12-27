@@ -1,4 +1,4 @@
-import * as pc from 'playcanvas';
+import { CULLFACE_NONE, Vec3 } from 'playcanvas';
 import { Batch, camera, cos, draw, paint, PI, random, rod, sin, texture } from './engine.js';
 import { sway } from './weather.js';
 
@@ -48,15 +48,15 @@ function leafSprays() {
     // The cards face many directions. Keep grazing-angle samples cheap.
     atlas.anisotropy = 2;
     return sway(paint({ diffuseMap: atlas, opacityMap: atlas, opacityMapChannel: 'a', alphaTest: 0.32,
-        cull: pc.CULLFACE_NONE, gloss: 0.06 }));
+        cull: CULLFACE_NONE, gloss: 0.06 }));
 }
 
 // Open the sprays out around a shoot in three dimensions. Vary normals from
 // the dark inner branches to the sunlit edges, independent of the plane angle.
 function spray(batch, start, end, size, colour, light) {
     const axis = end.clone().sub(start).normalize();
-    const right = new pc.Vec3().cross(axis, Math.abs(axis.y) < 0.95 ? pc.Vec3.UP : pc.Vec3.RIGHT).normalize();
-    const side = new pc.Vec3().cross(axis, right);
+    const right = new Vec3().cross(axis, Math.abs(axis.y) < 0.95 ? Vec3.UP : Vec3.RIGHT).normalize();
+    const side = new Vec3().cross(axis, right);
     const roll = random(0, PI * 2);
     right.mulScalar(cos(roll)).addScaled(side, sin(roll));
     const u = random() < 0.5 ? 0 : 0.5;
@@ -64,7 +64,7 @@ function spray(batch, start, end, size, colour, light) {
     for (const tip of [0, 1]) {
         for (const sign of [-1, 1]) {
             const p = (tip ? end : start).clone().addScaled(right, size * sign);
-            const n = new pc.Vec3(0, 0.86, 0).addScaled(axis, 0.53).addScaled(right, sign * 0.49).normalize();
+            const n = new Vec3(0, 0.86, 0).addScaled(axis, 0.53).addScaled(right, sign * 0.49).normalize();
             batch.vertex(p.x, p.y, p.z, n.x, n.y, n.z, colour, light * (tip ? 1.25 : 0.65),
                 u + (sign < 0 ? 0.002 : 0.498), tip ? 0.004 : 0.996);
         }
@@ -79,7 +79,7 @@ function crownMesh(colour) {
     for (let i = 0; i < 72; i++) {
         const a = i * 2.4, y = 1.38 * (i / 72) - 0.39;
         const r = Math.sqrt(1 - y * y);
-        const dir = new pc.Vec3(r * cos(a), y, r * sin(a));
+        const dir = new Vec3(r * cos(a), y, r * sin(a));
         const start = dir.clone().mulScalar(0.33);
         const end = dir.mulScalar(random(0.85, 1.22));
         end.y += 0.12;
@@ -100,8 +100,8 @@ function shrubs(wild = false) {
         for (let i = 0; i < 22; i++) {
             const a = i * 2.4, y = (i + 1) / 22, r = width * Math.sqrt(1 - y * y);
             const reach = 1.39 * r * cos(a);
-            const root = new pc.Vec3(x + reach * 0.38, base + 0.42 * height * y - 0.16, z);
-            const end = new pc.Vec3(x + reach, base + height * y + random(-0.06, 0.19), z + r * sin(a));
+            const root = new Vec3(x + reach * 0.38, base + 0.42 * height * y - 0.16, z);
+            const end = new Vec3(x + reach, base + height * y + random(-0.06, 0.19), z + r * sin(a));
             spray(tips, root, end, width * random(0.42, 0.74), colours[j % 4], random(0.88, 1.16));
             if (i % 6 === 3) {
                 const cx = wild ? x + reach * 0.85 : end.x * 0.85, cy = base + (end.y - base) * 0.84;
@@ -115,8 +115,8 @@ function shrubs(wild = false) {
             for (let i = 0; i < 10; i++) {
                 const a = i * 0.31 - 1.4;
                 const dx = -width * cos(a), dz = width * sin(a);
-                const stem = new pc.Vec3(x + dx * 0.58, base + height * 0.71, z + dz * 0.73);
-                const tip = new pc.Vec3(x + dx * 1.26, base + random(-0.1, 0.42) * height, z + dz * 1.38);
+                const stem = new Vec3(x + dx * 0.58, base + height * 0.71, z + dz * 0.73);
+                const tip = new Vec3(x + dx * 1.26, base + random(-0.1, 0.42) * height, z + dz * 1.38);
                 spray(tips, stem, tip, width * 0.52, colours[j % 4], random(0.82, 1.15));
             }
         }
@@ -161,22 +161,22 @@ export function createWoodland(bark) {
     const branch = (b, from, to, w, tip) => rod(b, [from.x, from.y, from.z], [to.x, to.y, to.z], w, 0x513f30, tip, 5);
     function elm(colour) {
         const wood = new Batch(), crown = new Batch(), twigs = new Batch(), centres = [];
-        const trunk = new pc.Vec3(random(-0.4, 0.4), 4.9, random(-0.3, 0.3));
-        branch(wood, new pc.Vec3(0, -0.1, 0), trunk, 0.37, 0.13);
+        const trunk = new Vec3(random(-0.4, 0.4), 4.9, random(-0.3, 0.3));
+        branch(wood, new Vec3(0, -0.1, 0), trunk, 0.37, 0.13);
         for (let i = 0; i < 20; i++) {
             const t = i / 20, a = i * 2.4;
             const r = random(2.1, 3.43) * Math.sqrt(1 - t * t);
-            const fork = new pc.Vec3(r * cos(a), 3.1 + t * 4.2 + random(-0.57, 0.49), r * sin(a));
+            const fork = new Vec3(r * cos(a), 3.1 + t * 4.2 + random(-0.57, 0.49), r * sin(a));
             const base = trunk.clone().mulScalar(0.31 + t * 0.68);
             branch(wood, base, fork, 0.133, 0.048);
             for (let j = -1; j <= 1; j++) {
                 const angle = a + j * 1.17;
-                const end = fork.clone().add(new pc.Vec3(0.94 * cos(angle), random(0.05, 1.3), 0.94 * sin(angle)));
+                const end = fork.clone().add(new Vec3(0.94 * cos(angle), random(0.05, 1.3), 0.94 * sin(angle)));
                 branch(twigs, fork, end, 0.05, 0.013);
                 while (centres.length < twigs.p.length) centres.push(fork.x, fork.y, fork.z, end.x, end.y, end.z);
                 for (let k = 0; k < 5; k++) {
                     const d = angle + k * 2.4;
-                    const dest = end.clone().add(new pc.Vec3(1.37 * cos(d), random(-1.06, 1.84), 1.37 * sin(d)));
+                    const dest = end.clone().add(new Vec3(1.37 * cos(d), random(-1.06, 1.84), 1.37 * sin(d)));
                     spray(crown, end, dest, random(0.91, 1.37), colour, random(0.81, 1.24) + t * 0.23);
                 }
             }
@@ -222,15 +222,15 @@ export function createWoodland(bark) {
     }
     function bough(parent, x, y, z, direction, length) {
         const wood = new Batch(), crown = new Batch();
-        const base = new pc.Vec3(x, y, z);
-        const tip = new pc.Vec3(x + direction * length, y + 1.4, z - 1.2);
+        const base = new Vec3(x, y, z);
+        const tip = new Vec3(x + direction * length, y + 1.4, z - 1.2);
         branch(wood, base, tip, 0.17, 0.036);
         for (let i = 0; i < 19; i++) {
-            const root = new pc.Vec3().lerp(base, tip, i / 19);
-            const fork = root.clone().add(new pc.Vec3(direction * random(0.3, 1.12), random(-1.2, 0.94), random(-1.28, 1.1)));
+            const root = new Vec3().lerp(base, tip, i / 19);
+            const fork = root.clone().add(new Vec3(direction * random(0.3, 1.12), random(-1.2, 0.94), random(-1.28, 1.1)));
             branch(wood, root, fork, 0.045, 0.012);
             for (let j = 0; j < 5; j++) {
-                const end = fork.clone().add(new pc.Vec3(direction * random(0.12, 1.26), random(-1.1, 0.98), random(-0.87, 0.91)));
+                const end = fork.clone().add(new Vec3(direction * random(0.12, 1.26), random(-1.1, 0.98), random(-0.87, 0.91)));
                 spray(crown, fork, end, 0.77, j % 2 ? 0x838752 : 0x64713b, random(0.74, 1.22));
             }
         }

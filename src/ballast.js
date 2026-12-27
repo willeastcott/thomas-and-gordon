@@ -1,4 +1,4 @@
-import * as pc from 'playcanvas';
+import { ADDRESS_REPEAT, BoundingBox, PIXELFORMAT_RGBA8, PIXELFORMAT_SRGBA8, Texture } from 'playcanvas';
 import { app, paint, draw, Batch, abs, clamp, cos, sin, PI, range } from './engine.js';
 import { turnoutZ, railX } from './siding.js';
 
@@ -47,19 +47,19 @@ function crushedStone(random) {
         }
     }
     function map(name, format) {
-        return new pc.Texture(app.graphicsDevice, {
+        return new Texture(app.graphicsDevice, {
             name,
             width: size,
             height: size,
             format,
             mipmaps: true,
             anisotropy: 8,
-            addressU: pc.ADDRESS_REPEAT,
-            addressV: pc.ADDRESS_REPEAT
+            addressU: ADDRESS_REPEAT,
+            addressV: ADDRESS_REPEAT
         });
     }
-    const diffuseMap = map('Granite and cinders', pc.PIXELFORMAT_SRGBA8);
-    const normalMap = map('Fracture planes', pc.PIXELFORMAT_RGBA8);
+    const diffuseMap = map('Granite and cinders', PIXELFORMAT_SRGBA8);
+    const normalMap = map('Fracture planes', PIXELFORMAT_RGBA8);
     const diffuse = diffuseMap.lock(),
         normal = normalMap.lock();
     for (let y = 0; y < size; y++) {
@@ -243,7 +243,7 @@ function graniteMaterial() {
 function clipBed(entity, offsets, reach = Infinity) {
     const mi = entity.render.meshInstances[0];
     const cmd = mi.setMultiDraw(null, 1);
-    const cell = new pc.BoundingBox();
+    const cell = new BoundingBox();
     mi.isVisibleFunc = (view) => {
         if (!view.frustum.containsAabb(mi.aabb)) return false;
         cell.copy(mi.aabb);

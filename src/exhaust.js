@@ -1,4 +1,4 @@
-import * as pc from 'playcanvas';
+import { Vec3 } from 'playcanvas';
 import { opening, crossing, alongside } from './direction.js';
 import { breezeTime } from './weather.js';
 import { cylinderDrain, drivingRadius, thomas, crankPhase } from './motion.js';
@@ -125,8 +125,8 @@ function vent(p, s, h) {
 
 export function exhaust(tag, body, release) {
     const big = tag === 'G';
-    const lip = new pc.Vec3(0, big ? 4.911 : 4.769, big ? 4.85 : 2.125);
-    const centre = new pc.Vec3();
+    const lip = new Vec3(0, big ? 4.911 : 4.769, big ? 4.85 : 2.125);
+    const centre = new Vec3();
     const mouth = new Float32Array([0, 0, 0, big ? 0.251 : 0.195]);
     const parcels = [];
     // Each outlet has a ring of fixed emission times. A seek reconstructs
@@ -141,15 +141,15 @@ export function exhaust(tag, body, release) {
     for (const side of [-1, 1]) {
         if (big) {
             const { lateral, height, forward } = cylinderDrain;
-            stream(new pc.Vec3(side * lateral, height, forward), 1, 10, 18, vent);
-            stream(new pc.Vec3(side * lateral, height, 3.56), 3, 10, 18, vent);
+            stream(new Vec3(side * lateral, height, forward), 1, 10, 18, vent);
+            stream(new Vec3(side * lateral, height, 3.56), 3, 10, 18, vent);
         } else {
-            stream(new pc.Vec3(side * 1.37, 0.56, 1.97), 1, 10, 18, vent);
+            stream(new Vec3(side * 1.37, 0.56, 1.97), 1, 10, 18, vent);
             const { lateral, height, aft } = thomas.whistle;
-            stream(new pc.Vec3(side * lateral, height, -aft), 2, 30, 36, whistle);
+            stream(new Vec3(side * lateral, height, -aft), 2, 30, 36, whistle);
         }
     }
-    if (big) stream(new pc.Vec3(0, 4.605, -3.192), 2, 40, 48, whistle);
+    if (big) stream(new Vec3(0, 4.605, -3.192), 2, 40, 48, whistle);
     const drains = cylinderSteam(big);
     const combined = parcels.concat(drains.parcels);
     const draw = steamCloud(tag, combined.length, mouth);

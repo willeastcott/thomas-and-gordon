@@ -1,4 +1,4 @@
-import * as pc from 'playcanvas';
+import { BLEND_NORMAL, Mesh, StandardMaterial, calculateNormals } from 'playcanvas';
 import { app, node, draw, col, range, clamp, PI, sin, cos } from './engine.js';
 import { sidingX, drinkZ } from './siding.js';
 
@@ -20,7 +20,7 @@ const fall = (age) => age * (initialSpeed + 0.5 * gravity * age);
 // Meshes share a ring topology, with the top ring first. The falling jet,
 // impact pool and spray each use one dynamic vertex buffer.
 function rings(parent, name, material, sides, rows, count = 1) {
-    const mesh = new pc.Mesh(app.graphicsDevice);
+    const mesh = new Mesh(app.graphicsDevice);
     const indices = [];
     const positions = new Float32Array(sides * rows * count * 3);
     for (let k = 0; k < count; k++) {
@@ -36,7 +36,7 @@ function rings(parent, name, material, sides, rows, count = 1) {
     mesh.setIndices(indices);
     const update = () => {
         mesh.setPositions(positions);
-        mesh.setNormals(pc.calculateNormals(positions, indices));
+        mesh.setNormals(calculateNormals(positions, indices));
         mesh.update();
     };
     mesh.setPositions(positions);
@@ -54,7 +54,7 @@ function rings(parent, name, material, sides, rows, count = 1) {
 }
 
 function liquid(transmission, depth, gloss) {
-    const mat = new pc.StandardMaterial();
+    const mat = new StandardMaterial();
     Object.assign(mat, {
         diffuse: col('d0eef5'),
         useMetalness: true,
@@ -64,7 +64,7 @@ function liquid(transmission, depth, gloss) {
         refractionIndex: 1 / 1.333,
         useDynamicRefraction: true,
         thickness: depth,
-        blendType: pc.BLEND_NORMAL,
+        blendType: BLEND_NORMAL,
         depthWrite: false,
         opacity: 0.96
     });

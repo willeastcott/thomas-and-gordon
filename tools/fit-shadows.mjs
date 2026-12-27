@@ -6,7 +6,7 @@ import { createServer } from 'vite';
 // in magenta, before the artistic shadow intensity adjustment. Disable blur
 // so a distant shadow cannot be projected onto an unrelated surface.
 const diagnostic = `
-const chunks = pc.ShaderChunks.get(app.graphicsDevice);
+const chunks = ShaderChunks.get(app.graphicsDevice);
 chunks.set('litForwardDeclarationPS', 'float shade = 0.0;\\n' + chunks.get('litForwardDeclarationPS'));
 chunks.set('lightFunctionLightPS', chunks.get('lightFunctionLightPS').replace(
     'dAtten *= shadow;', 'if (shadow < 0.99) shade = 1.0; dAtten *= shadow;'));

@@ -1,23 +1,29 @@
-import * as pc from 'playcanvas';
+import {
+    ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, BLEND_NORMAL, BUFFER_DYNAMIC, BoundingBox, COMPOSESLOT_HDR,
+    CameraFrameEffect, Color, FILTER_LINEAR, FRAMERESOURCE_DEPTH, Layer, LayerComposition, Mesh,
+    PIXELFORMAT_RGBA8, RenderPassForward, RenderTarget, SEMANTIC_ATTR11, SEMANTIC_ATTR12,
+    SEMANTIC_ATTR14, SEMANTIC_POSITION, ShaderMaterial, TYPE_FLOAT32, Texture, Vec3, VertexBuffer,
+    VertexFormat
+} from 'playcanvas';
 import { app, camera, draw, frame, range } from './engine.js';
 
 // A small repeating 3D noise field moves with the expanding steam. Use
 // a separate random stream so this has no effect on the scenery layout.
 function turbulence() {
     const size = 48;
-    const noise = new pc.Texture(app.graphicsDevice, {
+    const noise = new Texture(app.graphicsDevice, {
         name: 'Steam turbulence',
         width: size,
         height: size,
         depth: size,
         volume: true,
-        format: pc.PIXELFORMAT_RGBA8,
+        format: PIXELFORMAT_RGBA8,
         mipmaps: false,
-        addressU: pc.ADDRESS_REPEAT,
-        addressV: pc.ADDRESS_REPEAT,
-        addressW: pc.ADDRESS_REPEAT,
-        minFilter: pc.FILTER_LINEAR,
-        magFilter: pc.FILTER_LINEAR
+        addressU: ADDRESS_REPEAT,
+        addressV: ADDRESS_REPEAT,
+        addressW: ADDRESS_REPEAT,
+        minFilter: FILTER_LINEAR,
+        magFilter: FILTER_LINEAR
     });
     let seed = 1984;
     const bytes = noise.lock();
@@ -32,22 +38,22 @@ function turbulence() {
 // A transparent plume otherwise inherits the depth of the sky behind it.
 // Draw it against the scene depth at reduced resolution, then blend it
 // over the focused scene in linear light before grading and tone mapping.
-const layer = new pc.Layer({ name: 'Exhaust' });
+const layer = new Layer({ name: 'Exhaust' });
 // The layer belongs only to the steam pass, never the main colour pass.
-const composition = new pc.LayerComposition('Steam');
+const composition = new LayerComposition('Steam');
 composition.pushTransparent(layer);
 camera.camera.layers = [...camera.camera.layers, layer.id];
-const clear = new pc.Color(0, 0, 0, 0);
-class SteamPass extends pc.RenderPassForward {
+const clear = new Color(0, 0, 0, 0);
+class SteamPass extends RenderPassForward {
     updateClears() {
         this.setClearColor(clear);
     }
 }
-class SteamEffect extends pc.CameraFrameEffect {
+class SteamEffect extends CameraFrameEffect {
     constructor(device) {
         super(device, 'steam', {
-            slot: pc.COMPOSESLOT_HDR,
-            requires: [pc.FRAMERESOURCE_DEPTH],
+            slot: COMPOSESLOT_HDR,
+            requires: [FRAMERESOURCE_DEPTH],
             glsl: `
                 uniform sampler2D steamTexture;
                 vec3 applySteam(vec3 colour, vec2 uv) {
@@ -58,12 +64,12 @@ class SteamEffect extends pc.CameraFrameEffect {
         });
     }
     createPasses(resources, passes) {
-        const colorBuffer = new pc.Texture(this.device, {
-            name: 'Steam', width: 1, height: 1, format: pc.PIXELFORMAT_RGBA8, mipmaps: false,
-            addressU: pc.ADDRESS_CLAMP_TO_EDGE, addressV: pc.ADDRESS_CLAMP_TO_EDGE,
-            minFilter: pc.FILTER_LINEAR, magFilter: pc.FILTER_LINEAR
+        const colorBuffer = new Texture(this.device, {
+            name: 'Steam', width: 1, height: 1, format: PIXELFORMAT_RGBA8, mipmaps: false,
+            addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE,
+            minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR
         });
-        this.target = new pc.RenderTarget({ colorBuffer, depth: false });
+        this.target = new RenderTarget({ colorBuffer, depth: false });
         this.pass = new SteamPass(this.device, app.scene, camera.camera);
         this.pass.init(this.target, { resizeSource: resources.depth.texture, scaleX: 0.66, scaleY: 0.66 });
         this.pass.layerComposition = composition;
@@ -174,15 +180,15 @@ const fragmentGLSL = `
 
 let sharedSteam;
 function createSteamMaterial() {
-    const material = new pc.ShaderMaterial({
+    const material = new ShaderMaterial({
         uniqueName: 'RailwaySteam',
         attributes: {
-            vertex_position: pc.SEMANTIC_POSITION,
-            parcel: pc.SEMANTIC_ATTR11, flow: pc.SEMANTIC_ATTR12, properties: pc.SEMANTIC_ATTR14
+            vertex_position: SEMANTIC_POSITION,
+            parcel: SEMANTIC_ATTR11, flow: SEMANTIC_ATTR12, properties: SEMANTIC_ATTR14
         },
         vertexGLSL, fragmentGLSL
     });
-    material.blendType = pc.BLEND_NORMAL;
+    material.blendType = BLEND_NORMAL;
     material.depthWrite = false;
     material.setParameter('turbulence', turbulence());
     return material;
@@ -192,7 +198,7 @@ function createSteamMaterial() {
 // The layout is [centre, radius], [noise origin, age], [density, outlet, soot, defocus].
 export function steamCloud(tag, capacity, mouth) {
     const device = app.graphicsDevice;
-    const mesh = new pc.Mesh(device);
+    const mesh = new Mesh(device);
     mesh.setPositions([-1,-1,0, 1,-1,0, 1,1,0, -1,1,0]);
     mesh.setIndices([0,1,2, 0,2,3]);
     mesh.update();
@@ -201,9 +207,9 @@ export function steamCloud(tag, capacity, mouth) {
     entity.render.layers = [];
     const batch = entity.render.meshInstances[0];
     batch.setParameter('chimneyMouth', mouth);
-    const format = new pc.VertexFormat(device, [pc.SEMANTIC_ATTR11, pc.SEMANTIC_ATTR12, pc.SEMANTIC_ATTR14]
-        .map(semantic => ({ semantic, components: 4, type: pc.TYPE_FLOAT32 })));
-    const buffer = new pc.VertexBuffer(device, format, capacity, { usage: pc.BUFFER_DYNAMIC });
+    const format = new VertexFormat(device, [SEMANTIC_ATTR11, SEMANTIC_ATTR12, SEMANTIC_ATTR14]
+        .map(semantic => ({ semantic, components: 4, type: TYPE_FLOAT32 })));
+    const buffer = new VertexBuffer(device, format, capacity, { usage: BUFFER_DYNAMIC });
     const data = new Float32Array(buffer.lock());
     batch.setInstancing(buffer, true);
     layer.addMeshInstances([batch]);
@@ -212,7 +218,7 @@ export function steamCloud(tag, capacity, mouth) {
         buffer.destroy();
     });
 
-    const bounds = new pc.BoundingBox(), low = new pc.Vec3(), high = new pc.Vec3();
+    const bounds = new BoundingBox(), low = new Vec3(), high = new Vec3();
     const order = [];
     return (parcels) => {
         order.length = 0;

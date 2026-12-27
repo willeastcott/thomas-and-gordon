@@ -1,4 +1,4 @@
-import * as pc from 'playcanvas';
+import { SEMANTIC_ATTR13 } from 'playcanvas';
 import { modelExtras, part, mix, range, PI, sin, cos } from './engine.js';
 import { breezeTime } from './weather.js';
 
@@ -77,7 +77,7 @@ function turnHead(material) {
     rigged.add(material);
     material.movesVertices = true;
     material.shaderChunksVersion = '2.25';
-    material.setAttribute('passengerPose', pc.SEMANTIC_ATTR13);
+    material.setAttribute('passengerPose', SEMANTIC_ATTR13);
     material.getShaderChunks().set('litUserDeclarationVS', `
         #ifdef INSTANCING
             attribute vec2 passengerPose;

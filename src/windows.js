@@ -1,11 +1,14 @@
-import * as pc from 'playcanvas';
+import {
+    ADDRESS_CLAMP_TO_EDGE, ASPECT_MANUAL, BoundingBox, Frustum, Layer, Mat4, PIXELFORMAT_SRGBA8,
+    RenderTarget, Texture, Vec4
+} from 'playcanvas';
 import { nextMorning, opening, pullingCoaches, inValley } from './direction.js';
 import { app, camera, col, node } from './engine.js';
 
 // The windows share one planar reflection on the straights. On the bend
 // each coach has its own heading, so the glass keeps its sky reflection.
 export function coachReflections() {
-    const layer = new pc.Layer({ name: 'Window scenery' });
+    const layer = new Layer({ name: 'Window scenery' });
     app.scene.layers.pushOpaque(layer);
     const scenery = new Set([
         'Station',
@@ -53,24 +56,24 @@ export function coachReflections() {
         layers: [layer.id]
     });
     fill.setEulerAngles(56, 28, 0);
-    const reflection = new pc.Texture(app.graphicsDevice, {
+    const reflection = new Texture(app.graphicsDevice, {
         name: 'Coach reflection',
         width: 512,
         height: 288,
         mipmaps: false,
-        addressU: pc.ADDRESS_CLAMP_TO_EDGE,
-        addressV: pc.ADDRESS_CLAMP_TO_EDGE,
-        format: pc.PIXELFORMAT_SRGBA8
+        addressU: ADDRESS_CLAMP_TO_EDGE,
+        addressV: ADDRESS_CLAMP_TO_EDGE,
+        format: PIXELFORMAT_SRGBA8
     });
     const mirror = node('Coach reflection');
     mirror.addComponent('camera', {
         priority: -5,
         layers: [layer.id],
-        renderTarget: new pc.RenderTarget({ colorBuffer: reflection, depth: true }),
+        renderTarget: new RenderTarget({ colorBuffer: reflection, depth: true }),
         farClip: 110,
         nearClip: 0.1,
         clearColor: col('a9d8fa'),
-        aspectRatioMode: pc.ASPECT_MANUAL
+        aspectRatioMode: ASPECT_MANUAL
     });
     const panes = new Set();
     const windows = [];
@@ -147,11 +150,11 @@ export function coachReflections() {
     };
     // The mirror also draws the crowd and buildings. Skip the entire view
     // when none of the reflective panes, including moving doors, can be seen.
-    const frustum = new pc.Frustum();
-    const projection = new pc.Mat4();
-    const view = new pc.Mat4();
-    const pane = new pc.BoundingBox();
-    const corner = new pc.Vec4();
+    const frustum = new Frustum();
+    const projection = new Mat4();
+    const view = new Mat4();
+    const pane = new BoundingBox();
+    const corner = new Vec4();
     function visibleGlass(x) {
         const { fov, nearClip, farClip } = camera.camera;
         const { width, height } = app.graphicsDevice;

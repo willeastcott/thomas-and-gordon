@@ -1,4 +1,4 @@
-import * as pc from 'playcanvas';
+import { BLEND_NORMAL, CULLFACE_NONE, Mesh } from 'playcanvas';
 import { lidAngle } from './water.js';
 import { exhaust } from './exhaust.js';
 import { opening, vehicleDetail, pullingCoaches, inDepot, reveal, runUp, nextMorning, onSiding, crossing, chaseEnd, inValley, alongside } from './direction.js';
@@ -36,9 +36,9 @@ const occluder = paint({
     opacityMap: shadowTex,
     opacityMapChannel: 'a',
     opacity: 0.91,
-    blendType: pc.BLEND_NORMAL,
+    blendType: BLEND_NORMAL,
     depthWrite: false,
-    cull: pc.CULLFACE_NONE
+    cull: CULLFACE_NONE
 });
 export function contact(parent, z, w, d, height = -0.076) {
     const e = node('Billow', parent, 0, height, z);
@@ -122,7 +122,7 @@ function separateTender(source, pivot) {
         list.push(indices[i], indices[i + 1], indices[i + 2]);
     }
     const pieces = [front, rear].map((triangles, i) => {
-        const part = new pc.Mesh(app.graphicsDevice);
+        const part = new Mesh(app.graphicsDevice);
         part.vertexBuffer = mesh.vertexBuffer;
         part.setIndices(triangles);
         part.update();

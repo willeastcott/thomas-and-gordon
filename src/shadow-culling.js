@@ -1,7 +1,7 @@
-import * as pc from 'playcanvas';
+import { BoundingBox, PROJECTION_ORTHOGRAPHIC, Plane } from 'playcanvas';
 import { bounds } from './shot-bounds.js';
 
-const box = new pc.BoundingBox();
+const box = new BoundingBox();
 export const shotShadows = new URLSearchParams(location.search).has('shotShadows');
 
 // Keep the projection scale fixed within each shot. Only the shot anchor
@@ -26,7 +26,7 @@ export function frameShadows(light, start, ox, oz) {
 // Use the actual split distances so the test follows the opening shots,
 // the lens, parallax and any overlap between the two cascades.
 export function shadowCulling(scene, { camera: lens }, { light }) {
-    const planes = Array.from({ length: 6 }, () => new pc.Plane());
+    const planes = Array.from({ length: 6 }, () => new Plane());
     const slopes = new Float64Array(6);
     let current, active, padding;
     scene.on('precull', () => { current = null; });
@@ -63,7 +63,7 @@ export function shadowCulling(scene, { camera: lens }, { light }) {
 
     return (view, bounds) => {
         if (!view.frustum.containsAabb(bounds)) return false;
-        if (view.projection !== pc.PROJECTION_ORTHOGRAPHIC) return true;
+        if (view.projection !== PROJECTION_ORTHOGRAPHIC) return true;
         if (view !== current) {
             current = view;
             active = prepare(view);

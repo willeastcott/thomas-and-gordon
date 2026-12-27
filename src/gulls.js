@@ -1,4 +1,4 @@
-import * as pc from 'playcanvas';
+import { CULLFACE_NONE } from 'playcanvas';
 import { Batch, draw, node, paint, range, sin, cos, PI, max } from './engine.js';
 import { breezeTime } from './weather.js';
 
@@ -17,7 +17,7 @@ function panel(sections) {
 }
 
 export function gulls() {
-    const feathers = paint({ cull: pc.CULLFACE_NONE, twoSidedLighting: true, gloss: 0.13 });
+    const feathers = paint({ cull: CULLFACE_NONE, twoSidedLighting: true, gloss: 0.13 });
     const white = 0xfffcf4,
         silver = 0xbfcbd0,
         ink = 0x303648;

@@ -1,14 +1,16 @@
-import * as pc from 'playcanvas';
+import {
+    ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, FILTER_LINEAR, PIXELFORMAT_RGBA8, ShaderChunks, Texture
+} from 'playcanvas';
 import atlas from './wheel-shade.json';
 
 function lookup(device, name, { width, height, rgba }, addressU) {
-    return new pc.Texture(device, {
+    return new Texture(device, {
         name, width, height, addressU,
-        format: pc.PIXELFORMAT_RGBA8,
-        addressV: pc.ADDRESS_CLAMP_TO_EDGE,
+        format: PIXELFORMAT_RGBA8,
+        addressV: ADDRESS_CLAMP_TO_EDGE,
         mipmaps: false,
-        minFilter: pc.FILTER_LINEAR,
-        magFilter: pc.FILTER_LINEAR,
+        minFilter: FILTER_LINEAR,
+        magFilter: FILTER_LINEAR,
         levels: [Uint8Array.from(atob(rgba), (c) => c.charCodeAt(0))]
     });
 }
@@ -33,8 +35,8 @@ export function tyreCode(rows, x) {
 // Each row is a circle of visibility samples around a fixed axle. The tyre
 // still has its ordinary UV bake for its own details and the rotating spokes.
 export function wheelShade(device) {
-    const visibility = lookup(device, 'Chassis and rail visibility', atlas, pc.ADDRESS_REPEAT);
-    const standardAO = pc.ShaderChunks.get(device).get('aoPS');
+    const visibility = lookup(device, 'Chassis and rail visibility', atlas, ADDRESS_REPEAT);
+    const standardAO = ShaderChunks.get(device).get('aoPS');
     return (material, batch = false) => {
         const chunks = material.getShaderChunks();
         chunks.set(
@@ -106,10 +108,10 @@ export function wheelShade(device) {
 // rotation of the individual links or Gordon's heading on the viaduct.
 export function gearShade(device) {
     const { origin, extent, inner, pitch } = atlas.gear;
-    const visibility = lookup(device, 'Valve gear visibility', atlas.gear, pc.ADDRESS_CLAMP_TO_EDGE);
+    const visibility = lookup(device, 'Valve gear visibility', atlas.gear, ADDRESS_CLAMP_TO_EDGE);
     const ao = `
         #define getAO getLinkAO
-        ${pc.ShaderChunks.get(device).get('aoPS')}
+        ${ShaderChunks.get(device).get('aoPS')}
         #undef getAO
         uniform sampler2D gearVisibility;
         uniform vec4 gearFrame;

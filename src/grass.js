@@ -1,4 +1,4 @@
-import * as pc from 'playcanvas';
+import { BoundingBox, CULLFACE_NONE } from 'playcanvas';
 import { Batch, draw, paint, texture, random, PI, cos, sin, range } from './engine.js';
 import { bladeReach, grassReach, sway } from './weather.js';
 import { knapford, wayside } from './platforms.js';
@@ -150,8 +150,8 @@ async function strip(rnd, width, count, centre = false) {
 function clipStrip(entity, offsets, platform) {
     const mi = entity.render.meshInstances[0];
     const command = mi.setMultiDraw(null, 2);
-    const cell = new pc.BoundingBox();
-    const exposed = platform && new pc.BoundingBox();
+    const cell = new BoundingBox();
+    const exposed = platform && new BoundingBox();
     const direction = Math.sign(entity.getLocalScale().z);
     mi.isVisibleFunc = (view) => {
         if (!view.frustum.containsAabb(mi.aabb)) return false;
@@ -221,7 +221,7 @@ export async function verges() {
     const middle = [await strip(rnd, 1.18, 2620, true), await strip(rnd, 1.18, 2620, true)];
     const verge = await strip(rnd, 1.55, 2560);
     const field = await strip(rnd, 6.8, 2630);
-    const grass = sway(paint({ gloss: 0.035, cull: pc.CULLFACE_NONE }), true);
+    const grass = sway(paint({ gloss: 0.035, cull: CULLFACE_NONE }), true);
     // Retain the verge sequence after replacing the first tile with the yard.
     rnd();
     rnd();

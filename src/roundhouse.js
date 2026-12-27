@@ -1,4 +1,4 @@
-import * as pc from 'playcanvas';
+import { BLEND_NORMAL, CULLFACE_NONE } from 'playcanvas';
 import { app, Batch, cos, draw, matte, node, paint, part, PI, random, range, rod, sin, texture, useScenery, withSeed } from './engine.js';
 import { shedReflections } from './reflections.js';
 import { shedFrontZ, turntableZ } from './buffers.js';
@@ -145,8 +145,8 @@ function oldGlass() {
         diffuseMap: film, diffuseMapChannel: 'ggg',
         gloss: 0.97, glossMap: film, glossMapChannel: 'r',
         opacity: 0.96, opacityMap: film, opacityMapChannel: 'a', opacityFadesSpecular: false,
-        reflectivity: 3.7, blendType: pc.BLEND_NORMAL, depthWrite: false,
-        cull: pc.CULLFACE_NONE, twoSidedLighting: true
+        reflectivity: 3.7, blendType: BLEND_NORMAL, depthWrite: false,
+        cull: CULLFACE_NONE, twoSidedLighting: true
     });
     glass.shaderChunksVersion = '2.25';
     shedReflections(app.graphicsDevice, glass.getShaderChunks());
