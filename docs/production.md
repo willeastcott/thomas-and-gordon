@@ -117,7 +117,7 @@ Depth of field keeps the full-resolution blur output in both orientations. At up
 
 For a quick comparison, open `?benchmark&fullScenery` for the original scenery and `?benchmark` for the new detail levels. Press **Run benchmark**. Each run plays the same five excerpts twice in about 31 seconds, silently, with a fixed breeze and centred camera. The first 300 ms of each excerpt are warm-up. Switching away restarts the interrupted excerpt. The result combines the frame intervals from both repetitions. Both modes use the same files, vehicle detail and shadow settings.
 
-The benchmark locks the drawing buffer to 786 × 442 even if the device rotates. Use `?benchmark=landscape` for 1398 × 786 and append `&fullScenery` for the control. Full-story playback also accepts `?stats&fixed` and `?stats&fixed=landscape`. Ordinary playback continues to follow the viewport.
+The benchmark shows live FPS every half second after warm-up and resets the counter at each cut. It locks the drawing buffer to 786 × 442 even if the device rotates. Use `?benchmark=landscape` for 1398 × 786 and append `&fullScenery` for the control. Full-story playback also accepts `?stats&fixed` and `?stats&fixed=landscape`. Ordinary playback continues to follow the viewport.
 
 [Hardware instancing](../src/instancing.js) groups repeated track sections, fences, trees and station buildings by mesh and material. Each camera and sun cascade has its own list of visible copies. Fixed scenery only needs new matrices when the selection changes. Moving coach doors keep their original pivots. The [window reflection camera](../src/windows.js) draws just the area sampled by visible panes, including moving doors. It sleeps when all the reflective surfaces are out of view.
 

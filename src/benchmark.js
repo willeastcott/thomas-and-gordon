@@ -25,7 +25,7 @@ const duration = 3.1;
 export function shotBenchmark(app, stage, canvas, render, finish) {
     const { label, display } = results(stage);
     const samples = clips.map(() => []);
-    let index, start, previous, pending, current;
+    let index, start, previous, pending, current, caption, windowStart, windowFrames;
     function resetClock() {
         start = previous = undefined;
         pending = false;
@@ -41,7 +41,19 @@ export function shotBenchmark(app, stage, canvas, render, finish) {
         pending = false;
         const now = performance.now();
         if (previous !== undefined) current.push(now - previous);
+        else {
+            windowStart = now;
+            windowFrames = 0;
+        }
         previous = now;
+        // Reset at each cut so a fast shot can't mask a slower one.
+        const elapsed = now - windowStart;
+        if (elapsed >= 500) {
+            const fps = (current.length - windowFrames) * 1000 / elapsed;
+            label.textContent = `${fps.toFixed(1)} fps · ${caption}`;
+            windowStart = now;
+            windowFrames = current.length;
+        }
     });
     function show() {
         index = undefined;
@@ -73,7 +85,8 @@ export function shotBenchmark(app, stage, canvas, render, finish) {
             const [name, time] = clips[index % clips.length];
             if (start === undefined) {
                 start = now;
-                label.textContent = `${name} · ${index + 1}/${clips.length * rounds}`;
+                caption = `${name} · ${index + 1}/${clips.length * rounds}`;
+                label.textContent = `— fps · ${caption}`;
             }
             const elapsed = (now - start) / 1000;
             pending = elapsed >= warmup;

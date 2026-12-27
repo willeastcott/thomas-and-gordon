@@ -22,7 +22,7 @@ try {
         await page.waitForSelector('#stage[data-story="ready"]');
         assert.deepEqual(await size(), expected);
         await page.setViewportSize(landscape);
-        await page.getByText('Express · 4/10').waitFor();
+        await page.getByText(/\d+\.\d fps · Express · 4\/10/).waitFor();
         assert.deepEqual(await size(), expected);
         await page.setViewportSize(portrait);
         const dialog = page.locator('#playback-stats[open]');
