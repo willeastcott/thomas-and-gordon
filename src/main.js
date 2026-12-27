@@ -7,6 +7,7 @@ import { parallax } from './parallax.js';
 import { newBreeze } from './weather.js';
 import { animated, setAnimated } from './reply.js';
 import { monitorPlayback } from './playback-stats.js';
+import { benchmark, shotBenchmark } from './benchmark.js';
 
 const $ = (q) => document.querySelector(q);
 const audio = $('audio'),
@@ -17,9 +18,9 @@ const audio = $('audio'),
     start = $('#start');
 const view = parallax(canvas, stage);
 const controls = $('#controls');
-const preview = document.body.hasAttribute('data-reply-preview') || new URLSearchParams(location.search).has('reply');
+const preview = !benchmark && (document.body.hasAttribute('data-reply-preview') || new URLSearchParams(location.search).has('reply'));
 let playlist, loop = null;
-let stats;
+let stats, test;
 const buffer = $('#buffer');
 const cc = $('#cc');
 const track = $('track').track;
@@ -136,6 +137,15 @@ async function toggle() {
     const fromCover = opening;
     opening = false;
     stage.classList.remove('opening');
+    if (test) {
+        if (fromCover) {
+            view.reset();
+            test.begin();
+            waitForStory(intro.end);
+        }
+        retryStory?.();
+        return;
+    }
     if (waiting) {
         resume = !resume;
         if (resume) retryStory?.();
@@ -248,6 +258,7 @@ stage.onpointermove = (event) => {
 controls.addEventListener('focusin', reveal);
 controls.addEventListener('pointerdown', reveal);
 document.addEventListener('keydown', (e) => {
+    if (benchmark) return;
     if (e.target.closest?.('#playback-stats')) return;
     if (e.ctrlKey || e.altKey || e.metaKey || !ready || stage.classList.contains('failed')) return;
     if (e.target instanceof HTMLSelectElement && e.code !== 'KeyV') return;
@@ -373,9 +384,26 @@ export async function init(progress, failed) {
         waitForStory(audio.currentTime);
         if (playing) audio.currentTime = intro.end;
     }
-    if (new URLSearchParams(location.search).has('stats')) stats = monitorPlayback(app, stage, canvas, audio, () => last);
+    if (benchmark) {
+        stage.classList.add('benchmark');
+        start.querySelector('span').textContent = 'Run benchmark';
+        test = shotBenchmark(app, stage, canvas, render, () => {
+            opening = true;
+            stage.classList.add('opening');
+            stage.classList.remove('hide');
+            start.querySelector('span').textContent = 'Run again';
+            last = -1;
+            render(last);
+        });
+    } else if (new URLSearchParams(location.search).has('stats')) {
+        stats = monitorPlayback(app, stage, canvas, audio, () => last);
+    }
     audio.ontimeupdate = checkBoundary;
     app.on('update', (dt) => {
+        if (test && !opening) {
+            if (storyReady) test.update();
+            return;
+        }
         checkBoundary();
         if (loop && !waiting && !audio.paused && audio.currentTime >= loop[1]) {
             if (playlist) loop = playlist[(playlist.indexOf(loop) + 1) % playlist.length];
@@ -399,7 +427,9 @@ export async function init(progress, failed) {
             slider.setAttribute('aria-valuetext', label);
         }
     });
-    if (!reduced.matches) {
+    if (benchmark) {
+        $('#hint').textContent = 'Five shots · two runs · 31 seconds';
+    } else if (!reduced.matches) {
         $('#hint').textContent = matchMedia('(pointer: coarse)').matches
             ? 'Drag the picture to look around'
             : 'Move the pointer to look around';

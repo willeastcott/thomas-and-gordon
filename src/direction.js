@@ -4,6 +4,7 @@ import { camera, frame, geometry, sky, sun, mix, min, max, range, sin, smooth } 
 import { exchangeIn, exchangeOut, inExchange, replyIn, replyOut, reverseAngle } from './reply.js';
 import { arc, centre, valleyZ } from './curve.js';
 import { frameShadows } from './shadow-culling.js';
+import { selectDetail } from './scene-detail.js';
 
 export const pullingCoaches = (t) => t >= 44.41 && t < 64.25;
 export const reveal = 75.2;
@@ -212,11 +213,15 @@ export function vehicleDetail(t, positions) {
     for (const vehicle of vehicles) {
         vehicle.level = vehicle.shadowLevel = i < 0 ? 0 : 3;
     }
-    if (i < 0) return;
+    if (i < 0) {
+        selectDetail(-1);
+        return;
+    }
     const start = shots[i][0];
     const runningGear = runningGearInserts.has(start);
     const duration = (shots[i + 1]?.[0] ?? 357.29) - start;
     const steps = Math.ceil(duration * 4);
+    const path = { left: Infinity, right: -Infinity, back: Infinity, front: -Infinity, span: Infinity };
     for (let n = 0; n <= steps; n++) {
         const time = start + (duration - 0.0001) * n / steps;
         const p = positions(time);
@@ -226,6 +231,11 @@ export function vehicleDetail(t, positions) {
         // camera even in a wide view. Use the framing at the point of
         // interest to separate close-ups from ordinary near shots.
         const span = 2 * Math.tan(fov * Math.PI / 360);
+        path.left = min(path.left, ox + dx);
+        path.right = max(path.right, ox + dx);
+        path.back = min(path.back, oz + dz);
+        path.front = max(path.front, oz + dz);
+        path.span = min(path.span, span);
         const focusHeight = span * Math.hypot(dx - tx, h - y, dz - tz);
         const closeUp = focusHeight < 3.5 || runningGear;
         for (const vehicle of vehicles) {
@@ -241,6 +251,8 @@ export function vehicleDetail(t, positions) {
             if (height < 20) vehicle.shadowLevel = 2;
         }
     }
+    // Keep the lettering and window trim on the opening's signal box.
+    selectDetail(start, start < opening.end ? null : path);
 }
 
 export function direct(t, p, view) {

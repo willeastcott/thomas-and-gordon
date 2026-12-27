@@ -1,4 +1,5 @@
 import { ShaderChunks } from 'playcanvas';
+import { benchmark } from './benchmark.js';
 import { app, sky, sun, texture, PI, cos, sin, range } from './engine.js';
 
 // Keep the procedural scenery's random sequence intact. Only the time of
@@ -7,7 +8,7 @@ let phase;
 export const breezeTime = (t) => t + phase;
 const strength = (time) => 0.71 + 0.19 * cos(time * 0.82) + 0.13 * sin(time * 1.83);
 export function newBreeze() {
-    phase = Math.random() * 173;
+    phase = benchmark ? 0 : Math.random() * 173;
 }
 newBreeze();
 

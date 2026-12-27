@@ -115,6 +115,10 @@ Append `?stats` to the player URL to see rendered frames per second and the canv
 
 Depth of field keeps the full-resolution blur output in both orientations. At up to 810 pixels high the filter uses 51 samples per pixel, down from 91 on larger canvases. Run `npm run test:dof -- --phone` to compare the two filters during camera motion in landscape. Add `--portrait` for the smaller picture.
 
+For a quick comparison, open `?benchmark&fullScenery` for the original scenery and `?benchmark` for the new detail levels. Press **Run benchmark**. Each run plays the same five excerpts twice in about 31 seconds, silently, with a fixed breeze and centred camera. The first 300 ms of each excerpt are warm-up. Switching away restarts the interrupted excerpt. The result combines the frame intervals from both repetitions. Both modes use the same files, vehicle detail and shadow settings.
+
+The benchmark locks the drawing buffer to 786 × 442 even if the device rotates. Use `?benchmark=landscape` for 1398 × 786 and append `&fullScenery` for the control. Full-story playback also accepts `?stats&fixed` and `?stats&fixed=landscape`. Ordinary playback continues to follow the viewport.
+
 [Hardware instancing](../src/instancing.js) groups repeated track sections, fences, trees and station buildings by mesh and material. Each camera and sun cascade has its own list of visible copies. Fixed scenery only needs new matrices when the selection changes. Moving coach doors keep their original pivots. The [window reflection camera](../src/windows.js) draws just the area sampled by visible panes, including moving doors. It sleeps when all the reflective surfaces are out of view.
 
 [Passengers](../src/people.js) with the same body mesh share draws across the stations and roundhouse. Each instance carries its own head turn and skirt swing. All outfits share one arm shape and one leg shape, with two colours per instance and separate draws for mirrored limbs. The original joints still drive each passenger’s walk. Repeated bags share draws too. The main camera draws the soft contact shadows beneath the people and luggage barrow in one batch.
@@ -140,6 +144,10 @@ The [model packer](../tools/facing.mjs) groups the triangles on Thomas and the e
 The [vehicle LOD builder](../tools/vehicle-lod.mjs) generates near, medium and far index ranges for both engines, their crews, Annie, Clarabel, the express coaches and the mineral wagons. The tiers share the same source vertices and animation data. The builder protects long panel edges, side numbers and coach lettering. Near views keep full-detail eyes and protect the cab surrounds, red lining and moving facial features. Parts with little to gain reuse the next finer tier. Glass and the shared door batches keep their original geometry.
 
 At each cut the player samples the camera and vehicle paths four times per second of the upcoming shot. It chooses the finest detail each vehicle needs anywhere in the shot. The vertical span of the view at the closest surface includes a 2 m allowance for parallax. Near covers spans under 12 m, medium covers 12 m to just under 52 m and far covers 52 m and above. Within the near tier, the player selects the original close-up mesh if the view spans less than 3.5 m at both the closest surface and the camera’s point of interest. Broadside running gear inserts can also use close-up detail to preserve highlights across multiple axles. No vehicle changes tier during a shot.
+
+[Scenery detail](../src/scene-detail.js) changes only at camera cuts. Buildings, benches and fixed station figures use the closest approach to any copy of a shared mesh over the whole camera path, allowing for parallax. Selected background crowds and seated passengers use simplified geometry with the original poses, colours and AO. Boarding, waiting and reaction close-ups retain the full meshes. A middle tier for straight track drops the bolt heads on distant rail chairs. The points retain their original detail.
+
+After boarding, each shot keeps only the groups of passengers and bags visible through the glass. The count starts at the coach next to Thomas. A hidden group drops out of colour, depth, reflections and shadows together. The express view at 4:07 hides all three groups. The broadside viaduct view keeps all three. New shot times default to all three groups. When changing a camera move, check the visibility list against the whole take, including parallax at both extremes. Add `&fullScenery` to a benchmark URL to restore all groups and full scenery detail.
 
 Compare `?stats&threeLods` with `?stats` to measure the near tier. The three-tier control substitutes close-up meshes for near meshes while keeping the same files, shadow settings and camera path. Compare the “All playback” row at the same resolution. The “Test shots” row still measures the subset eligible for fitted shadow maps.
 
@@ -253,6 +261,7 @@ Run `npm ci` and `npm run build` first. The browser tests use the locally instal
 | `npm run test:life` | Framing across all shots, pointer, touch, simulated tilt, reduced motion and reverse seeks |
 | `npm run test:station` | Bridge shadows, branch coach wheels and spacing, doors, passengers, cab crews and glazing, clock, guard, coupling, buffer springs, sleeping faces, steam and water |
 | `npm run test:instancing` | Shared limb geometry, colour regions and AO, plus WebGL draw counts and per-pass triangle totals with and without instancing across all shots |
+| `npm run test:benchmark` | Both benchmark modes, fixed resolution through rotation, silent playback, results and replay |
 | `npm run test:depth` | Equal-depth comparisons at the beginning, middle and end of each shot |
 | `npm run test:dof` | Blur stability under a one-pixel camera shift |
 | `npm run test:wheel-shade` | Wheel visibility over a full revolution and coupling rod shading at both ends of a stroke |

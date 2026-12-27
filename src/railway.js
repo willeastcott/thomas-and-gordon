@@ -1,6 +1,7 @@
 import { permanentWay } from './ballast.js';
 import { tracks, distantTracks, waterPoints, polished, timber } from './track.js';
 import { instanceScenery } from './instancing.js';
+import { collectProps, trackDetail } from './scene-detail.js';
 import { createWoodland } from './trees.js';
 import { titleSets } from './opening.js';
 import { behindPlatform, knapford, platformFence, wayside } from './platforms.js';
@@ -72,6 +73,7 @@ export function buildRailway() {
         stations = buildStations();
         depot = withSeed(1840, () => roundhouse({ stone, woodland, grass }));
         valley = await buildValley({ grass, stone, leaf, woodland });
+        collectProps(app.root);
         instanceScenery();
         valley(-1);
     }
@@ -92,6 +94,7 @@ async function countryside(ties, steel, ballast, woodland) {
     const field = new Batch();
     const plantGrass = await verges();
     const [farTies, farSteel] = distantTracks();
+    const [, middleSteel] = tracks(0, true);
     field.box(0, -0.599, 0, 350, 0.466, 32, 0xffffff);
     const land = field.mesh();
     // Start at the first full tile beyond the roundhouse apron. Keep the
@@ -116,6 +119,9 @@ async function countryside(ties, steel, ballast, woodland) {
         const roads = yard ? [-5.6, 0, 5.6] : z < mergeZ ? [0, 5.6] : waterRoad && !turnout ? [0, sidingX] : [0];
         const track = node('Track', tile);
         const detail = node('Near track', track);
+        const close = node('Bolted rail', detail);
+        const middle = node('Middle rail', detail);
+        if (!turnout) trackDetail(z, close, middle);
         const far = node('Distant track', track);
         const verge = node('Verge', track);
         tiles.push({ tile, track, detail, far, verge, z });
@@ -125,7 +131,8 @@ async function countryside(ties, steel, ballast, woodland) {
             ballast(detail, x, offset, far);
             if (!turnout) {
                 draw('Sleepers', ties, timber, detail, x, 0, offset, false);
-                draw('Rails', steel, polished, detail, x, 0, offset, false);
+                draw('Rails', steel, polished, close, x, 0, offset, false);
+                draw('Rails', middleSteel, polished, middle, x, 0, offset, false);
                 draw('Sleepers', farTies, timber, far, x, 0, offset, false);
                 draw('Rails', farSteel, polished, far, x, 0, offset, false);
             }

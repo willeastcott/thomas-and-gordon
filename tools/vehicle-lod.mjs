@@ -9,6 +9,9 @@ const vehicle = /^(Thomas|Gordon|Gframe|[TG]face|[TG]w\d|Gcarry\d|Tyre(?:[TG]w|G
 
 const fittings = /^(?:[TG](?:Crew|Driver|Fireman)|Gear.+|Coach(?:Rear|Front)Buffer|TenderBuffer)$/;
 
+const passengers = /^Person(?:Rose|Teal|Ochre|Violet|Navy|Moss|Tweed|Grey|\w+Arm|StockingLeg|TrouserLeg|Bag|Case)$/;
+const scenery = /^(?:Station|SignalBox|House|Bench|PersonStation|PersonReader|PersonGuard)$/;
+
 export function panelEdges(indices, positions, limit) {
     const lock = new Uint8Array(positions.length / 3);
     for (let i = 0; i < indices.length; i++) {
@@ -34,14 +37,19 @@ export function protectExpressions(lock, targets) {
 }
 
 export function vehicleIndices(name, part, indices, tier) {
-    if (!vehicle.test(name) && !fittings.test(name)) return;
+    const distant = tier === 'distant';
+    const passenger = passengers.test(name);
+    if (distant ? !passenger && !scenery.test(name) : !vehicle.test(name) && !fittings.test(name)) return;
     const near = tier === 'near';
     // Keep pupils round, including in the three-quarter views at Knapford.
     if (near && /^[TG]eye/.test(name)) return;
-    const far = tier === 'low';
+    const far = tier === 'low' || distant;
     const positions = part.getAttribute('POSITION').getArray();
     const face = part.listTargets().length > 0;
+    // Limb batches substitute costume colours on a single shared shape.
+    // The simplifier must produce identical topology for every palette.
     const attributes = ['NORMAL', 'TEXCOORD_0', 'COLOR_0', 'TEXCOORD_1']
+        .filter(key => !(key === 'COLOR_0' && passenger && /(?:Arm|Leg)$/.test(name)))
         .map(key => part.getAttribute(key)).filter(Boolean);
     const weights = attributes.flatMap(attr => {
         let weight = far ? 0.6 : 1;
@@ -77,7 +85,9 @@ export function vehicleIndices(name, part, indices, tier) {
     // of small moving parts and the expressions intact at distance.
     let error = face ? 0.006 : 0.015;
     if (fittings.test(name)) error = 0.01;
-    if (near) {
+    if (distant) {
+        error = name.startsWith('Person') ? 0.023 : name === 'Bench' ? 0.048 : 0.09;
+    } else if (near) {
         if (face) error = 0.0025;
         else if (name === 'TBuffer' || /^[TG]Whistle/.test(name)) error = 0.0015;
         else if (name.startsWith('Tyre')) error = 0.0025;

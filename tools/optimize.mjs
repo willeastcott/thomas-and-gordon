@@ -154,7 +154,7 @@ async function pack(name) {
             node.setExtras({ ...node.getExtras(), depth: depth.extras });
         }
         let length = indices.length + (depth?.proxy.length ?? 0);
-        for (const tier of ['near', 'medium', 'low']) {
+        for (const tier of ['near', 'medium', 'low', 'distant']) {
             const surface = vehicleIndices(node.getName(), part, indices, tier);
             if (!surface) continue;
             const ranges = surfaceRanges(node.getName(), surface, positions, length);

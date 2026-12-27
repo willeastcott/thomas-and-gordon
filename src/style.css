@@ -471,6 +471,7 @@ input::-webkit-slider-thumb {
 }
 main:not(.opening) #cover,
 .opening #controls,
+.benchmark #controls,
 .opening #caption,
 .ending #controls,
 .opening #titles {

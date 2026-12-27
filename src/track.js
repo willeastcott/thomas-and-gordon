@@ -208,7 +208,7 @@ function screw(metal, x, z) {
 
 // Cast chairs are wider at the switch to support the sliding blades.
 // Keep the inner jaw below the wheel flange.
-function chair(metal, x, z, left = 0.217, right = 0.217) {
+function chair(metal, x, z, left = 0.217, right = 0.217, screws = true) {
     const first = metal.c.length;
     metal.box(x + (right - left) / 2, (seat + tieTop) / 2 - 0.002, z, left + right, seat - tieTop + 0.004, 0.248, 0x555459);
     for (const s of [-1, 1]) {
@@ -218,7 +218,7 @@ function chair(metal, x, z, left = 0.217, right = 0.217) {
             metal.box(x + s * 0.085, -0.113, z, 0.074, 0.066, 0.152, 0x756355);
             metal.box(x + s * 0.056, -0.087, z, 0.045, 0.028, 0.194, 0xb48461);
         }
-        for (const dz of [-0.069, 0.069]) screw(metal, x + s * (edge - 0.049), z + dz);
+        if (screws) for (const dz of [-0.069, 0.069]) screw(metal, x + s * (edge - 0.049), z + dz);
     }
     for (let i = first + 3; i < metal.c.length; i += 4) metal.c[i] = 124;
 }
@@ -362,7 +362,7 @@ export function distantTracks() {
     return [wood.mesh(), metal.mesh()];
 }
 
-export function tracks(turnout = 0) {
+export function tracks(turnout = 0, middle = false) {
     const wood = new Batch(), metal = new Batch();
     const width = Math.abs(turnout);
     const frog = turnout ? crossing(metal, width) : 0;
@@ -382,7 +382,12 @@ export function tracks(turnout = 0) {
         const centre = branchX(pointsZ + d, width);
         const outside = stock(d, width), inner = inside(d, width);
         const seats = [-gauge, outside];
-        if (turnout && d <= heel) {
+        if (middle) {
+            // Plain line in the middle distance shares the near sleepers.
+            // Keep the jaws, joints and rail profile. Omit the bolt heads.
+            for (const x of seats) chair(metal, x, z, 0.217, 0.217, false);
+            continue;
+        } else if (turnout && d <= heel) {
             const slide = 0.47 + centre;
             chair(metal, -gauge, z, 0.217, slide);
             chair(metal, outside, z, slide, 0.217);
@@ -420,7 +425,7 @@ export function tracks(turnout = 0) {
             batch.f.reverse();
         }
     }
-    return [wood.mesh(), metal.mesh()];
+    return [middle ? null : wood.mesh(), metal.mesh()];
 }
 
 export function waterPoints(parent) {

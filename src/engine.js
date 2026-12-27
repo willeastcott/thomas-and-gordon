@@ -12,6 +12,8 @@ import { RailwaySky } from './sky.js';
 import { shadowCulling } from './shadow-culling.js';
 import { registerVehicles, vehicleFinish } from './vehicle-batch.js';
 import { bindDepthProxies } from './facing.js';
+import { registerDetail } from './scene-detail.js';
+import { fixedSize } from './benchmark.js';
 import { engineFinish } from './livery.js';
 import { surfaceReflections, loadProbes } from './reflections.js';
 import { wheelShade, wheelRows, gearShade } from './wheel-shade.js';
@@ -151,7 +153,10 @@ bounce.setEulerAngles(68, 142, 0);
 let displayRatio;
 function resize() {
     displayRatio = window.devicePixelRatio;
-    app.graphicsDevice.resizeCanvas(canvas.clientWidth, canvas.clientHeight);
+    if (fixedSize) {
+        const [width, height] = fixedSize;
+        if (canvas.width !== width || canvas.height !== height) app.graphicsDevice.setResolution(width, height);
+    } else app.graphicsDevice.resizeCanvas(canvas.clientWidth, canvas.clientHeight);
     // At phone resolution the far texture's blur radius spans about
     // three texels. Match the radial variance of the larger filter with
     // 51 taps instead of 91, retaining the full-size blur output.
@@ -290,6 +295,7 @@ function registerModels(resource) {
         map.anisotropy = 4;
         const liveried = mesh.vertexBuffer.format.elements.some((e) => e.name === SEMANTIC_TEXCOORD1);
         const data = extras.get(t.name);
+        if (data?.distant) registerDetail(mesh, t.name, data.distant.start);
         // Keep the vertex animation on passenger bodies only. Scenery and
         // rigid parts use their own finishes and can share depth programs.
         const finish = liveried ? enamel : data?.figure?.passenger ? passenger : surface(t.name);

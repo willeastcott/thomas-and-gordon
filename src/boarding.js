@@ -2,6 +2,7 @@ import { app, part, mix, range, clamp, PI, sin, cos } from './engine.js';
 import { instanceBoarding } from './instancing.js';
 import { figure, swingHem, waitingPose, walk } from './people.js';
 import { inDepot, nextMorning } from './direction.js';
+import { visibleInteriors } from './scene-detail.js';
 
 export function arrivals(platform, contact) {
     const walkers = [
@@ -56,6 +57,7 @@ const party = [
 
 export function boarding(coaches, contact, berth) {
     const groups = [];
+    const parties = coaches.map(() => []);
     const waiting = [];
     const doors = [];
     for (const [i, coach] of coaches.entries()) {
@@ -71,6 +73,7 @@ export function boarding(coaches, contact, berth) {
             const platformZ = berth.cz + i * 13.41 + z;
             const person = figure(outfit, app.root, startX, 1.091, platformZ + waitZ, yaw, size, bag);
             const { body, limbs, skirt } = person;
+            parties[i].push(body);
             doors.push(door);
             const shadow = contact(body, 0.025, 0.78, 0.56, 0.005);
             const direction = index % 3 === 0 ? -1 : 1;
@@ -143,7 +146,7 @@ export function boarding(coaches, contact, berth) {
     instanceBoarding(doors);
     // Reset the idle rig on crossing the cue in either direction, including
     // a seek straight from the concourse into a moving carriage.
-    let last,
+    let last, interiors,
         onPlatform = false;
     return (t) => {
         // Hold the crowd for Gordon's "please", then fit the whole door
@@ -151,6 +154,14 @@ export function boarding(coaches, contact, berth) {
         const time = 190 + Math.max(0, Math.min(4.86, (t - 191.67) * 1.5));
         if (onPlatform && t >= 190) for (const pose of waiting) pose(t, 0);
         if (time !== last || (onPlatform && t >= 190)) for (const pose of groups) pose(time);
+        // Disable the whole seated rig, including luggage, for every camera
+        // and the sun. Restore it on a cut or a seek back through boarding.
+        if (t >= 190 && (onPlatform || interiors !== visibleInteriors)) {
+            interiors = visibleInteriors;
+            for (const [i, party] of parties.entries()) {
+                for (const body of party) body.enabled = i < interiors;
+            }
+        }
         onPlatform = t < 190;
         if (onPlatform) for (const pose of waiting) pose(t, 1 - range(t, 189.4, 190));
         last = time;

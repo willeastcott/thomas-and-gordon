@@ -151,6 +151,13 @@ async function capture(instanced) {
         for (const [i, [start]] of shots.entries()) {
             frames.push(await sample((start + (shots[i + 1]?.[0] ?? audio.duration)) / 2));
         }
+        // Check the seated groups across cuts, including backwards seeks.
+        const passengers = app.root.findByTag('passenger');
+        for (const [time, expected] of [[248.5, 0], [278, 15], [274, 10], [241, 5], [248, 0], [195, 0], [278, 15]]) {
+            await sample(time);
+            const seated = passengers.filter(e => e.parent.name === 'Coach' && e.enabled);
+            if (seated.length !== expected) throw Error('Unexpected visible passengers at ' + time);
+        }
         // Check per-vehicle choices at cuts, then seek within the same
         // take. Compare the actual submissions with full detail forced.
         const checkDetail = async (time, names, expected) => {

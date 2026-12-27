@@ -1,3 +1,4 @@
+import { results } from './results.js';
 import { shots, threeLods } from './direction.js';
 import { bounds } from './shot-bounds.js';
 import { shadowLod, shotShadows } from './shadow-culling.js';
@@ -6,13 +7,7 @@ import { shadowLod, shotShadows } from './shadow-culling.js';
 // always use cascades, so their cost can mask changes to the experiment.
 export function monitorPlayback(app, stage, canvas, audio, pose) {
     const eligible = [...bounds].filter(([, fit]) => fit[4] <= app.graphicsDevice.maxTextureSize).map(([t]) => t);
-    const label = document.createElement('span');
-    label.id = 'frame-rate';
-    label.setAttribute('aria-hidden', 'true');
-    const report = document.createElement('dialog');
-    report.id = 'playback-stats';
-    report.setAttribute('aria-label', 'Playback results');
-    stage.append(label, report);
+    const { label, display } = results(stage);
 
     const intervals = new Map(shots.map(([start]) => [start, []]));
     let previous, startTime, frames, size;
@@ -45,14 +40,6 @@ export function monitorPlayback(app, stage, canvas, audio, pose) {
         frames = 0;
     });
 
-    function row(name, values) {
-        const ms = values.reduce((a, b) => a + b, 0);
-        const fps = ms ? (1000 * values.length / ms).toFixed(1) : '—';
-        const p95 = values.sort((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1];
-        return `<tr><th scope="row">${name}</th><td>${(ms / 1000).toFixed(1)}</td>
-            <td>${fps}</td><td>${p95?.toFixed(1) ?? '—'}</td></tr>`;
-    }
-
     function show() {
         const all = [...intervals.values()].flat();
         if (!all.length) return;
@@ -60,20 +47,13 @@ export function monitorPlayback(app, stage, canvas, audio, pose) {
         const test = sampled.flatMap(t => intervals.get(t));
         const mode = shotShadows && shadowLod ? (threeLods ? '3 LODs' : '4 LODs') :
             (shotShadows ? 'Bounds' : 'Cascades') + (shadowLod ? ' + LOD' : '');
-        report.innerHTML = `
-            <form method="dialog"><strong>${mode}</strong>
-                <span>${size}</span><button>Done</button></form>
-            <table>
-                <thead><tr><th>Playback</th><th>Sec</th><th>FPS</th><th>P95 ms</th></tr></thead>
-                <tbody>
-                    ${row('All playback', all)}
-                    ${row('Test shots (' + sampled.length + '/' + eligible.length + ')', test)}
-                    ${row('0:44 · Knapford', intervals.get(44.41))}
-                    ${row('2:59 · Coupling', intervals.get(179))}
-                    ${row('4:07 · Express', intervals.get(247.41))}
-                </tbody>
-            </table>`;
-        report.showModal();
+        display(mode, size, 'Playback', [
+            ['All playback', all],
+            ['Test shots (' + sampled.length + '/' + eligible.length + ')', test],
+            ['0:44 · Knapford', intervals.get(44.41)],
+            ['2:59 · Coupling', intervals.get(179)],
+            ['4:07 · Express', intervals.get(247.41)]
+        ]);
         for (const values of intervals.values()) values.length = 0;
         size = undefined;
         reset();

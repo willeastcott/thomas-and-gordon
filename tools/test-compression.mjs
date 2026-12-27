@@ -157,7 +157,7 @@ function checkIndices(copy, b, indices) {
         both.set(depth.proxy, indices.length);
         indices = both;
     }
-    for (const tier of ['near', 'medium', 'low']) {
+    for (const tier of ['near', 'medium', 'low', 'distant']) {
         const surface = vehicleIndices(name, b, original, tier);
         const ranges = surface && surfaceRanges(name, surface, b.getAttribute('POSITION').getArray(), indices.length);
         assert.deepEqual(copy.getExtras()[tier], ranges, name + ' ' + tier + ' range');
