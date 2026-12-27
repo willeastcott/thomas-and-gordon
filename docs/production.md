@@ -22,7 +22,7 @@ The player picks a new phase for the breeze on each replay. The scenery, steam a
 
 Square and landscape tabs show the original 16:9 picture. Taller tabs fill the viewport with a [portrait camera track](../src/portrait.js). Each shot uses the same cut time and moving anchor in both tracks. On narrow phones the lens widens to protect the sides. Broader portrait views reveal more scenery while keeping at least 91% of the reference frame height. Resizing re-evaluates the camera and vehicle detail without moving the audio clock.
 
-PlayCanvas applies the device pixel ratio once, capped at 2. Portrait additionally limits the pixel count to roughly 1.1 million, matching an iPhone 14 Pro in landscape. The [portrait cover](../public/media/cover-portrait.webp) uses the centre of a square render to match the live view during loading.
+PlayCanvas caps the device pixel ratio at 1.5 in both orientations on all devices. Portrait additionally limits the pixel count to roughly 1.1 million on larger screens. The [portrait cover](../public/media/cover-portrait.webp) uses the centre of a square render to match the live view during loading.
 
 The browser preloads `intro.glb` alongside the [cover](../public/media/cover.webp) and requests the audio metadata. The player prepares the pond, bridge and station shots behind the cover with the recording at zero. These three shots use 37 parts in `intro.glb` (9.11 MB before HTTP compression), including Thomas’s face, cab glass and crew. Thomas keeps the same mesh when the story starts.
 
@@ -113,7 +113,7 @@ The [viaduct](../src/viaduct.js) is a separate set. The track, train, exhaust an
 
 The [player](../src/engine.js) initialises PlayCanvas `AppBase` with a WebGL 2 device, the render, camera and light component systems, and the texture and container handlers. The browser handles narration, input and playback controls. Use named PlayCanvas imports and register any new systems or handlers in the same initialisation block.
 
-Append `?stats` to the player URL to see rendered frames per second and the canvas dimensions. The counter updates once a second during playback and resets on pause, seek or tab switch. Compare the same stretch in the same orientation. The platform at 3:09 and the departure at 3:33 put the most passengers on screen. On a 3× phone a 393 × 852 CSS viewport renders at 712 × 1543 in portrait and 1398 × 786 when rotated. CameraFrame resolves 4× MSAA before the final full-screen composite.
+Append `?stats` to the player URL to see rendered frames per second and the canvas dimensions. The counter updates once a second during playback and resets on pause, seek or tab switch. Compare the same stretch in the same orientation. The platform at 3:09 and the departure at 3:33 put the most passengers on screen. On a 3× phone a 393 × 852 CSS viewport renders at 590 × 1278 in portrait and 1048 × 589 when rotated. A shorter 393 × 695 portrait viewport renders at 590 × 1043. CameraFrame resolves 4× MSAA before the final full-screen composite.
 
 Depth of field keeps the full-resolution blur output in both orientations. At up to 810 pixels high the filter uses 51 samples per pixel, down from 91 on larger canvases. Run `npm run test:dof -- --phone` to compare the two filters during camera motion in landscape. Add `--portrait` to check the tall phone view against the lighter filter.
 

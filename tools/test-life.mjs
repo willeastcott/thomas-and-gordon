@@ -29,11 +29,13 @@ try {
             [width, height]
         );
     };
-    await checkResolution(712, 1543);
+    await checkResolution(590, 1278);
     await page.setViewportSize({ width: 852, height: 393 });
-    await checkResolution(1398, 786);
+    await checkResolution(1048, 589);
+    await page.setViewportSize({ width: 393, height: 695 });
+    await checkResolution(590, 1043);
     await page.setViewportSize({ width: 960, height: 540 });
-    await checkResolution(1920, 1080);
+    await checkResolution(1440, 810);
     const touch = await page.context().newCDPSession(page);
     for (const deviceScaleFactor of [1, 1.5, 3]) {
         await touch.send('Emulation.setDeviceMetricsOverride', {
@@ -42,12 +44,12 @@ try {
             mobile: false,
             deviceScaleFactor
         });
-        const ratio = Math.min(2, deviceScaleFactor);
+        const ratio = Math.min(1.5, deviceScaleFactor);
         await checkResolution(960 * ratio, 540 * ratio);
     }
-    console.log('Verified the 2× cap, portrait, landscape and changes of pixel ratio at fixed CSS dimensions.');
+    console.log('Verified the 1.5× cap in both orientations, rotation and changes of pixel ratio.');
     await page.locator('#start').click();
-    await page.waitForFunction(() => /[\d.]+ fps · 1920×1080/.test(document.querySelector('#frame-rate').textContent));
+    await page.waitForFunction(() => /[\d.]+ fps · 1440×810/.test(document.querySelector('#frame-rate').textContent));
     await page.evaluate(async () => {
         const audio = document.querySelector('audio');
         const paused = new Promise((resolve) => audio.addEventListener('pause', resolve, { once: true }));
@@ -84,7 +86,7 @@ try {
         assert.equal(box.height, height);
     }
     await page.setViewportSize({ width: 960, height: 540 });
-    await checkResolution(1920, 1080);
+    await checkResolution(1440, 810);
     await page.waitForFunction(() => window.engine.camera.camera.fov < 45);
     assert.deepEqual(await pose(), centre);
     const returned = () =>

@@ -50,7 +50,7 @@ options.graphicsDevice = new WebglGraphicsDevice(canvas, {
 options.componentSystems = [RenderComponentSystem, CameraComponentSystem, LightComponentSystem];
 options.resourceHandlers = [TextureHandler, ContainerHandler];
 app.init(options);
-app.graphicsDevice.maxPixelRatio = 2;
+app.graphicsDevice.maxPixelRatio = 1.5;
 // The sun, bounce and mirror fills are directional. No local
 // lights need a clustered grid, light textures or per-fragment lookup.
 app.scene.clusteredLightingEnabled = false;
@@ -160,9 +160,9 @@ function resize() {
         const [width, height] = fixedSize;
         if (canvas.width !== width || canvas.height !== height) app.graphicsDevice.setResolution(width, height);
     } else if (canvas.clientWidth < canvas.clientHeight) {
-        // Limit portrait playback to the pixel budget of phone landscape.
+        // Keep the additional 1.1-megapixel ceiling for large portrait views.
         const w = canvas.clientWidth, h = canvas.clientHeight;
-        const scale = Math.min(displayRatio, 2, Math.sqrt(1398 * 786 / (w * h)));
+        const scale = Math.min(displayRatio, app.graphicsDevice.maxPixelRatio, Math.sqrt(1398 * 786 / (w * h)));
         const width = Math.round(w * scale), height = Math.round(h * scale);
         if (canvas.width !== width || canvas.height !== height) app.graphicsDevice.setResolution(width, height);
     } else app.graphicsDevice.resizeCanvas(canvas.clientWidth, canvas.clientHeight);
