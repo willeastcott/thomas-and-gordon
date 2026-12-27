@@ -17,7 +17,7 @@ try {
     await page.locator('#start').click();
     const result = await page.evaluate(async () => {
         const { app, camera, sky, sun } = await import('/src/engine.js');
-        const { opening, reveal, nextMorning, runUp, alongside, crossing, chase, chaseEnd } = await import('/src/direction.js');
+        const { opening, reveal, nextMorning, inDepot, runUp, alongside, crossing, chase, chaseEnd } = await import('/src/direction.js');
         const { positions, OFFSET } = await import('/src/actors.js');
         const { coachStop, coupling, turntableZ, sleepZ } = await import('/src/buffers.js');
         const { exchangeIn, exchangeOut, replyOut } = await import('/src/reply.js');
@@ -129,12 +129,12 @@ try {
             exchangeIn, 170.19, replyOut, exchangeOut - 0.01, exchangeOut, 195, 178.41, 169.2, 77, 54.7]) {
             pose(t);
             const resting = t >= reveal && t < exchangeOut;
-            if (engine.enabled !== (t < 0 || t >= reveal) || tank.enabled !== (t < reveal || t >= runUp))
+            if (engine.enabled !== (t < 0 || (t >= reveal && !inDepot(t))) || tank.enabled !== (t < reveal || t >= runUp))
                 throw Error('Wrong engine visible at ' + t);
             if (clearRoad.getValue() !== Number(resting) ||
                 goods.some((truck) => truck.enabled !== (!resting && (t < 0 || t >= opening.end))))
                 throw Error('The scenery and reflections must agree on siding occupancy at ' + t);
-            if (resting && (Math.abs(engine.getPosition().x + 5.6) > 0.001 ||
+            if (resting && !inDepot(t) && (Math.abs(engine.getPosition().x + 5.6) > 0.001 ||
                 engine.getPosition().z !== 80.5 || parts('Gordon')[0].aabb.getMin().z < 61.5))
                 throw Error('Gordon must stand clear of the stops on the goods road');
         }
@@ -148,6 +148,17 @@ try {
         const { radius, valleyZ } = await import('/src/curve.js');
         const valley = app.root.findByName('Valley'), river = app.root.findByName('River camera');
         const wheels = renders.filter(c => /^(Tw|Gw|Gcarry)\d$/.test(c.entity.name)).map(c => c.entity);
+        // Scrub both ways through the clock insert and the station approach.
+        const depotSet = app.root.findByName('Roundhouse');
+        const knapford = app.root.findByName('Knapford');
+        for (const [t, depot] of [[46, false], [113.6, true], [117.47, false], [121, false],
+            [123.16, true], [134, true], [159.21, true], [159.22, false], [189.35, false],
+            [219.58, false], [134, true], [119.5, false], [115, true], [191, false]]) {
+            pose(t);
+            if (depotSet.enabled !== depot || knapford.enabled === depot || (depot && engine.enabled)) {
+                throw Error('Roundhouse and Knapford must be separate locations at ' + t);
+            }
+        }
         // Check the moving span, axle positions and rail height during
         // the departure and after seeking back to the sleeping engine.
         const table = app.root.findByName('Turntable');

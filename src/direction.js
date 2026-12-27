@@ -9,6 +9,10 @@ export const reveal = 75.2;
 export const runUp = 88.1;
 export const nextMorning = 113.6;
 export const clockInsert = 117.47;
+const backToShed = 123.16;
+const stationApproach = 159.22;
+// The station clock and waiting crowd interrupt the depot sequence.
+export const inDepot = t => (t >= nextMorning && t < clockInsert) || (t >= backToShed && t < stationApproach);
 export const waitingThomas = 203.53;
 export const onSiding = (t) => t >= reveal && t < exchangeOut;
 export const crossing = 276.2;
@@ -50,7 +54,7 @@ export const shots = [
     [clockInsert, 'world', [-1, 4.36, 38, -2.51, 5, 32.15, 27]],
     // Both passengers can see the empty platform road.
     [119.49, 'world', [0.86, 2.56, 20.25, -3.49, 2.27, 14, 30], [0.08, 2.58, 19.25, -3.54, 2.24, 13.43, 31]],
-    [123.16, 'T', [1.14, 3.05, 7.54, 0, 2.99, 2.68, 28], [-1.2, 3.44, 7.52, 0, 2.91, 2.51, 29]],
+    [backToShed, 'T', [1.14, 3.05, 7.54, 0, 2.99, 2.68, 28], [-1.2, 3.44, 7.52, 0, 2.91, 2.51, 29]],
     [128.36, 'T', [5.4, 3.6, 10.1, 0, 2.35, 0.94, 33], [10.8, 6.36, 10.04, 0, 1.56, 0.42, 37]],
     [131.83, 'C', [4.35, 3.86, -14, 0, 2.52, -2.79, 26], [4.43, 2.84, -11, 0, 2.64, -3.69, 26]],
     [136.36, 'T', [3.83, 2.54, 4.09, 0, 2.76, 2.34, 37], [3.63, 2.56, 3.74, 0, 2.83, 2.34, 37]],
@@ -59,7 +63,7 @@ export const shots = [
     [145.68, 'T', [10.4, 3.46, 6.85, 0, 2.19, 1.7, 33], [8.52, 2.34, 5.57, 0, 2.26, 1.23, 33]],
     [151.62, 'T', [-4.51, 2.13, 5.12, 0, 2.45, 2.72, 32], [-3.05, 3.04, 4.64, 0, 2.89, 2.94, 34]],
     [155.94, 'C', [3.58, 3.44, 9.93, 0, 2.46, 0.68, 30], [3.98, 2.55, 7.87, 0, 2.29, 0.34, 31]],
-    [159.22, 'T', [3.3, 3.09, 4.09, 0, 2.95, 2.25, 34], [3.55, 2.88, 4.37, 0, 2.87, 2.36, 34]],
+    [stationApproach, 'T', [3.3, 3.09, 4.09, 0, 2.95, 2.25, 34], [3.55, 2.88, 4.37, 0, 2.87, 2.36, 34]],
     [162.82, 'world', [9.5, 3.4, -54, 0, 2.45, -56.6, 42], [9.4, 4.4, -53, 0, 2.9, -42.5, 36]],
     // Show the siding and the station behind him before closing on his face.
     [exchangeIn, 'G', [7.6, 4.65, 15.26, 1.15, 2.14, 2.52, 33], [1.73, 2.86, 10.89, 0.14, 3.21, 5.65, 33]],

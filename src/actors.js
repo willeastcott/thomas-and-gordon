@@ -1,7 +1,7 @@
 import * as pc from 'playcanvas';
 import { lidAngle } from './water.js';
 import { exhaust } from './exhaust.js';
-import { opening, pullingCoaches, reveal, runUp, nextMorning, onSiding, crossing, chaseEnd, inValley, alongside } from './direction.js';
+import { opening, pullingCoaches, inDepot, reveal, runUp, nextMorning, onSiding, crossing, chaseEnd, inValley, alongside } from './direction.js';
 import { footplate } from './people.js';
 import { boarding } from './boarding.js';
 import { exchangeOut, performanceFor } from './reply.js';
@@ -494,7 +494,7 @@ function expressTrain() {
     });
     const board = boarding(coaches, contact, positions(190));
     return (t, { gx, gz, cx, cz }, face, speed) => {
-        gordon.animate(t, gx, gz, speed, face.G, face.gx, face.gy, t < 0 || t >= reveal);
+        gordon.animate(t, gx, gz, speed, face.G, face.gx, face.gy, t < 0 || (t >= reveal && !inDepot(t)));
         coaches.forEach((e, i) => {
             if (i === 0) coachBuffers[i].rear.setLocalPosition(0, 0, thomasStroke(t) * 0.5);
             if (i === 2) coachBuffers[i].front.setLocalPosition(0, 0, -tenderStroke(t) * 0.5);

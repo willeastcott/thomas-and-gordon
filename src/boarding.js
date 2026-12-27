@@ -1,7 +1,7 @@
 import { app, part, mix, range, clamp, PI, sin, cos } from './engine.js';
 import { instanceBoarding } from './instancing.js';
 import { figure, swingHem, waitingPose, walk } from './people.js';
-import { nextMorning } from './direction.js';
+import { inDepot, nextMorning } from './direction.js';
 
 export function arrivals(platform, contact) {
     const walkers = [
@@ -85,7 +85,7 @@ export function boarding(coaches, contact, berth) {
             // passengers gather. Restore the whole party on a direct seek.
             const early = [0, 2, 4, 7, 10, 11, 13].includes(index);
             waiting.push((t, amount) => {
-                body.enabled = early || t >= nextMorning;
+                body.enabled = !inDepot(t) && (early || t >= nextMorning);
                 if (body.enabled) pose(t, amount);
             });
             groups.push((t) => {

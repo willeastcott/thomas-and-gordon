@@ -4,7 +4,7 @@ import { shedReflections } from './reflections.js';
 import { shedFrontZ, turntableZ } from './buffers.js';
 import { depotTrack, gauge, polished, timber } from './track.js';
 import { figure } from './people.js';
-import { nextMorning } from './direction.js';
+import { inDepot, nextMorning } from './direction.js';
 
 // The table pin is the origin of the whole set. Local -Z goes into road
 // five, +Z joins the first full length of plain track on the station side.
@@ -362,8 +362,8 @@ function fan(set, detail, brick) {
     outer.add(set, brick);
 }
 
-function well(set, detail, stone, grass, brick) {
-    const floor = new Batch(), rim = new Batch(), lining = new Batch(), hills = new Batch();
+function well(set, detail, stone, brick) {
+    const floor = new Batch(), rim = new Batch(), lining = new Batch();
     // Build the yard outwards from a real hole in the terrain. There is
     // no horizontal ground plane through the bridge or the central bearing.
     const bottom = -1.99, n = 120;
@@ -396,6 +396,13 @@ function well(set, detail, stone, grass, brick) {
     draw('Ballast', floor.mesh(true), stone, set, 0, 0, 0, false);
     lining.add(detail, brick, false);
     rim.add(detail);
+}
+
+// The same hills close the horizon on both sets. Fill the space occupied
+// by the turntable with meadow when viewing the line from Knapford.
+function backdrop(grass) {
+    const landscape = node('Western hills', app.root, 0, 0, turntableZ);
+    const hills = new Batch();
     const lawn = (left, right, back, end) => {
         quad(hills, [left, -0.366, end], [right, -0.366, end], [right, -0.366, back], [left, -0.366, back], 0xffffff);
     };
@@ -405,7 +412,15 @@ function well(set, detail, stone, grass, brick) {
     for (let i = -4; i <= 4; i++) {
         hills.blob(i * 25, -6.5, -74 - random(0, 24), 43, random(21, 38), 39, 0xf2f1e7, 0.084, 8, 14);
     }
-    hills.add(set, grass, false);
+    hills.add(landscape, grass, false);
+    const field = new Batch();
+    quad(field, [-exit, -0.366, exit], [exit, -0.366, exit],
+        [exit, -0.366, -exit], [-exit, -0.366, -exit], 0xffffff);
+    const meadow = field.add(landscape, grass, false);
+    return (z, depot) => {
+        landscape.enabled = Math.abs(z - turntableZ) < 225;
+        meadow.enabled = !depot;
+    };
 }
 
 function turntable(set) {
@@ -521,18 +536,17 @@ export function roundhouse({ stone, woodland, grass }) {
     const set = node('Roundhouse', app.root, 0, 0, turntableZ);
     const detail = node('Yard machinery', set);
     const brick = brickwork();
-    well(set, detail, stone, grass, brick);
+    well(set, detail, stone, brick);
+    const horizon = backdrop(grass);
     fan(set, detail, brick);
     approaches(set, detail, stone, woodland);
     const bridge = turntable(detail);
     const operate = operator(detail);
     return (t, z) => {
-        // The shed, glass and tree line still form the horizon seen down
-        // the platforms. The pit and moving hardware are lost in the haze.
-        const distance = Math.abs(z - turntableZ);
-        set.enabled = distance < 225;
-        detail.enabled = distance < 130;
-        if (!detail.enabled) return;
+        const depot = inDepot(t);
+        horizon(z, depot);
+        set.enabled = depot;
+        if (!depot) return;
         // The empty bridge finishes turning before the clock insert.
         // Sample the angle from the recording so seeking never leaves
         // the rails out of register when Thomas starts for the station.

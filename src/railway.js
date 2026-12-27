@@ -4,7 +4,7 @@ import { instanceScenery } from './instancing.js';
 import { createWoodland } from './trees.js';
 import { titleSets } from './opening.js';
 import { behindPlatform, knapford, platformFence, wayside } from './platforms.js';
-import { nextMorning, onSiding, pullingCoaches } from './direction.js';
+import { inDepot, nextMorning, onSiding, pullingCoaches } from './direction.js';
 import { buildValley } from './viaduct.js';
 import { pasture, verges } from './grass.js';
 import { sway, weather } from './weather.js';
@@ -373,7 +373,7 @@ function buildStations() {
         siding.setValue(onSiding(t) ? 1 : 0);
         fly(t);
         for (const rotor of sails) rotor.setLocalEulerAngles(0, 0, time * 19 + 6 * sin(time * 0.82));
-        town.enabled = z > -350 && z < 298;
+        town.enabled = !inDepot(t) && z > -350 && z < 298;
         if (town.enabled) {
             reader.enabled = t >= nextMorning;
             barrow(t);
