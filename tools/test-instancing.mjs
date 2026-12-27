@@ -210,6 +210,23 @@ async function capture(instanced) {
                 }
             }
         }
+        // Check the default on both engines, the opening coaches and the
+        // split engine and tender. Hold the camera still across each pair.
+        if (!geometry.shadowLod) throw Error('Expected independent shadow detail by default');
+        for (const t of [16, 46, 180.5, 277]) {
+            await sample(t);
+            geometry.shadowLod = false;
+            const original = await sample(t);
+            geometry.shadowLod = true;
+            const reduced = await sample(t);
+            const pass = 'ShadowMap2D_DEPTH';
+            if (!(reduced.triangles[pass] < original.triangles[pass]) || reduced.calls !== original.calls) {
+                throw Error('Expected fewer shadow triangles at ' + t + JSON.stringify({ original, reduced }));
+            }
+            for (const [name, count] of Object.entries(original.triangles)) {
+                if (name !== pass && reduced.triangles[name] !== count) throw Error('Shadow LOD affected ' + name);
+            }
+        }
         // Seek back to the first long view along Knapford with the coaches.
         // Compare both index ranges in a single camera pose. Only the
         // linear depth pass should change. Run the fallback path too.

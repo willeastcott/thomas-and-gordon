@@ -2,11 +2,12 @@ import {
     BoundingBox, CULLFACE_BACK, EVENT_PRERENDER_LAYER, LAYERID_WORLD, Mat4, PROJECTION_ORTHOGRAPHIC,
     Vec3
 } from 'playcanvas';
+import { shadowLod } from './shadow-culling.js';
 
 // One index range per pass, including on browsers without WEBGL_multi_draw.
 // CameraFrame's depth prepass uses the main camera's culled list first.
 // Switch its command to the original surface just before the colour draw.
-// The two sun cascades have an independent command throughout.
+// The sun has its own command, shared across any cascades.
 export function bindDepthProxies(scene, camera, mergeVehicle) {
     const surfaces = [];
     const owners = new WeakMap();
@@ -18,9 +19,10 @@ export function bindDepthProxies(scene, camera, mergeVehicle) {
 
     const geometry = {
         fullDepth: false,
+        shadowLod,
         vehicles: [],
         vehicle(root, radius, locate) {
-            const vehicle = { name: root.name, radius, locate, level: 0 };
+            const vehicle = { name: root.name, radius, locate, level: 0, shadowLevel: 0 };
             geometry.vehicles.push(vehicle);
             for (const render of root.findComponents('render')) {
                 for (const mi of render.meshInstances) owners.set(mi, vehicle);
@@ -48,8 +50,9 @@ export function bindDepthProxies(scene, camera, mergeVehicle) {
             });
             mi.isVisibleFunc = (view) => {
                 if (!visible(view)) return false;
-                // The distant surface serves every pass, including reflections.
-                const surface = levels[owners.get(mi)?.level];
+                const vehicle = owners.get(mi);
+                const sun = geometry.shadowLod && view.projection === PROJECTION_ORTHOGRAPHIC;
+                const surface = levels[sun ? vehicle?.shadowLevel : vehicle?.level];
                 const ranges = surface ?? depth ?? facing;
                 const start = ranges?.start ?? 0;
                 const end = surface ? (surface === low ? length : midEnd) : nearEnd;

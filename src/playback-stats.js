@@ -1,6 +1,6 @@
 import { shots } from './direction.js';
 import { bounds } from './shot-bounds.js';
-import { shotShadows } from './shadow-culling.js';
+import { shadowLod, shotShadows } from './shadow-culling.js';
 
 // Use the same set of eligible shots for both runs. The remaining shots
 // always use cascades, so their cost can mask changes to the experiment.
@@ -58,8 +58,9 @@ export function monitorPlayback(app, stage, canvas, audio, pose) {
         if (!all.length) return;
         const sampled = eligible.filter(t => intervals.get(t)?.length);
         const test = sampled.flatMap(t => intervals.get(t));
+        const mode = shotShadows ? 'Bounds' : 'Cascades';
         report.innerHTML = `
-            <form method="dialog"><strong>${shotShadows ? 'Shot bounds' : 'Cascades'}</strong>
+            <form method="dialog"><strong>${mode}${shadowLod ? ' + LOD' : ''}</strong>
                 <span>${size}</span><button>Done</button></form>
             <table>
                 <thead><tr><th>Playback</th><th>Sec</th><th>FPS</th><th>P95 ms</th></tr></thead>

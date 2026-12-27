@@ -139,7 +139,7 @@ try {
     browser = await chromium.launch({ channel: 'chrome', args: ['--disable-frame-rate-limit', '--disable-gpu-vsync'] });
     const page = await browser.newPage({ viewport: { width: 448, height: 252 } });
     page.on('pageerror', console.error);
-    await page.goto(server.resolvedUrls.local[0]);
+    await page.goto(server.resolvedUrls.local[0] + '?cascades&noShadowLod');
     await page.waitForSelector('#stage[data-story="ready"]', { timeout: 90000 });
     const fits = await page.evaluate(measure);
     const rows = fits.map(([start, data]) => '    [' + start + ', [' + data.join(', ') + ']]');

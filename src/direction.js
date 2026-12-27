@@ -204,7 +204,9 @@ export function vehicleDetail(t, positions) {
     if (i === lastShot && vehicles.length === lastCount) return;
     lastShot = i;
     lastCount = vehicles.length;
-    for (const vehicle of vehicles) vehicle.level = i < 0 ? 0 : 2;
+    for (const vehicle of vehicles) {
+        vehicle.level = vehicle.shadowLevel = i < 0 ? 0 : 2;
+    }
     if (i < 0) return;
     const start = shots[i][0];
     const duration = (shots[i + 1]?.[0] ?? 357.29) - start;
@@ -222,6 +224,9 @@ export function vehicleDetail(t, positions) {
             const distance = Math.hypot(x - ox - dx, 2 - h, z - oz - dz) - vehicle.radius - 2;
             const height = span * distance;
             vehicle.level = min(vehicle.level, height < 12 ? 0 : height < 52 ? 1 : 2);
+            // Use the medium silhouette for nearby shadows, including the
+            // first part of the medium colour range. Keep both splits alike.
+            if (height < 20) vehicle.shadowLevel = 1;
         }
     }
 }
