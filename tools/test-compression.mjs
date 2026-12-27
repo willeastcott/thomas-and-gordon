@@ -33,7 +33,24 @@ for (const name of ['intro', 'railway']) {
     total += packed.length;
     const decoded = (await io.readBinary(packed)).getRoot();
     assert(decoded.listExtensionsRequired().some((e) => e.extensionName === 'KHR_texture_basisu'));
-    assert.equal(decoded.listNodes().length, decoded.listTextures().length);
+    // The distant batches reuse source geometry and share one extra AO
+    // atlas per library. Check the packed recipes and every UV rectangle.
+    assert.equal(decoded.listNodes().length + 1, decoded.listTextures().length);
+    const atlas = decoded.listMaterials().find(m => m.getExtras().vehicles);
+    const { vehicles, tiles } = atlas.getExtras();
+    const image = read(atlas.getOcclusionTexture().getImage());
+    assert.equal(image.supercompressionScheme, KHR_SUPERCOMPRESSION_BASISLZ);
+    assert.equal(image.dataFormatDescriptor[0].transferFunction, KHR_DF_TRANSFER_LINEAR);
+    assert.deepEqual(Object.keys(vehicles).sort(), name === 'intro' ?
+        ['Annie', 'Clarabel', 'Thomas'] : ['Coach', 'Gordon', 'Mineral']);
+    for (const parts of Object.values(vehicles)) {
+        assert(parts.length > 1 && parts.length <= 64);
+        for (const part of parts) {
+            assert(decoded.listNodes().some(n => n.getName() === part), part);
+            const [u, v, w, h] = tiles[part];
+            assert(u > 0 && v > 0 && w > 0 && h > 0 && u + w < 1 && v + h < 1, part);
+        }
+    }
     assert.equal(decoded.listMeshes().length, decoded.listNodes().length);
     const faces = decoded.listNodes().filter((node) => node.getMesh().listPrimitives()[0].listTargets().length);
     assert.deepEqual(faces.map((n) => n.getName()), [name === 'intro' ? 'Tface' : 'Gface']);

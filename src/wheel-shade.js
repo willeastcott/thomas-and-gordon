@@ -23,41 +23,64 @@ export function wheelRows(name, centreX) {
     ]);
 }
 
+// In a vehicle batch zero marks non-tyres. The other codes select both
+// the correct row and the outer normal direction without per-axle uniforms.
+export function tyreCode(rows, x) {
+    const left = x + rows[2] < 0;
+    return 1 + Math.floor(rows[left ? 0 : 1] * atlas.height) + (left ? atlas.height : 0);
+}
+
 // Each row is a circle of visibility samples around a fixed axle. The tyre
 // still has its ordinary UV bake for its own details and the rotating spokes.
 export function wheelShade(device) {
     const visibility = lookup(device, 'Chassis and rail visibility', atlas, pc.ADDRESS_REPEAT);
     const standardAO = pc.ShaderChunks.get(device).get('aoPS');
-    return (material) => {
+    return (material, batch = false) => {
         const chunks = material.getShaderChunks();
         chunks.set(
             'litUserDeclarationVS',
-            `
+            (batch ? chunks.get('litUserDeclarationVS') : '') + `
             #ifdef FORWARD_PASS
                 uniform highp sampler2D wheelVisibility;
-                uniform vec4 wheelRows;
+                #ifndef BATCH
+                    uniform vec4 wheelRows;
+                #endif
                 varying float vWheelShade;
             #endif
         `
         );
         chunks.set(
             'litUserMainEndVS',
-            `
+            (batch ? chunks.get('litUserMainEndVS') : '') + `
             #ifdef FORWARD_PASS
+                #ifdef BATCH
+                    vWheelShade = 1.0;
+                    if (vehicleSlot.y > 0.0) {
+                        float code = floor(vehicleSlot.y * 255.0 + 0.5) - 1.0;
+                        float side = code >= ${atlas.height}.0 ? -1.0 : 1.0;
+                        float row = (mod(code, ${atlas.height}.0) + 0.5) / ${atlas.height}.0;
+                        float offset = ${0.5 / atlas.width};
+                #endif
                 // Project onto the axle and its horizontal perpendicular.
                 // The visibility map stays under the footplate on curves.
                 vec3 axle = normalize(dModelMatrix[0].xyz);
                 vec3 p = mat3(dModelMatrix) * vertex_position.xyz;
-                float side = sign(dot(p, axle) + wheelRows.z);
-                float row = side < 0.0 ? wheelRows.x : wheelRows.y;
+                #ifndef BATCH
+                    float side = sign(dot(p, axle) + wheelRows.z);
+                    float row = side < 0.0 ? wheelRows.x : wheelRows.y;
+                    float offset = wheelRows.w;
+                #endif
                 float angle = atan(p.x * axle.z - p.z * axle.x, p.y) * 0.15915494309;
-                vec3 light = textureLod(wheelVisibility, vec2(angle + wheelRows.w, row), 0.0).rgb;
+                vec3 light = textureLod(wheelVisibility, vec2(angle + offset, row), 0.0).rgb;
                 float nx = dot(normalize(vNormalW), axle) * side;
                 float face = nx > 0.0 ? light.r : light.b;
                 float ambient = mix(light.g, face, 0.74 * abs(nx));
                 // Keep the open faces bright, and let a little bounced
                 // light reach even the most enclosed parts of the rim.
                 vWheelShade = mix(0.08, 1.0, smoothstep(0.13, 0.99, ambient));
+                #ifdef BATCH
+                    }
+                #endif
             #endif
         `
         );

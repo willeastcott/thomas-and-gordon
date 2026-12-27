@@ -4,7 +4,7 @@ import * as pc from 'playcanvas';
 // CameraFrame's depth prepass uses the main camera's culled list first.
 // Switch its command to the original surface just before the colour draw.
 // The two sun cascades have an independent command throughout.
-export function bindDepthProxies(scene, camera) {
+export function bindDepthProxies(scene, camera, mergeVehicle) {
     const surfaces = [];
     const owners = new WeakMap();
     scene.on(pc.EVENT_PRERENDER_LAYER, (view, layer, transparent) => {
@@ -22,6 +22,7 @@ export function bindDepthProxies(scene, camera) {
             for (const render of root.findComponents('render')) {
                 for (const mi of render.meshInstances) owners.set(mi, vehicle);
             }
+            mergeVehicle(root, vehicle);
         },
         register(mi, { facing, depth, medium, low }) {
             const length = mi.mesh.primitive[0].count;

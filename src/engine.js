@@ -2,6 +2,7 @@ import * as pc from 'playcanvas';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { RailwaySky } from './sky.js';
 import { shadowCulling } from './shadow-culling.js';
+import { registerVehicles, vehicleFinish } from './vehicle-batch.js';
 import { bindDepthProxies } from './facing.js';
 import { engineFinish } from './livery.js';
 import { surfaceReflections, loadProbes } from './reflections.js';
@@ -98,7 +99,7 @@ camera.addComponent('camera', {
     clearColor: col('c5e0ed'),
     toneMapping: pc.TONEMAP_LINEAR
 });
-export const geometry = bindDepthProxies(app.scene, camera.camera);
+export const geometry = bindDepthProxies(app.scene, camera.camera, mergeVehicle);
 export const frame = new pc.CameraFrame(app, camera.camera);
 frame.rendering.samples = 4;
 // Steam reads the same linear depth prepass as the depth-of-field effect.
@@ -297,6 +298,17 @@ function registerModels(resource) {
         const rows = finish === turnedSteel ? wheelRows(t.name, pivot.x) : null;
         meshes.set(t.name, { mesh, pivot, material: finish, map, rows, extras: data });
     }
+    registerVehicles(app.graphicsDevice, resource, meshes, distantEnamel);
+    if (!bakedMaterials.has(distantEnamel)) {
+        bakedMaterials.add(distantEnamel);
+        useScenery(distantEnamel);
+        shadeTyre(distantEnamel, true);
+        distantEnamel.aoMap = meshes.get('Distant Thomas').map;
+        distantEnamel.aoMapChannel = 'r';
+        distantEnamel.aoMapUv = 0;
+        distantEnamel.aoIntensity = aoEnabled ? 1 : 0;
+        distantEnamel.update();
+    }
     template.destroy();
 }
 
@@ -309,7 +321,7 @@ export async function loadIntro(progress) {
 // Keep a successful download if the other request needs retrying.
 let railway, atlas;
 export async function loadStory(progress) {
-    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb?v=lod3', progress)
+    railway ??= loadLibrary('Railway', window.railwayURL || './media/railway.glb?v=merged1', progress)
         .catch((error) => { railway = null; throw error; });
     atlas ??= loadProbes(app.graphicsDevice).catch((error) => { atlas = null; throw error; });
     const [resource, probes] = await Promise.all([railway, atlas]);
@@ -326,6 +338,7 @@ const enamel = engineFinish(
     app.graphicsDevice,
     paint({ gloss: 0.755, clearCoat: 0.31, clearCoatGloss: 0.835, reflectivity: 1.65 })
 );
+const distantEnamel = vehicleFinish(enamel);
 const brightwork = paint({ gloss: 0.61, metalness: 0.48 });
 const turnedSteel = paint({ gloss: 0.892, metalness: 0.96 });
 // DynamicSky supplies the upper hemisphere. Close to the track, a plain
@@ -461,6 +474,51 @@ export function copyBakedAO(source, target) {
         target.drawBucket = source.drawBucket;
     }
 }
+function mergeVehicle(root, vehicle) {
+    let name = root.name;
+    if (name === 'T') name = 'Thomas';
+    if (name === 'G') name = 'Gordon';
+    if (name === 'TeakCoach') name = root.findByName('Annie') ? 'Annie' : 'Clarabel';
+    const batch = 'Distant ' + name;
+    const source = root.findComponents('render').map(r => r.meshInstances[0]);
+    const items = modelExtras(batch).parts.map(key => {
+        const index = source.findIndex(mi => mi.node.name === key);
+        if (index < 0) throw Error('Missing ' + key + ' on ' + batch);
+        return source.splice(index, 1)[0];
+    });
+    // The empty wagon already takes just one draw.
+    if (name === 'Mineral' && !items[1].node.enabled) return;
+    const merged = part(batch, root);
+    const [target] = merged.render.meshInstances;
+    // Vertices in the combined buffer still use their individual pivot
+    // spaces. Keep the two original visibility tests for static wagons,
+    // where the load and wagon can straddle the edge of a shadow cascade.
+    if (name === 'Mineral') {
+        target.isVisibleFunc = view => inView(view, items[0].aabb) || inView(view, items[1].aabb);
+    } else {
+        const main = root.render ?? root.findByName(name).render;
+        const bounds = main.meshInstances[0].mesh.aabb.clone();
+        bounds.halfExtents.addScalar(0.65);
+        target.setCustomAabb(bounds);
+    }
+    const pose = new Float32Array(items.length * 16);
+    target.setParameter('vehiclePose[0]', pose);
+    target.visible = false;
+    app.on('prerender', () => {
+        const low = vehicle.level === 2;
+        if (low !== target.visible) {
+            target.visible = low;
+            for (const mi of items) mi.visible = !low;
+        }
+        if (!low || !root.enabled) return;
+        for (let i = 0; i < items.length; i++) {
+            const entity = items[i].node;
+            if (entity.enabled) pose.set(entity.getWorldTransform().data, i * 16);
+            else pose.fill(0, i * 16, i * 16 + 16);
+        }
+    });
+}
+
 export function modelExtras(name) {
     return meshes.get(name).extras;
 }

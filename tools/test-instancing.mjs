@@ -27,7 +27,7 @@ async function capture(instanced) {
     await page.waitForSelector('#stage[data-story="ready"]');
     await page.locator('#start').click();
     const frames = await page.evaluate(async (instanced) => {
-        const { app, geometry } = await import('/src/engine.js');
+        const { app, geometry, modelExtras } = await import('/src/engine.js');
         const { shots } = await import('/src/direction.js');
         const { newBreeze } = await import('/src/weather.js');
         if (!instanced) {
@@ -161,7 +161,27 @@ async function capture(instanced) {
         };
         const titles = ['T', 'TeakCoach'];
         const express = ['T', 'G', 'Coach'];
+        // Compare rotation columns, excluding translation. Both sides of
+        // each axle must still turn when the original draws are hidden.
+        function rotation(batch, wheel) {
+            const entity = app.root.findByName('Distant ' + batch);
+            const mi = entity.render.meshInstances[0];
+            const slot = modelExtras(entity.name).parts.indexOf(wheel);
+            const original = entity.parent.findByName(wheel).render.meshInstances[0];
+            if (!mi.visible || original.visible || slot < 0) throw Error('Unmerged ' + wheel);
+            const pose = mi.getParameter('vehiclePose[0]').data;
+            const start = slot * 16;
+            const matrix = original.node.getWorldTransform().data;
+            if (!matrix.every((x, i) => pose[start + i] === x)) throw Error('Stale pivot for ' + wheel);
+            return pose.slice(start, start + 12);
+        }
         await checkDetail(5, titles, '222');
+        const wheels = [['Thomas', 'Tw0'], ['Thomas', 'TyreTw5'], ['Annie', 'TeakAxle'], ['Clarabel', 'TeakAxle']];
+        const previous = wheels.map(args => rotation(...args));
+        await checkDetail(5.1, titles, '222');
+        wheels.forEach((args, i) => {
+            if (rotation(...args).every((x, j) => x === previous[i][j])) throw Error('Frozen ' + args[0]);
+        });
         await checkDetail(13.83, titles, '222');
         await checkDetail(16, titles, '000');
         await checkDetail(30, titles, '111');
@@ -179,7 +199,11 @@ async function capture(instanced) {
             const high = await force(0);
             const medium = await force(1);
             const low = await force(2);
-            if (low.calls !== high.calls || medium.calls !== high.calls) throw Error('Vehicle draws changed at ' + t);
+            if (low.calls >= high.calls || medium.calls !== high.calls) throw Error('Expected fewer vehicle draws at ' + t);
+            if (t === 277) {
+                rotation('Gordon', 'Gw0');
+                rotation('Gordon', 'TyreGcarry4');
+            }
             for (const pass of ['SceneColor', 'SceneLinearDepthTexture']) {
                 if (!(low.triangles[pass] < medium.triangles[pass] && medium.triangles[pass] < high.triangles[pass])) {
                     throw Error('Expected three levels of vehicle detail in ' + pass + ' at ' + t);

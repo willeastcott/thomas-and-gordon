@@ -12,6 +12,7 @@ import { copyToDocument, prune, quantize, reorder, unpartition } from '@gltf-tra
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { facingRanges, surfaceRanges } from './facing.mjs';
 import { depthIndices } from './depth-proxy.mjs';
+import { vehicleAtlas } from './merge-vehicles.mjs';
 import { vehicleIndices } from './vehicle-lod.mjs';
 
 // Keep the full-precision export available for Blender and geometry checks.
@@ -41,7 +42,7 @@ function hash(...chunks) {
     return h.digest('hex');
 }
 const encoderVersion = hash(readFileSync(encoder), 'ETC1S-192-linear-mips');
-const toolchain = hash(encoderVersion, ...[import.meta.url, './libraries.mjs', './facing.mjs', './vehicle-lod.mjs', '../package-lock.json']
+const toolchain = hash(encoderVersion, ...[import.meta.url, './libraries.mjs', './facing.mjs', './vehicle-lod.mjs', './merge-vehicles.mjs', '../package-lock.json']
     .map(path => readFileSync(new URL(path, import.meta.url))));
 
 function encodeOcclusion(model) {
@@ -167,6 +168,7 @@ async function pack(name) {
         }
     }
     await model.transform(prune({ keepAttributes: true, keepSolidTextures: true }));
+    await vehicleAtlas(model);
     model.createExtension(KHRMeshQuantization).setRequired(true);
     model.createExtension(EXTMeshoptCompression).setRequired(true);
     encodeOcclusion(model);
