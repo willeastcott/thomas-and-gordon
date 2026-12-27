@@ -1,6 +1,7 @@
 import { pourVisible } from './water.js';
 import { pickupZ } from './buffers.js';
-import { camera, frame, geometry, sky, sun, mix, min, max, range, sin, smooth } from './engine.js';
+import { camera, canvas, frame, geometry, sky, sun, mix, min, max, range, sin, smooth } from './engine.js';
+import { portraitCamera } from './portrait.js';
 import { exchangeIn, exchangeOut, inExchange, replyIn, replyOut, reverseAngle } from './reply.js';
 import { arc, centre, valleyZ } from './curve.js';
 import { frameShadows } from './shadow-culling.js';
@@ -183,7 +184,8 @@ function shotPose(t, p, i) {
     if (start === exchangeIn) move = 0.09 * move + 0.91 * range(t, exchangeIn, 169.2);
     if (start === 183.48) move = range(t, 183.48, 186.15);
     if (start === 315.22) move = Math.pow(max(0, (t - 317.1) / (end - 317.1)), 1.65);
-    const shot = a.map((v, k) => mix(v, b[k], move));
+    const portrait = portraitCamera(start, move, canvas.width / canvas.height);
+    const shot = portrait ?? a.map((v, k) => mix(v, b[k], move));
     if (bend) {
         const c = Math.cos(bend.yaw), s = sin(bend.yaw);
         for (const i of [0, 3]) {
@@ -192,7 +194,7 @@ function shotPose(t, p, i) {
             shot[i + 2] = c * z - s * x;
         }
     }
-    return { ox, oz, shot, start, anchor };
+    return { ox, oz, shot, start, anchor, portrait };
 }
 
 export const threeLods = new URLSearchParams(location.search).has('threeLods');
@@ -203,11 +205,13 @@ const runningGearInserts = new Set([224.11, 250.83, 267.12]);
 // Hold the finest detail needed anywhere in the take, including its last
 // frame. Sampling the authored paths also makes seeking independent of
 // playback history. Re-evaluate when the story library joins the intro.
-let lastShot, lastCount;
+let lastShot, lastCount, lastAspect;
 export function vehicleDetail(t, positions) {
     const i = shots.findLastIndex(([time]) => t >= time);
     const { vehicles } = geometry;
-    if (i === lastShot && vehicles.length === lastCount) return;
+    const aspect = canvas.width / canvas.height;
+    if (i === lastShot && vehicles.length === lastCount && aspect === lastAspect) return;
+    lastAspect = aspect;
     lastShot = i;
     lastCount = vehicles.length;
     for (const vehicle of vehicles) {
@@ -257,14 +261,14 @@ export function vehicleDetail(t, positions) {
 
 export function direct(t, p, view) {
     const i = shots.findLastIndex(([time]) => t >= time);
-    const { ox, oz, shot, start, anchor } = shotPose(t, p, i);
+    const { ox, oz, shot, start, anchor, portrait } = shotPose(t, p, i);
     const [dx, h, dz, tx, y, tz, fov] = shot;
     const jump = range(t, 73.94, 74.12) - range(t, 74.12, 74.46);
     const jolt = 0.31 * jump + sin(21 * (t - 140.98)) * 0.033 * range(t, 140.91, 141.12) * (1 - range(t, 141, 141.69));
     const distance = Math.hypot(dx - tx, h - y, dz - tz);
     const besideCoach = reverseAngle(t);
     if (view?.x || view?.y) {
-        const scale = (besideCoach ? .34 : clearance.get(start) ?? 1) * min(1, fov / 30, 13 / distance);
+        const scale = (portrait ? .48 : besideCoach ? .34 : clearance.get(start) ?? 1) * min(1, fov / 30, 13 / distance);
         const yaw = Math.atan2(dx - tx, dz - tz) + view.x * scale * 0.099;
         const pitch = Math.asin((h - y) / distance) + view.y * scale * 0.042;
         const radius = Math.cos(pitch) * distance;
@@ -290,12 +294,17 @@ export function direct(t, p, view) {
     frame.dof.focusDistance = distance * 0.94;
     frame.dof.focusRange = inValley(t) ? 92 : anchor === 'intro' ? (start === 0 ? 205 : 68) : max(2.5, distance * 0.48);
     if (start === exchangeOut) frame.dof.focusRange = 24;
+    if (portrait && start === runUp) {
+        // Keep Thomas readable on the approach behind the sleeping Gordon.
+        frame.dof.focusRange += 19 * (1 - range(t, runUp, 92.36));
+    }
     // Set the key light before CameraFrame updates the sky and shadow map.
     sky.azimuth = inValley(t) ? 58 : t >= 0 && t < opening.end ? (t < opening.bridge ? opening.millAzimuth : 53) : morning;
     sky.cloudCoverage = inValley(t) ? 0.31 : clouds;
     // Keep the canopy bars from obscuring the expressions on both engines.
     sun.light.shadowIntensity = besideCoach ? 0.36 : inExchange(t) ? 0.39 : 1;
-    frameShadows(sun.light, start, ox, oz);
+    // Each orientation has a different set of visible shadow receivers.
+    frameShadows(sun.light, start, ox, oz, canvas.width / canvas.height);
     sky.shot = start;
     sky.seconds = Math.max(0, t);
     frame.rendering.sceneColorMap = pourVisible(t);

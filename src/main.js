@@ -328,6 +328,7 @@ function credits(t) {
     const i = openingCards.findIndex(([start, , , end]) => frame >= start && frame < end);
     if (currentOpening !== i) {
         overlay.classList.toggle('show', i >= 0);
+        overlay.dataset.card = i;
         lettering.forEach((card, j) => { card.style.display = i === j ? '' : 'none'; });
         currentOpening = i;
     }

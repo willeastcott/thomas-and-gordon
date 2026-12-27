@@ -664,3 +664,141 @@ main.hide:not(:has(#controls :focus-visible, #seek:active)) #controls {
         display: none;
     }
 }
+/* Fixed-resolution benchmarks still present the 16:9 master. */
+@media (aspect-ratio < 1/1) {
+    main.adaptive {
+        width: 100vw;
+        height: 100dvh;
+        aspect-ratio: auto;
+        margin: 0;
+        overflow: hidden;
+        --transport: calc(86px + max(8px, env(safe-area-inset-bottom)));
+    }
+    .adaptive #poster {
+        /* Crop the same square negative as the live jacket camera. */
+        width: min(216.8%, 100dvh);
+        height: auto;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+    }
+    .adaptive #cover {
+        background: linear-gradient(#07182c 0%, #0b2542df 14%, transparent 36% 62%, #091c34ee 84%, #07172b);
+    }
+    .adaptive .book {
+        height: 100%;
+        display: flex;
+        align-items: center;
+        flex-direction: column;
+        padding: max(5dvh, env(safe-area-inset-top)) 0 max(5dvh, env(safe-area-inset-bottom));
+    }
+    .adaptive header {
+        position: static;
+        padding: 0;
+    }
+    .adaptive h1 {
+        font-size: min(16cqw, 8.6dvh);
+        margin-top: 1.4dvh;
+        line-height: .96;
+    }
+    .adaptive h1 br {
+        display: block;
+    }
+    .adaptive .byline {
+        margin-top: auto;
+        padding: 0;
+        font-size: clamp(14px, 4.5cqw, 24px);
+        line-height: 1.42;
+    }
+    .adaptive #start, .adaptive #retry {
+        min-height: clamp(44px, 6.4dvh, 60px);
+        padding: 0 2em;
+        font-size: clamp(16px, 4.5cqw, 21px);
+    }
+    main.adaptive.failed #problem {
+        padding: 0;
+        margin-top: auto;
+    }
+    main.adaptive #comparison {
+        inset: max(10px, env(safe-area-inset-top)) 0 auto;
+    }
+    main.adaptive #controls {
+        top: auto;
+        bottom: 0;
+        margin: 0;
+        padding: 32px 3% max(8px, env(safe-area-inset-bottom));
+        background: linear-gradient(transparent, #071324df);
+    }
+    .adaptive #controls button {
+        height: 44px;
+        width: min(10.7cqw, 48px);
+    }
+    .adaptive #controls svg {
+        height: 21px;
+    }
+    main.adaptive #caption {
+        top: auto;
+        bottom: max(5dvh, var(--inset));
+    }
+    main.adaptive #caption.above {
+        bottom: max(20dvh, var(--inset) + 10dvh);
+    }
+    .adaptive #caption span:not(:empty) {
+        background: #060c14bd;
+        padding: .25em .5em;
+    }
+    .adaptive #opening-credits {
+        inset: 4% auto auto 50%;
+        width: min(143%, 81dvh);
+        transform: translateX(-50%);
+    }
+    .adaptive #opening-credits .series-title {
+        transform: translate(102px, 0);
+    }
+    .adaptive #opening-credits[data-card="1"] {
+        top: auto;
+        bottom: 7%;
+    }
+    .adaptive #opening-credits g:nth-child(3) {
+        transform: translate(162px, -24px);
+    }
+    .adaptive #opening-credits g:nth-child(n+4) {
+        transform: translate(77px, -156px);
+    }
+    .adaptive #titles {
+        padding-bottom: max(10dvh, var(--inset));
+    }
+    .adaptive #credit {
+        font-size: min(12cqw, 8dvh);
+    }
+}
+@media (2/3 <= aspect-ratio < 1/1) {
+    .adaptive h1 {
+        font-size: 9.2cqw;
+    }
+    .adaptive h1 br {
+        display: none;
+    }
+}
+@media (aspect-ratio < 1/1) and (max-width: 370px) {
+    /* Put the clock and seek bar on one line to leave room for touch targets. */
+    .adaptive #seek {
+        margin-left: 80px;
+        width: calc(100% - 80px);
+    }
+    .adaptive output {
+        position: absolute;
+        top: 39px;
+        left: 3%;
+        white-space: nowrap;
+    }
+    .adaptive #controls div {
+        justify-content: space-between;
+    }
+    .adaptive #controls .space {
+        display: none;
+    }
+    .adaptive #controls button {
+        width: min(13.4cqw, 46px);
+    }
+}

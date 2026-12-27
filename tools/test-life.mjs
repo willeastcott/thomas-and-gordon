@@ -29,7 +29,7 @@ try {
             [width, height]
         );
     };
-    await checkResolution(786, 442);
+    await checkResolution(712, 1543);
     await page.setViewportSize({ width: 852, height: 393 });
     await checkResolution(1398, 786);
     await page.setViewportSize({ width: 960, height: 540 });
@@ -72,6 +72,21 @@ try {
             return { x, y, z, focus: frame.dof.focusDistance, t: document.querySelector('audio').currentTime };
         });
     const centre = await pose();
+    // Reframe a paused shot in place, including the return to the wide master.
+    for (const [width, height] of [[393, 852], [768, 1024], [416, 420]]) {
+        await page.setViewportSize({ width, height });
+        await page.waitForFunction(() => window.engine.camera.camera.fov > 45);
+        const portrait = await pose();
+        assert.equal(portrait.t, centre.t);
+        assert.notEqual(portrait.z, centre.z);
+        const box = await page.locator('#film').boundingBox();
+        assert.equal(box.width, width);
+        assert.equal(box.height, height);
+    }
+    await page.setViewportSize({ width: 960, height: 540 });
+    await checkResolution(1920, 1080);
+    await page.waitForFunction(() => window.engine.camera.camera.fov < 45);
+    assert.deepEqual(await pose(), centre);
     const returned = () =>
         page.waitForFunction((x) => window.engine.camera.getPosition().x === x, centre.x, { timeout: 8000 });
     await page.mouse.move(52, 48);

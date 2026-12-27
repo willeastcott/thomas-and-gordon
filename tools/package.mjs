@@ -32,6 +32,7 @@ html = html.replace(
 );
 const embedded = [
     ['media/cover.webp', 'image/webp'],
+    ['media/cover-portrait.webp', 'image/webp'],
     ['media/story.m4a', 'audio/mp4'],
     ['media/story.vtt', 'text/vtt'],
     ['basis/basis.wasm.js', 'text/javascript'],

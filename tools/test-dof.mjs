@@ -65,13 +65,16 @@ try {
         const times = [42.5, 46, 53.35, 68, 84.2, 199.3, 229.93];
         const rows = times.map((t) => ({ t }));
         if (!frame.dof.enabled || !frame.dof.highQuality) throw new Error('High quality depth of field is disabled');
-        if (frame.dof.blurRings !== (phone ? 4 : 5)) throw new Error('Unexpected filter at ' + width + '×' + height);
+        const compact = height <= 810;
+        if (frame.dof.blurRings !== (compact ? 4 : 5)) throw new Error('Unexpected filter at ' + width + '×' + height);
         for (const mode of ['player', 'previous']) {
             if (mode === 'previous') {
-                // Compare the phone filter with the full 91-tap filter at
-                // identical resolution. Keep the desktop quarter-size check.
-                Object.assign(frame.dof, phone
-                    ? { highQuality: true, blurRadius: 4.5, blurRings: 5, blurRingPoints: 6 }
+                // Compare the two phone filters at identical resolution.
+                // A tall viewport uses the full filter even on a phone.
+                const alternate = compact
+                    ? { blurRadius: 4.5, blurRings: 5, blurRingPoints: 6 }
+                    : { blurRadius: 4.43, blurRings: 4, blurRingPoints: 5 };
+                Object.assign(frame.dof, phone ? alternate
                     : { highQuality: false, blurRadius: 2.65, blurRings: 3, blurRingPoints: 4 });
             }
             for (const row of rows) {

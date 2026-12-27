@@ -1,5 +1,6 @@
 import { BoundingBox, PROJECTION_ORTHOGRAPHIC, Plane } from 'playcanvas';
 import { bounds } from './shot-bounds.js';
+import { bounds as portraitBounds } from './portrait-bounds.js';
 
 const box = new BoundingBox();
 const params = new URLSearchParams(location.search);
@@ -8,9 +9,11 @@ export const shadowLod = !params.has('noShadowLod');
 
 // Keep the projection scale fixed within each shot. Only the shot anchor
 // travels, with PlayCanvas snapping the map to whole texels in light space.
-export function frameShadows(light, start, ox, oz) {
+export function frameShadows(light, start, ox, oz, aspect) {
     if (!shotShadows) return;
-    const fit = bounds.get(start);
+    // Outside the measured phone envelope use the camera's full cascades.
+    const fit = aspect >= 1 ? bounds.get(start)
+        : aspect >= 0.44 && aspect <= 0.64 && portraitBounds.get(start);
     if (fit && fit[4] <= light.light.device.maxTextureSize) {
         const [x, y, z, half, resolution] = fit;
         box.center.set(ox + x, y, oz + z);

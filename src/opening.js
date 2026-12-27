@@ -40,6 +40,11 @@ export function waterReflection(set, scenery, {
         mirror.enabled = enabled;
         if (!enabled) return;
         const { x, y: eye, z } = camera.getPosition();
+        const aspect = app.graphicsDevice.width / app.graphicsDevice.height;
+        const height = aspect < 1 ? resolution : resolution * 9 / 16;
+        const w = aspect < 1 ? Math.round(resolution * aspect) : resolution;
+        const target = mirror.camera.renderTarget;
+        if (target.width !== w || target.height !== height) target.resize(w, height);
         const f = camera.forward;
         mirror.setPosition(x, 2 * y - eye, z);
         mirror.lookAt(x + f.x, 2 * y - eye - f.y, z + f.z);

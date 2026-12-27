@@ -10,9 +10,12 @@
   <link rel="icon" href="data:,">
 </head>
 <body>
-  <main id="stage" class="opening loading">
+  <main id="stage" class="opening loading adaptive">
     <canvas id="film" aria-label="Thomas and Gordon in a three-dimensional model railway"></canvas>
-    <img id="poster" src="./media/cover.webp" fetchpriority="high" alt="">
+    <picture>
+      <source media="(aspect-ratio < 1/1)" srcset="./media/cover-portrait.webp">
+      <img id="poster" src="./media/cover.webp" fetchpriority="high" alt="">
+    </picture>
     <div id="grade"></div>
     <svg id="opening-credits" viewBox="0 0 640 360" role="img" aria-label="Opening credits">
       <g class="series-title" transform="translate(-14 0)">

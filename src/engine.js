@@ -151,11 +151,19 @@ export const inView = shadowCulling(app.scene, camera.camera, sun.light);
 const bounce = node('Bounce');
 bounce.addComponent('light', { type: 'directional', color: col('cadfff'), intensity: 0.66 });
 bounce.setEulerAngles(68, 142, 0);
+// Fixed-resolution performance comparisons always use the wide master.
+document.querySelector('#stage').classList.toggle('adaptive', !fixedSize);
 let displayRatio;
 function resize() {
     displayRatio = window.devicePixelRatio;
     if (fixedSize) {
         const [width, height] = fixedSize;
+        if (canvas.width !== width || canvas.height !== height) app.graphicsDevice.setResolution(width, height);
+    } else if (canvas.clientWidth < canvas.clientHeight) {
+        // Limit portrait playback to the pixel budget of phone landscape.
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        const scale = Math.min(displayRatio, 2, Math.sqrt(1398 * 786 / (w * h)));
+        const width = Math.round(w * scale), height = Math.round(h * scale);
         if (canvas.width !== width || canvas.height !== height) app.graphicsDevice.setResolution(width, height);
     } else app.graphicsDevice.resizeCanvas(canvas.clientWidth, canvas.clientHeight);
     // At phone resolution the far texture's blur radius spans about
