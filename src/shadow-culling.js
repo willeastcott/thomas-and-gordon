@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import { bounds } from './shot-bounds.js';
 
 const box = new pc.BoundingBox();
-const shotShadows = new URLSearchParams(location.search).has('shotShadows');
+export const shotShadows = new URLSearchParams(location.search).has('shotShadows');
 
 // Keep the projection scale fixed within each shot. Only the shot anchor
 // travels, with PlayCanvas snapping the map to whole texels in light space.

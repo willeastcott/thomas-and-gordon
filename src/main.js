@@ -6,6 +6,7 @@ import { coachReflections } from './windows.js';
 import { parallax } from './parallax.js';
 import { newBreeze } from './weather.js';
 import { animated, setAnimated } from './reply.js';
+import { monitorPlayback } from './playback-stats.js';
 
 const $ = (q) => document.querySelector(q);
 const audio = $('audio'),
@@ -18,6 +19,7 @@ const view = parallax(canvas, stage);
 const controls = $('#controls');
 const preview = document.body.hasAttribute('data-reply-preview') || new URLSearchParams(location.search).has('reply');
 let playlist, loop = null;
+let stats;
 const buffer = $('#buffer');
 const cc = $('#cc');
 const track = $('track').track;
@@ -234,6 +236,7 @@ audio.onended = () => {
         $('#hint').textContent = '';
         stopEnding();
         ending = stage.animate({ opacity: [0, 1] }, { duration: fade, easing: 'ease-out' });
+        stats?.show();
     };
 };
 // Exploring the picture should not keep bringing up the transport.
@@ -245,6 +248,7 @@ stage.onpointermove = (event) => {
 controls.addEventListener('focusin', reveal);
 controls.addEventListener('pointerdown', reveal);
 document.addEventListener('keydown', (e) => {
+    if (e.target.closest?.('#playback-stats')) return;
     if (e.ctrlKey || e.altKey || e.metaKey || !ready || stage.classList.contains('failed')) return;
     if (e.target instanceof HTMLSelectElement && e.code !== 'KeyV') return;
     if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return;
@@ -323,37 +327,6 @@ function credits(t) {
     $('#titles').style.opacity = range(t, endTitle, endTitle + 0.54);
 }
 
-// Opt-in phone diagnostics. Count completed renders, excluding pauses,
-// background tabs and scrubs. No extra animation loop or GPU readback.
-function showFrameRate() {
-    const label = document.createElement('span');
-    label.id = 'frame-rate';
-    label.setAttribute('aria-hidden', 'true');
-    stage.append(label);
-    let startTime, frames;
-    function reset() {
-        startTime = undefined;
-        frames = 0;
-        label.textContent = '';
-    }
-    for (const event of ['pause', 'playing', 'seeking', 'waiting']) audio.addEventListener(event, reset);
-    document.addEventListener('visibilitychange', reset);
-    app.on('postrender', () => {
-        if (audio.paused || audio.seeking || document.hidden) return;
-        const now = performance.now();
-        if (startTime === undefined) {
-            startTime = now;
-            frames = 0;
-            return;
-        }
-        frames++;
-        const elapsed = now - startTime;
-        if (elapsed < 1000) return;
-        label.textContent = `${(frames * 1000 / elapsed).toFixed(1)} fps · ${canvas.width}×${canvas.height}`;
-        startTime = now;
-        frames = 0;
-    });
-}
 
 export async function init(progress, failed) {
     progress(8);
@@ -400,7 +373,7 @@ export async function init(progress, failed) {
         waitForStory(audio.currentTime);
         if (playing) audio.currentTime = intro.end;
     }
-    if (new URLSearchParams(location.search).has('stats')) showFrameRate();
+    if (new URLSearchParams(location.search).has('stats')) stats = monitorPlayback(app, stage, canvas, audio, () => last);
     audio.ontimeupdate = checkBoundary;
     app.on('update', (dt) => {
         checkBoundary();

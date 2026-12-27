@@ -127,6 +127,8 @@ The sun uses two shadow cascades by default. Append `?shotShadows` to try one [f
 
 To compare frame rates on the same device, open [cascades](https://willeastcott.github.io/thomas-and-gordon/?stats) and [shot bounds](https://willeastcott.github.io/thomas-and-gordon/?stats&shotShadows) in turn. Play through the platform shot from 0:44 to 0:54 in the same orientation. The counter shows the frame rate and render resolution.
 
+With `?stats`, the end of playback opens a results table that stays visible until dismissed. Both modes use the same set of eligible shots for the “Test shots” row. Seconds count measured playback time, excluding pauses, seeks and background tabs. FPS is the number of frame intervals divided by their total duration. P95 is the frame time in milliseconds at the 95th percentile, so lower is better. Skipped scenes show dashes and replay starts a fresh measurement. The player keeps measurements in memory on the device.
+
 After changing shot paths, parallax, scenery or the sun, run `npm run fit:shadows` with Chrome and WebGL 2 floating-point targets. The [fitter](../tools/fit-shadows.mjs) samples the original cascades twice a second and at both ends of each shot, looking straight ahead and at all four parallax extremes. It includes the foreground and distant shadowed surfaces, then pads the projection by two metres on each side. Only the resulting boxes ship with the player. Check moving canopy shadows at 0:46, the coupling at 3:00 and the platform ramp at 5:17 after refitting.
 
 The [sky](../src/sky.js) uses the floating-point depth prepass to skip cloud calculations behind nearby surfaces. Devices using packed depth retain the full cloud pass.
