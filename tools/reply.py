@@ -64,12 +64,13 @@ def spent_surface():
         data.meshes = ['Faceplate exhausted']
     original=data.meshes[0]
     assert len(original.vertices)==145*145+8*144
+    radius,front,height=original['face_fit']
     heights=[]
     for v in original.vertices[:145*145]:
-        a,z = abs(v.co.x)/.868,(v.co.z-2.91)/.868
+        a,z = abs(v.co.x)/radius,(v.co.z-height)/radius
         top,bottom = spent_lids(a)
         aperture = smooth((top-z+.014)/.05)*smooth((z-bottom+.02)/.055)*smooth((a-.123)/.066)
-        heights.append((-v.co.y-2.675)/.868+.212*aperture*smooth((.936-a)/.273))
+        heights.append((front-v.co.y)/radius+.212*aperture*smooth((.936-a)/.273))
     bpy.data.meshes.remove(original)
     def depth(x,z):
         d=2+x*x-z*z
@@ -80,9 +81,9 @@ def spent_surface():
         s,t=i-a,j-b
         k=b*145+a
         return (1-t)*((1-s)*heights[k]+s*heights[k+1])+t*((1-s)*heights[k+145]+s*heights[k+146])
-    return depth
+    return depth,radius,front,height
 
-spent = spent_surface()
+spent,face_radius,face_front,face_height = spent_surface()
 
 # Heights at the centre of each eye (top, bottom), brow height and slope.
 # The meeting line is below the pupil. The upper lid does most of the work.
@@ -177,7 +178,7 @@ def face(pose):
     lidded = pose in lid_keys or pose=='Spent'
     verts, faces, colors, uv = [], [], [], []
     def add(x,z,h, color, tex=(.421,.924)):
-        verts.append((.868*x, -2.675-.868*h, 2.91+.868*z))
+        verts.append((face_radius*x, face_front-face_radius*h, face_height+face_radius*z))
         colors.append((*color, 1))
         uv.append(tex)
         return len(verts)-1

@@ -31,14 +31,6 @@ def start(title, loc):
 # Limit tessellation on small turned parts.
 oldcyl, oldring, oldtor, oldoval = cyl, ring, tor, oval
 def cyl(name,p,r,length,m,axis=Z,b=.0,N=64):
-    if p[1]<0 and name.startswith('Buffer'):
-        # Leave space for the front ram to run back into the fixed socket.
-        if name.endswith('stock'):
-            p=(p[0],-3.588,p[2])
-            length=.141
-        elif name.endswith('ram'):
-            p=(p[0],-3.676,p[2])
-            length=.239
     if p[0]<0 and name=='Water filler hinge':
         # Keep the hinge barrel proud of the rotating lid's top face.
         r=.034
@@ -60,7 +52,7 @@ cream=paint('Coach ivory','F9DFAD')
 slate=paint('Roof grey','495260')
 wood=paint('Bench','97441D')
 lake=paint('Raised panels','B43633')
-crew_aft=2.19
+crew_aft=2.835
 engine_positions={'Thomas':(3,0,0),'Gordon':(-3,0,0)}
 liveried=set()
 if library_name in engine_positions:

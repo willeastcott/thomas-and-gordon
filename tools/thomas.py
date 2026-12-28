@@ -34,8 +34,9 @@ def running_plate():
         # down in a radius at the leading end. The heel enters the saddle.
         edge=[(-3.369,1.12),(-3.369,1.257)]
         edge.extend([(-3.076-.293*cos(a),1.257+.296*sin(a)) for a in arc(0,pi/2,18)[1:]])
-        edge.extend([(-2.537,1.553),(-2.537,1.508)])
-        edge.extend([(y,level(y)-.011) for y in arc(-2.554,-3.076,27)])
+        heel=saddle_front+.075
+        edge.extend([(heel,1.553),(heel,level(heel)-.011)])
+        edge.extend([(y,level(y)-.011) for y in arc(heel,-3.076,32)[1:]])
         slab('Front frame plate'+side(s),edge,s*.466,s*.518,black,b=.006)
 
     # Straight sheet edges and unbroken lining above the level rear deck.
@@ -45,12 +46,14 @@ def running_plate():
     for obj in bunker.objects:
         obj.location.y+=rear_extension
     cheek_end=3.216+rear_extension
-    lining_start=door_back+.144
+    lining_start=door_back+lining_inset
+    lining_end=cheek_end-lining_inset
     for s in (-1,1):
         box('Bunker cheek'+side(s),(s*1.3685,(door_back+cheek_end)/2,2.35),
             (.099,cheek_end-door_back,1.632),blue,.015)
-        pathstrip('Bunker lining'+side(s),[(lining_start,1.678),(3.123+rear_extension,1.678),
-                  (3.123+rear_extension,3.043),(lining_start,3.043)],.044,stripe,0,1.424*s)
+        border=[(lining_start,lining_bottom),(lining_end,lining_bottom),
+                (lining_end,lining_top),(lining_start,lining_top)]
+        pathstrip('Bunker lining'+side(s),border,lining_width,stripe,0,1.424*s)
 
     C=buffer
     box('Rear buffer beam',(0,3.428,1.071),(3.069,.191,.8),red,.017)
@@ -78,7 +81,7 @@ def running_plate():
     cyl('Hose ferrule',(.403,rear_hose(1).y,1.769),.064,.074,gun,Z,.004,32)
 
     # Carry every rear beam fitting, including the draw hook and hose,
-    # with the new deck end. Front buffer travel stays at the same datum.
+    # with the new deck end. The front rams travel independently.
     for obj in buffer.objects:
         if aft(obj):
             obj.location.y+=rear_extension

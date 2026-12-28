@@ -12,14 +12,14 @@ def cab_lining(sheet,axis,outward):
 
 coals=[paint('Anthracite  '+str(i),v,.39+i*.04,.17) for i,v in enumerate(('191C23','252831','13141A','20242A'))]
 
-def coal_load(tender):
+def coal_load(tender,front=2.643,rise=0):
     # The original models were dressed from one sequence, bunker first.
     # Advance the same sequence locally, without building the other engine.
     rng=random.Random(871)
     for i in range(175):
         x=rng.uniform(-1.208,1.208)
-        y=rng.uniform(2.643,3.057)
-        z=rng.uniform(3.128,3.55)+.15*(1-x*x/1.55)
+        y=rng.uniform(front,3.057)
+        z=rise+rng.uniform(3.128,3.55)+.15*(1-x*x/1.55)
         material=rng.choice(coals)
         shape=rng.randrange(10)
         rotation=tuple(rng.random()*pi for _ in range(3))

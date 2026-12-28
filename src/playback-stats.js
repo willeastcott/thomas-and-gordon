@@ -3,7 +3,7 @@ import { prepass } from './benchmark.js';
 import { shots, threeLods } from './direction.js';
 import { expressRun } from './scene-detail.js';
 import { bounds } from './shot-bounds.js';
-import { shadowLod, shotShadows } from './shadow-culling.js';
+import { shadowCache, shadowLod, shotShadows } from './shadow-culling.js';
 
 // Use the same set of eligible shots for both runs. The remaining shots
 // always use cascades, so their cost can mask changes to the experiment.
@@ -55,7 +55,8 @@ export function monitorPlayback(app, stage, canvas, audio, frame, pose) {
         if (!all.length) return;
         const sampled = eligible.filter(t => intervals.get(t)?.length);
         const test = sampled.flatMap(t => intervals.get(t));
-        const mode = shotShadows && shadowLod ? (threeLods ? '3 LODs' : prepass ? 'Prepass' : 'Shared depth') :
+        const depth = shadowCache ? 'Shadow cache' : 'Shared depth';
+        const mode = shotShadows && shadowLod ? (threeLods ? '3 LODs' : prepass ? 'Prepass' : depth) :
             (shotShadows ? 'Bounds' : 'Cascades') + (shadowLod ? ' + LOD' : '');
         display(mode, size, 'Playback', [
             ['All playback', all],

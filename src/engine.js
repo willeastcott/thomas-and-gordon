@@ -11,7 +11,8 @@ import {
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { RailwaySky } from './sky.js';
 import { SceneDepthFrame } from './scene-depth.js';
-import { shadowCulling } from './shadow-culling.js';
+import { shadowCache, shadowCulling } from './shadow-culling.js';
+import { cacheShadows } from './shadow-cache.js';
 import { registerVehicles, vehicleFinish } from './vehicle-batch.js';
 import { bindDepthProxies } from './facing.js';
 import { registerDetail } from './scene-detail.js';
@@ -166,6 +167,7 @@ sun.addComponent('light', {
 });
 
 export const inView = shadowCulling(app.scene, camera.camera, sun.light);
+if (shadowCache) cacheShadows(app, sun.light.light);
 
 const bounce = node('Bounce');
 bounce.addComponent('light', { type: 'directional', color: col('cadfff'), intensity: 0.66 });

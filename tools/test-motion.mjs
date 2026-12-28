@@ -106,11 +106,11 @@ function checkAxle(name, pair, offset = 0) {
         assert(Math.abs(lip - pair[1] - 0.049) < 1e-5, 'Missing inner flange on ' + name);
     }
 }
-close(thomas.axles[0], -1.774, 'Leading axle under splasher');
+close(thomas.axles[0], -1.32, 'Leading axle under splasher');
 close(thomas.axles[1] - thomas.axles[0], thomas.axles[2] - thomas.axles[1], 'Equal axle spacing');
 for (const [i, y] of thomas.axles.entries()) {
-    checkAxle('Tw' + i * 2, [y, 0.695], -1.064);
-    checkAxle('Tw' + (i * 2 + 1), [y, 0.695], 1.064);
+    checkAxle('Tw' + i * 2, [y, thomas.radius], -1.064);
+    checkAxle('Tw' + (i * 2 + 1), [y, thomas.radius], 1.064);
 }
 carrying.forEach((pair, i) => checkAxle('Gcarry' + i, pair));
 driverY.forEach((y, i) => checkAxle('Gw' + i, [y, drivingRadius]));

@@ -247,9 +247,9 @@ function locomotive(tag) {
     const motion = big ? outsideMotion(base, engine, buffers) : null;
     const eyes = ['L', 'R'].map((id) => part(tag + 'eye' + id, body));
     const face = part(tag + 'face', body);
-    geometry.vehicle(base, big ? 13.5 : 5, (t, p) => railPosition(t, big ? p.gx : p.x, big ? p.gz : p.z));
+    geometry.vehicle(base, big ? 13.5 : 5.7, (t, p) => railPosition(t, big ? p.gx : p.x, big ? p.gz : p.z));
     const perform = performanceFor(face.render.meshInstances[0].morphInstance, big);
-    contact(base, 0, 4.24, big ? 17 : 10.7);
+    contact(base, big ? 0 : -tankDrive.rearExtension / 2, 4.24, big ? 17 : 11.7);
     if (big) contact(buffers.parent, -9.6, 4.38, 10.5);
     const chimney = exhaust(tag, body, release);
     function animate(t, x, z, speed, mood, look, lift, active, yaw = 0) {
@@ -293,11 +293,10 @@ function locomotive(tag) {
     return { animate };
 }
 
-// Thomas's longer cab moves only the rear beam. During the express run
-// he pushes from behind, with the original front buffer spacing.
-const thomasFront = 3.85;
-const thomasRear = thomasFront + 0.4;
-export const OFFSET = thomasFront + 13.41 * 3 + 13.425;
+// Measure both train formations from the uncompressed buffer faces.
+const thomasRear = tankDrive.frontReach + tankDrive.rearExtension;
+const pushOffset = tankDrive.frontReach + 6.705;
+export const OFFSET = tankDrive.frontReach + 13.41 * 3 + 13.425;
 const berthZ = -8.5;
 // Buffer-to-buffer length of the four-wheel stock in tools/teak.py.
 const teakLength = 11.1;
@@ -362,10 +361,10 @@ export function positions(t) {
             const rest = pickupZ + push + (berthZ - pickupZ - 0.85) * travel;
             const compression = thomasStroke(t);
             z = rest - approach(t, 123.53, bump, pickupZ - sleepZ, 2.7) + 0.55 * compression;
-            cz = rest + 10.555 - 0.45 * compression;
+            cz = rest + pushOffset - 0.45 * compression;
         } else {
             z = express;
-            cz = z + 10.555;
+            cz = z + pushOffset;
         }
     } else {
         // Back on the straight until even the front buffers are clear.
@@ -383,7 +382,7 @@ export function positions(t) {
             ({ x, yaw } = chassis(z));
         }
         gz = finish + OFFSET + 16 * (distance(t, 319.74, 335.12) - distance(t, 335.75, 338.5));
-        cz = gz - OFFSET + 10.555;
+        cz = gz - OFFSET + pushOffset;
     }
     return { x, z, yaw, gx, gz, cx, cz };
 }

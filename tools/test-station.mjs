@@ -18,6 +18,7 @@ try {
     const result = await page.evaluate(async () => {
         const { app, camera, sky, sun } = await import('/src/engine.js');
         const { opening, reveal, nextMorning, inDepot, runUp, alongside, crossing, chase, chaseEnd } = await import('/src/direction.js');
+        const { thomas: drive } = await import('/src/motion.js');
         const { positions, OFFSET } = await import('/src/actors.js');
         const { coachStop, coupling, turntableZ, sleepZ } = await import('/src/buffers.js');
         const { exchangeIn, exchangeOut, replyOut } = await import('/src/reply.js');
@@ -52,7 +53,7 @@ try {
             const p = positions(206 + i / 120);
             maxChange = Math.max(
                 maxChange,
-                Math.abs(p.cz - p.z - 10.555),
+                Math.abs(p.cz - p.z - (drive.frontReach + 6.705)),
                 Math.abs(p.gz - p.z - OFFSET),
                 Math.abs(p.cx - p.x)
             );
@@ -180,7 +181,6 @@ try {
         const driversOnTable = wheels.filter(w => w.name.startsWith('Tw'));
         // The wheels rotate but each rigid coupling rod only translates.
         // Check all six bearings through more than one complete revolution.
-        const { thomas: drive } = await import('/src/motion.js');
         for (const wheel of driversOnTable) {
             const side = wheel.getLocalPosition().x > 0 ? 0 : 1;
             const rod = parts('Tr' + side)[0].node;
@@ -193,7 +193,7 @@ try {
                 if (error > 0.0001) throw Error('Coupling rod missed the crank on ' + wheel.name);
             }
         }
-        for (const t of [nextMorning, 115, 117.4, 123.3, 128.36, 131.82, 133.6, 136.5, 139.21, 115, 133.6]) {
+        for (const t of [nextMorning, 115, 117.4, 123.3, 128.36, 131.82, 133.6, 136.5, 136.9, 139.21, 115, 133.6]) {
             pose(t);
             const turning = t < 117;
             const angle = table.getEulerAngles().y;
@@ -210,7 +210,9 @@ try {
                 if (Math.abs(x) > hi.x || Math.abs(x) < 0.9) throw Error('Wheel misses the bridge at ' + t);
                 return z >= lo.z && z <= hi.z;
             });
-            if (aboard.length !== (t === 131.82 || t === 133.6 ? 6 : 0)) throw Error('Unexpected deck occupancy at ' + t);
+            // The E2's trailing axle is still on the last 5 cm of deck at 136.5.
+            const expected = t === 131.82 || t === 133.6 ? 6 : t === 136.5 ? 2 : 0;
+            if (aboard.length !== expected) throw Error('Unexpected deck occupancy at ' + t);
         }
         const tenderPivot = engine.findByName('Tender');
         if (wheels.length !== 15) throw Error('Expected all fifteen moving wheel assemblies');
@@ -229,7 +231,7 @@ try {
                 const offset = w.name.startsWith('Tw') ? Math.sign(w.getLocalPosition().x) * 1.065 : 0;
                 if (!onRail(w.getPosition(), offset)) throw Error(w.name + ' off the bend at ' + t);
             }
-            let coupler = point(tank, 3.85);
+            let coupler = point(tank, drive.frontReach);
             for (const car of coaches) {
                 if (![4.4965, -4.4965].every(z => onRail(point(car, z)))) throw Error('Bogie off the bend at ' + t);
                 if (coupler.distance(point(car, -6.705)) > 0.09) throw Error('Gap between vehicles at ' + t);
@@ -252,7 +254,7 @@ try {
         const trailingBuffers = coaches[0].findByName('CoachFrontBuffer').render.meshInstances[0];
         for (const t of [44.41, 52, 63.95]) {
             pose(t);
-            if (Math.abs(positions(t).z - 4.25 - trailingBuffers.aabb.getMax().z) > 0.005)
+            if (Math.abs(positions(t).z - drive.frontReach - drive.rearExtension - trailingBuffers.aabb.getMax().z) > 0.005)
                 throw Error('Rear buffer contact lost while pulling coaches at ' + t);
         }
         // The edit skips the shunt out of the siding. The first frame
@@ -364,7 +366,7 @@ try {
             pose(t);
             const p = positions(t);
             if (p.gx !== 0 || coaches.some((coach) => coach.getPosition().x !== 0) ||
-                Math.abs(p.gz - p.cz - OFFSET + 10.555) > 0.001)
+                Math.abs(p.gz - p.cz - OFFSET + (drive.frontReach + 6.705)) > 0.001)
                 throw Error('The complete express must stay on the main line at ' + t);
             if (t >= alongside && Math.abs(tank.getPosition().x - sidingX) > 0.001)
                 throw Error('Thomas must stay on the water siding at ' + t);
@@ -438,7 +440,7 @@ try {
             if (coaches.some((body) => body.enabled)) return false;
             const [a, b] = teak.map((body) => body.render.meshInstances[0].aabb);
             const gap = a.getMin().z - b.getMax().z;
-            const lead = positions(t).z - 4.25 - a.getMax().z;
+            const lead = positions(t).z - drive.frontReach - drive.rearExtension - a.getMax().z;
             if (gap < 0 || gap > 0.006 || lead < 0 || lead > 0.005) return false;
             return teak.every((body, i) => {
                 const wheels = body.children.filter((entity) => entity.name === 'TeakAxle');
@@ -660,7 +662,7 @@ try {
         const beside = [...exhaustAt(alongside).values()];
         // The shot opens in motion, with a trail up to three seconds old.
         const approachSpeed = (positions(alongside + 0.01).z - rolling.z) / 0.01;
-        const lipZ = rolling.z + 2.125;
+        const lipZ = rolling.z - drive.chimney.aft;
         if (beside.some((p) => p.z < lipZ - 3 * approachSpeed - 4 || p.z > lipZ + 4))
             throw Error('Steam from the approach carried across the cut');
         const replay = exhaustAt(318.17);

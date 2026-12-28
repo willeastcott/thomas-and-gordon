@@ -73,7 +73,12 @@ function checkTiredLids(mesh) {
     const delta = (name) => face.listTargets()[names.indexOf(name)].getAttribute('POSITION').getArray();
     const tired = delta('Spent'), closed = delta('Sleeping');
     const columns = new Map();
-    const scale = 0.868, eyeX = 0.403;
+    // Measure against the eye pivots shipped with this engine.
+    const eyeX = 0.403;
+    const [xLeft, eyeHeight, eyeDepth] = nodes.get('TeyeL').getTranslation();
+    const [xRight] = nodes.get('TeyeR').getTranslation();
+    const scale = (xRight - xLeft) / (2 * eyeX);
+    assert(scale > 0 && Math.abs(xLeft + xRight) < 1e-6);
     for (let i = 0; i < base.length; i += 3) {
         const x = base[i] / scale;
         if (Math.abs(Math.abs(x) - eyeX) > 0.14 || !closed[i + 1]) continue;
@@ -90,8 +95,8 @@ function checkTiredLids(mesh) {
             let openings = 0, inside = false;
             for (const i of column) {
                 // In the local coordinates used by thomas_face in faces.py.
-                const z = (at(i + 1) - 2.91) / scale - 0.217;
-                const depth = (at(i + 2) - 2.675) / scale - 0.092;
+                const z = (at(i + 1) - eyeHeight) / scale;
+                const depth = (at(i + 2) - eyeDepth) / scale;
                 const exposed = z * z + depth * depth < radiusSq;
                 if (exposed && !inside) openings++;
                 inside = exposed;

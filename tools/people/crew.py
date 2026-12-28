@@ -83,7 +83,7 @@ def footplate(tag):
         else:
             # One hand braces on the knee, the other tends the firing door.
             handle = p(-.97,.034,-.427)
-            link('Firedoor lever',(-.216,4.457 if express else 1.727,2.4),handle,.024,gun,.006,12)
+            link('Firedoor lever',(-.216,4.457 if express else 2.232,2.4),handle,.024,gun,.006,12)
             for outside,elbow,grip in [(1,p(-.31,-.207,-.166),p(-.484,-.263,-.412)),
                                        (-1,p(-.746,.185,-.197),handle)]:
                 shoulder = torso(-.522,.043,.144,.192*outside,0)

@@ -125,7 +125,7 @@ function vent(p, s, h) {
 
 export function exhaust(tag, body, release) {
     const big = tag === 'G';
-    const lip = new Vec3(0, big ? 4.911 : 4.769, big ? 4.85 : 2.125);
+    const lip = new Vec3(0, big ? 4.911 : thomas.chimney.height, big ? 4.85 : -thomas.chimney.aft);
     const centre = new Vec3();
     const mouth = new Float32Array([0, 0, 0, big ? 0.251 : 0.195]);
     const parcels = [];

@@ -5,6 +5,7 @@ import { bounds as portraitBounds } from './portrait-bounds.js';
 const box = new BoundingBox();
 const params = new URLSearchParams(location.search);
 export const shotShadows = !params.has('cascades');
+export const shadowCache = shotShadows && params.has('shadowCache');
 export const shadowLod = !params.has('noShadowLod');
 
 // Keep the projection scale fixed within each shot. Only the shot anchor

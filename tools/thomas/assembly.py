@@ -48,4 +48,7 @@ for side_id, direction in enumerate((1,-1)):
     register('Tr'+str(side_id),parts)
     dynamic.update(parts)
 register('Thomas', [o for o in train.all_objects if o not in dynamic])
-thomas_face(.868, -2.675, 2.91)
+# The dialogue rig resamples this casting in its original local coordinates.
+face_fit=(smoke_radius-.039,smoke_front-.015,Z0)
+thomas_face(*face_fit)
+bpy.data.meshes['Faceplate exhausted']['face_fit']=face_fit

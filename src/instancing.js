@@ -54,6 +54,7 @@ function instanceView(entity, source, items, views, slot, moving = false, layout
     copyBakedAO(source, batch);
     if (layout?.fabricKey) batch.setParameter('fabricKey', layout.fabricKey(mesh));
     batch.setInstancing(buffer, true);
+    if (!moving) batch.shadowRevision = 0;
     if (moving) batch.flipFacesFactor = items[0].node.worldScaleSign;
     entity.once('destroy', () => buffer.destroy());
     batch.isVisibleFunc = (camera) => {
@@ -82,6 +83,7 @@ function instanceView(entity, source, items, views, slot, moving = false, layout
         if (!count) return false;
         if (changed) buffer.unlock(0, count * buffer.format.size);
         if (changed || count !== batch.instancingCount) {
+            if (!moving) batch.shadowRevision++;
             // The directional light fits its depth range to visible casters.
             bounds.copy(previous[0]);
             for (let i = 1; i < count; i++) bounds.add(previous[i]);

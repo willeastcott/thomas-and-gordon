@@ -11,6 +11,7 @@
     "test:station": "node tools/test-station.mjs",
     "test:life": "node tools/test-life.mjs",
     "test:instancing": "node tools/test-instancing.mjs",
+    "test:shadow-cache": "node tools/test-shadow-cache.mjs",
     "test:benchmark": "node tools/test-benchmark.mjs",
     "test:effects": "node tools/test-effects.mjs",
     "test:wheel-shade": "node tools/test-wheel-shade.mjs",

@@ -2,17 +2,21 @@
 // Coordinates are Blender's [aft, up]. Keep Thomas's leading axle under the
 // splasher and measure both coupling rods from the same pitch.
 const { sin, cos, sqrt, PI, hypot, atan2, acos } = Math;
-const pitch = 1.925;
+// E2 side elevation, scaled to the existing cab height and track gauge.
+const pitch = 2.13;
 export const crankPhase = -1.118;
 export const thomas = {
-    axles: [0, 1, 2].map((i) => -1.774 + i * pitch),
+    axles: [0, 1, 2].map((i) => -1.32 + i * pitch),
     pitch,
-    radius: 0.695,
+    radius: 0.82,
     crank: 0.331,
     phase: crankPhase,
     lateral: 1.064,
-    // Centre of each whistle's annular opening, just ahead of the cab.
-    whistle: { lateral: 0.107, aft: 0.934, height: 4.18 }
+    // Distance from the pivot to the uncompressed buffer faces.
+    frontReach: 4.02,
+    rearExtension: 1.38,
+    chimney: { aft: -1.92, height: 4.55 },
+    whistle: { lateral: 0.107, aft: 1.439, height: 4.05 }
 };
 
 // Gordon's two outside Walschaerts gears.

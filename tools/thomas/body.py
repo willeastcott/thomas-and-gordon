@@ -1,21 +1,47 @@
 C=boiler
-# Barrel, raised seams and smokebox
-cyl('Rolled boiler',(0,-.045,Z0),.854,2.95,blue,Y,.018,144)
-for i,y in enumerate((-1.482,-.99,-.485,.02,.568,1.121)):
-    ring('Vermilion band  %02d'%(i+1),(0,y,Z0),.866,.846,.053,stripe,Y,.005,128)
-cyl('Smokebox',(0,-2.085,Z0),.907,1.15,black,Y,.021,144)
-ring('Smokebox  •  forward bead',(0,-2.634,Z0),.929,.883,.09,black,Y,.012,144)
-ring('Smokebox  •  flange',(0,-1.56,Z0),.925,.872,.085,black,Y,.009,144)
-tor('Door seal',(0,-2.686,Z0),.881,.017,dark,Y,144)
-box('Smokebox saddle',(0,-2.027,1.915),(1.21,1.119,.825),black,.063)
+drive=rig['thomas']
+cy=drive['axles'][0]
+arch_radius=.855
+# Let the rounded edge of the splasher bed into the bevel on the tank foot.
+notch_y,notch_z=cy+arch_radius-.016,2.27
+nose=cy-.09
+cab_front_y=1.69
+cab_wall_half=.055
+# Align the back of the smokebox flange with both tank fronts. The
+# smaller boiler slips inside the flange to cover the bevelled joint.
+smoke_front=-2.66
+flange_y=nose-.085/2
+boiler_start,boiler_end=nose-.07,1.79
+boiler_radius=.82
+smoke_radius=boiler_radius+.025
+smoke_top=Z0+smoke_radius
+flange_radius=smoke_radius+.018
+boiler_top=Z0+boiler_radius
+cyl('Rolled boiler',(0,(boiler_start+boiler_end)/2,Z0),boiler_radius,boiler_end-boiler_start,blue,Y,.018,144)
+# Seat the outside edges against the smokebox and cab, with five equal intervals.
+band_width=.053
+first_band=nose+band_width/2
+last_band=cab_front_y-cab_wall_half-band_width/2
+for i,y in enumerate(arc(first_band,last_band,5)):
+    ring('Vermilion band  %02d'%(i+1),(0,y,Z0),boiler_radius+.012,boiler_radius-.008,band_width,stripe,Y,.005,128)
+cyl('Smokebox',(0,(smoke_front+nose)/2,Z0),smoke_radius,nose-smoke_front,black,Y,.021,144)
+ring('Smokebox  •  forward bead',(0,-2.634,Z0),smoke_radius+.022,smoke_radius-.024,.09,black,Y,.012,144)
+ring('Smokebox  •  flange',(0,flange_y,Z0),flange_radius,smoke_radius-.035,.085,black,Y,.009,144)
+tor('Door seal',(0,-2.686,Z0),smoke_radius-.026,.017,dark,Y,144)
+saddle_front=cy-arch_radius-.09
+# Carry the black saddle through the cut-out and into the full-depth tank.
+saddle_back=notch_y+.12
+saddle_mid=(saddle_front+saddle_back)/2
+saddle_length=saddle_back-saddle_front
+box('Smokebox saddle',(0,saddle_mid,1.915),(1.21,saddle_length,.825),black,.063)
 for s in (-1,1):
-    sill=[(-2.611,1.535),(-1.5,1.535),(-1.5,2.328),(-2.611,2.328)]
+    sill=[(saddle_front,1.535),(saddle_back,1.535),(saddle_back,2.328),(saddle_front,2.328)]
     slab('Saddle side'+side(s),sill,s*.58,s*.633,black,b=.024)
-    box('Saddle foot'+side(s),(s*.628,-2.065,1.569),(.184,1.138,.061),graphite,.014)
-    for y in (-2.47,-2.02,-1.62):
+    box('Saddle foot'+side(s),(s*.628,saddle_mid,1.569),(.184,saddle_length+.04,.061),graphite,.014)
+    for y in arc(saddle_front+.105,saddle_back-.105,5):
         cyl('Saddle bolt',(s*.684,y,1.611),.033,.028,gun,Z,.003,6)
     for a in arc(-.96,1.04,8):
-        oval('Smokebox rivet',(s*.925*cos(a),-1.556,Z0+.925*sin(a)),(.015,.016,.015),black,16)
+        oval('Smokebox rivet',(s*flange_radius*cos(a),flange_y+.004,Z0+flange_radius*sin(a)),(.015,.016,.015),black,16)
 # Conform the foot of a fitting to the barrel, even off the centreline.
 def seat(name,y,rad,base,profile,m,offset=0,n=96):
     vs=[]; fs=[]
@@ -30,14 +56,19 @@ def seat(name,y,rad,base,profile,m,offset=0,n=96):
                 b=(j-1)*n+(i+1)%n
                 fs.append((a,b,b+n,a+n))
     return geo(name,vs,fs,m,(offset,y,base),True)
-seat('Chimney  •  saddle',-2.125,.907,Z0+.907,[(.341,-.014,1),(.34,.012,1),(.323,.031,1),(.291,.048,.8),(.246,.066,.38),(.23,.095,0),(.227,.118,0)],black)
-turn('Chimney  •  cast flared lip',(0,-2.125,Z0+.907),[
-    (.229,.078),(.23,.13),(.23,.72),(.237,.773),(.252,.80),(.276,.816),(.283,.829),(.283,.862),(.272,.88),(.247,.897),(.245,.937),(.234,.951),(.209,.952),(.198,.943),(.195,.926),(.195,.141),(.198,.078)],black,Z,128,True)
-cyl('Chimney  •  bore',(0,-2.125,3.98),.202,.028,dark)
-tor('Chimney  •  bead',(0,-2.125,4.657),.277,.011,graphite)
-domeprofile=[(.486,-.017,1),(.488,.009,1),(.475,.021,1),(.432,.043,.95),(.41,.069,.83),(.378,.105,.35),(.368,.13,.09),(.364,.158,0),(.364,.192,0),(.364,.317,0)]
-domeprofile+=[(.364*cos(t),.317+.337*sin(t),0) for t in arc(.037,pi/2-.012,40)]
-dome=seat('Steam dome',-.49,.854,Z0+.854,domeprofile,blue)
+stack_y=drive['chimney']['aft']
+lip=drive['chimney']['height']
+seat('Chimney  •  saddle',stack_y,smoke_radius,smoke_top,[(.341,-.014,1),(.34,.012,1),(.323,.031,1),(.291,.048,.8),(.246,.066,.38),(.23,.095,0),(.227,.118,0)],black)
+# Keep the cast lip and bead together as the barrel height changes.
+turn('Chimney  •  cast flared lip',(0,stack_y,lip),[
+    (.229,smoke_top+.078-lip),(.23,smoke_top+.13-lip),(.23,-.232),(.237,-.179),(.252,-.152),(.276,-.136),
+    (.283,-.123),(.283,-.09),(.272,-.072),(.247,-.055),(.245,-.015),
+    (.234,-.001),(.209,0),(.198,-.009),(.195,-.026),(.195,smoke_top+.141-lip),(.198,smoke_top+.078-lip)],black,Z,128,True)
+cyl('Chimney  •  bore',(0,stack_y,3.98),.202,.028,dark)
+tor('Chimney  •  bead',(0,stack_y,lip-.112),.277,.011,graphite)
+domeprofile=[(.486,-.017,1),(.488,.009,1),(.475,.021,1),(.432,.043,.95),(.41,.069,.83),(.378,.105,.35),(.368,.13,.09),(.364,.158,0),(.364,.192,0),(.364,.355,0)]
+domeprofile+=[(.364*cos(t),.355+.337*sin(t),0) for t in arc(.037,pi/2-.012,40)]
+dome=seat('Steam dome',-.122,boiler_radius,boiler_top,domeprofile,blue)
 bm=bmesh.new()
 bm.from_mesh(dome.data)
 bmesh.ops.holes_fill(bm,edges=[e for e in bm.edges if e.is_boundary],sides=0)
@@ -45,14 +76,13 @@ bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
 bm.to_mesh(dome.data)
 bm.free()
 # Twin whistles. The painted pipes rise separately from the boiler.
-cab_front_y=1.185
 outlet=rig['thomas']['whistle']
 for s in (-1,1):
     x,y,z=s*outlet['lateral'],outlet['aft'],outlet['height']
     valve=z-.23
-    seat('Whistle stem'+side(s),y,.854,Z0+.854,[
+    seat('Whistle stem'+side(s),y,boiler_radius,boiler_top,[
         (.074,-.008,1),(.074,.007,1),(.07,.012,1),(.065,.016,1),
-        (.064,.024,1),(.064,valve-(Z0+.854),0)],blue,x,24)
+        (.064,.024,1),(.064,valve-boiler_top,0)],blue,x,24)
     # A square plug faces forward. The operating rod leads back into the cab.
     turn('Brass whistle valve'+side(s),(x,y,valve),[
         (.069,-.101),(.073,-.097),(.073,.092),(.072,.096),(.067,.10)],brass,Y,28)
@@ -71,11 +101,14 @@ for s in (-1,1):
 C=tanks
 # The main cab light sets the centreline of the whole entrance, from
 # the tank and bunker edges down to the two steps on the running board.
-rear_extension=.4
-cab_back_y=2.522+rear_extension
-opening_front,opening_back=1.698,cab_back_y-.117
+rear_extension=drive['rearExtension']
+cab_back_y=3.67
+opening_front,opening_back=2.255,3.54
 door_mid=(opening_front+opening_back)/2
 door_front,door_back=door_mid-.25,door_mid+.25
+# The tank and bunker share a single lining level across the cab entrance.
+lining_bottom,lining_top=1.692,3.102
+lining_inset,lining_width=.114,.052
 def numeral(s,y,z,scale):
     # Hand drawn engine number with a mitred red outline.
     pts=[(-.237,-.5),(.236,-.5),(.236,-.362),(.117,-.362),(.117,.5),(-.038,.5),(-.24,.386),(-.24,.211),(-.091,.275),(-.091,-.362),(-.237,-.362)]
@@ -89,12 +122,16 @@ def numeral(s,y,z,scale):
             u,v=q+d
             poly.append((y+s*u*scale*.9,z+v*scale))
         slab('No. 1  •  '+label+side(s),poly,s*depth,s*(depth+.010),mat,b=.003)
+# Seat both bevelled bases just inside the white running board.
+tank_base=1.531
+# Square tank cut-out above and behind the rounded splasher.
 for s in (-1,1):
-    shape=[(-1.931,2.266),(-.953,2.266),(-.953,1.558),(door_front,1.558),(door_front,3.226),(-1.931,3.226)]
+    shape=[(nose,notch_z),(notch_y,notch_z),(notch_y,tank_base),
+           (door_front,tank_base),(door_front,3.226),(nose,3.226)]
     tank=slab('Side tank'+side(s),shape,s*.521,s*1.418,blue,b=.034)
     # Behind the cab front only the outside sheet continues to the door.
     # Leave space for the crew's knees and footrests inside the cab.
-    recess=box('Footwell tool',(.75*s,1.7,2.35),(1.08,.994,2),black)
+    recess=box('Footwell tool',(.75*s,(cab_front_y+door_front)/2+.05,2.35),(1.08,door_front-cab_front_y+.06,2),black)
     cut=tank.modifiers.new('Cab footwell','BOOLEAN')
     cut.object=recess
     cut.operation='DIFFERENCE'
@@ -103,12 +140,13 @@ for s in (-1,1):
     bpy.context.view_layer.update()
     bpy.ops.object.modifier_apply(modifier=cut.name)
     bpy.data.objects.remove(recess,do_unlink=True)
-    box('Tank foot'+side(s),(.982*s,(door_front-.958)/2,1.555),(.918,door_front+.944,.074),shade,.016)
-    box('Tank  •  top seam'+side(s),(.985*s,-.343,3.224),(.848,3.136,.034),blue,.014)
-    lining_end=door_front-.114
-    border=[(-1.825,2.385),(-.84,2.385),(-.84,1.692),(lining_end,1.692),(lining_end,3.102),(-1.825,3.102)]
-    pathstrip('Tank lining'+side(s),border,.052,stripe,0,1.424*s)
-    numeral(s,(lining_end-.882)/2,2.396,.873)
+    box('Tank  •  top seam'+side(s),(.985*s,(nose+cab_front_y)/2,3.224),(.848,cab_front_y-nose-.03,.034),blue,.014)
+    lining_end=door_front-lining_inset
+    border=[(nose+lining_inset,notch_z+lining_inset),(notch_y+lining_inset,notch_z+lining_inset),
+            (notch_y+lining_inset,lining_bottom),(lining_end,lining_bottom),
+            (lining_end,lining_top),(nose+lining_inset,lining_top)]
+    pathstrip('Tank lining'+side(s),border,lining_width,stripe,0,1.424*s)
+    numeral(s,(lining_end+cy)/2,2.396,.873)
     # Filler hatches with hinge and handle
     x=s*1.107
     y=-1.145
@@ -118,15 +156,14 @@ for s in (-1,1):
     wire('Tank lid handle'+side(s),[(x,y-.084,3.342),(x,y-.084,3.389),(x,y+.084,3.389),(x,y+.084,3.342)],.015,gun)
     cyl('Water filler hinge',(x,y+.229,3.323),.03,.168,blue,X,.004)
     # Front wheel splashers
-    cy=rig['thomas']['axles'][0]
     def guard(radius,height):
-        return [(cy+radius*cos(a),1.531+height*sin(a)) for a in arc(0,pi,72)]
-    guardbody=slab('Leading splasher'+side(s),guard(.735,.636),s*.739,s*1.424,blue,b=.016)
+        return [(cy+radius*cos(a),tank_base+height*sin(a)) for a in arc(0,pi,72)]
+    guardbody=slab('Leading splasher'+side(s),guard(arch_radius,.642),s*.739,s*1.424,blue,b=.016)
     for f in guardbody.data.polygons:
         if abs(f.normal.x)<.12 and f.normal.z>.0:f.use_smooth=True
-    line=[(cy+.59*cos(a),1.537+.508*sin(a)) for a in arc(.238,pi-.238,64)]
+    line=[(cy+.714*cos(a),1.537+.512*sin(a)) for a in arc(.238,pi-.238,64)]
     pathstrip('Splasher lining'+side(s),line,.047,stripe,0,s*1.431)
     for i in range(10):
-        oval('Tank rivet',(s*1.416,-1.74+.37*i,3.173),(.012,.017,.017),blue,16)
+        oval('Tank rivet',(s*1.416,nose+.17+.41*i,3.173),(.012,.017,.017),blue,16)
     for i in range(7):
-        oval('Tank foot rivet',(s*1.416,-.75+.39*i,1.617),(.012,.017,.017),blue,16)
+        oval('Tank foot rivet',(s*1.416,-.24+.45*i,1.617),(.012,.017,.017),blue,16)

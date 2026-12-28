@@ -13,7 +13,7 @@ def board(name,x0,x1,lower,upper,m,b):
     return o
 board('Running board  •  white deck',-1.534,1.534,-.064,.0,ivory,.011)
 board('Main soleplate',-.892,.892,-.188,-.064,black,.012)
-box('Underframe  •  centre girder',(0,.112,.967),(1.389,5.127,.69),graphite,.055)
+box('Underframe  •  centre girder',(0,.746,.967),(1.389,6.395,.69),graphite,.055)
 for s in (-1,1):
     board('Valance'+side(s),s*1.341,s*1.533,-.197,-.062,red,.011)
     board('Inside frame'+side(s),s*.695,s*.849,-.74,-.155,black,.016)
@@ -29,10 +29,12 @@ for s in (-1,1):
         box('Brace foot',(s*x,-3.123,1.151),(.082,.083,.045),gun,.009)
         cyl('Brace screw',(s*x,-3.123,1.177),.021,.014,steel,Z,.003,6)
     box('Sand box',(s*.986,-2.823,.757),(.265,.343,.383),black,.032)
-    wire('Sand delivery',[(s*.99,-2.82,.687),(s*.99,-2.738,.42),(s*1.06,-2.416,.227),(s*1.06,-2.29,.132)],.028,gun,curved=True)
+    wire('Sand delivery',[(s*.99,-2.82,.687),(s*.99,-2.738,.42),(s*1.06,-2.24,.227),(s*1.06,-2.02,.132)],.028,gun,curved=True)
 drive=rig['thomas']
 axes=drive['axles']
 R=drive['radius']
+# Preserve tyre and rim section thickness as the wheel diameter changes.
+rim=R-.055
 C=wheels
 for j,y in enumerate(axes):
     cyl('Axle  %02d'%(j+1),(0,y,R),.124,2.18,gun,X,.008)
@@ -51,11 +53,11 @@ for j,y in enumerate(axes):
             return part(ring(name,(s*x,y,R),outer,inner,width,m,X,b,96))
         def hub(name,x,r,w,m,b=.008):
             return part(cyl(name,(s*x,y,R),r,w,m,X,b))
-        wheelring('Tyre  •  rolled steel',1.064,R,.621,.187,steel,.01)
-        wheelring('Tyre  •  flange',.949,.746,.628,.055,gun,.013)
-        wheelring('Wheel rim',1.073,.64,.553,.181,rimblue,.013)
-        wheelring('Outer bead',1.163,.643,.612,.02,blue,.005)
-        wheelring('Inner bead',1.15,.571,.548,.027,blue,.005)
+        wheelring('Tyre  •  rolled steel',1.064,R,R-.074,.187,steel,.01)
+        wheelring('Tyre  •  flange',.949,R+.051,R-.067,.055,gun,.013)
+        wheelring('Wheel rim',1.073,rim,rim-.087,.181,rimblue,.013)
+        wheelring('Outer bead',1.163,rim+.003,rim-.028,.02,blue,.005)
+        wheelring('Inner bead',1.15,rim-.069,rim-.092,.027,blue,.005)
         hub('Wheel boss',1.074,.167,.196,rimblue,.014)
         hub('Hub collar',1.171,.12,.034,blue)
         hub('Axle end',1.198,.08,.026,gun)
@@ -64,12 +66,12 @@ for j,y in enumerate(axes):
         for t in (a+k*tau/16 for k in range(16)):
             # Flared cast spoke with fillets at the hub and rim.
             verts=[]
-            for rad,dx in [(.126,-.048),(.21,-.032),(.467,-.025),(.572,-.043),(.572,.043),(.467,.025),(.21,.032),(.126,.048)]:
+            for rad,dx in [(.126,-.048),(.21,-.032),(rim-.173,-.025),(rim-.068,-.043),(rim-.068,.043),(rim-.173,.025),(.21,.032),(.126,.048)]:
                 verts.append((y+rad*cos(t)-dx*sin(t),R+rad*sin(t)+dx*cos(t)))
             part(slab('Wheel spoke',verts,1.023*s,1.134*s,rimblue,b=.011))
         # Crescent balance weight opposite each crank.
-        pts=[(y+.576*cos(t),R+.576*sin(t)) for t in arc(a+pi-.86,a+pi+.86,30)]
-        pts+=[(y+.413*cos(t),R+.413*sin(t)) for t in arc(a+pi+.59,a+pi-.59,24)]
+        pts=[(y+(rim-.064)*cos(t),R+(rim-.064)*sin(t)) for t in arc(a+pi-.86,a+pi+.86,30)]
+        pts+=[(y+(rim-.227)*cos(t),R+(rim-.227)*sin(t)) for t in arc(a+pi+.59,a+pi-.59,24)]
         part(slab('Balance weight',pts,1.031*s,1.146*s,rimblue,b=.012))
         ypin=y+drive['crank']*cos(a)
         zpin=R+drive['crank']*sin(a)
@@ -91,24 +93,29 @@ for j,y in enumerate(axes):
                 cyl('Rod flute  •  end',(s*1.295,ypin+length*.5+k*(length-.376)/2,zpin),.022,.006,gun,X,0,24)
         # Brake blocks hang behind the driving wheels.
         if j<2:
-            link('Brake hanger',(s*1.066,y+.86,1.375),(s*1.066,y+.78,.608),.048,gun,.006)
-            shoe=[(y+r*cos(t),R+r*sin(t)) for r,angles in ((.8,arc(-.31,.31,12)),(.722,arc(.31,-.31,12))) for t in angles]
+            link('Brake hanger',(s*1.066,y+R+.165,1.375),(s*1.066,y+R+.085,R-.087),.048,gun,.006)
+            shoe=[(y+r*cos(t),R+r*sin(t)) for r,angles in ((R+.105,arc(-.31,.31,12)),(R+.027,arc(.31,-.31,12))) for t in angles]
             slab('Brake shoe',shoe,s*1.001,s*1.133,graphite,b=.009)
-            cyl('Brake pivot',(s*1.129,y+.764,.698),.049,.057,steel,X,.005,6)
+            cyl('Brake pivot',(s*1.129,y+R+.069,R+.003),.049,.057,steel,X,.005,6)
 
 C=buffer
+# Match the E2's roughly one head diameter of projection from the beam.
+# The ram runs inside the stock even at full extension.
+head_y=drive['frontReach']-.04
 for s in (-1,1):
     z=.845 if s==-1 else .9
     y=3.428*s
     box('Front buffer beam' if s==-1 else 'Rear buffer beam',(0,y,z),(3.069,.191,.458),red,.017)
     for k in (-1,1):
         x=.998*k
-        cyl('Buffer  •  mounting flange',(x,s*3.546,z),.207,.065,maroon,Y,.008)
-        cyl('Buffer  •  stock',(x,s*3.614,z),.126,.165,red,Y,.012)
-        cyl('Buffer  •  ram',(x,s*3.727,z),.086,.164,gun,Y,.006)
+        cyl('Buffer  •  mounting flange',(x,s*3.543,z),.162,.052,red,Y,.006)
+        cyl('Buffer  •  stock',(x,s*3.661,z),.105,.228,red,Y,.009)
+        cyl('Buffer  •  ram',(x,s*(head_y-.125),z),.074,.25,gun,Y,.005)
         for t in (pi/4,3*pi/4,5*pi/4,7*pi/4):
-            cyl('Buffer bolt',(x+.162*cos(t),s*3.58,z+.162*sin(t)),.023,.024,red,Y,.003,6)
-        turn('Buffer  •  convex head',(x,s*3.80,z),[(.112,-.055),(.172,-.04),(.225,-.031),(.242,-.021),(.244,.009),(.24,.025),(.22,.032),(.162,.041),(.099,.047),(.035,.05)],black,(-s*pi/2,0,0),96)
+            cyl('Buffer bolt',(x+.133*cos(t),s*3.573,z+.133*sin(t)),.017,.02,red,Y,.003,6)
+        turn('Buffer  •  convex head',(x,s*head_y,z),[
+            (.086,-.056),(.112,-.038),(.18,-.03),(.237,-.022),(.247,-.015),
+            (.247,.008),(.24,.017),(.182,.029),(.096,.037),(.035,.04)],black,(-s*pi/2,0,0),96)
         for xx in (.49,1.431):
             for dz in (-.148,.148):
                 oval('Beam fastener',(xx*k,3.519*s,z+dz),(.023,.017,.023),red,20)

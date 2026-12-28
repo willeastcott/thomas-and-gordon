@@ -35,10 +35,29 @@ rear=[p.co.z+deck.location.z for p in deck.data.vertices if p.co.y+deck.location
 assert rear and min(rear)>1.469 and abs(max(rear)-1.534)<1e-5
 print('Verified Thomas lamp irons, frame plates and level rear deck.')
 barrel='02   Boiler & smokebox'
+def y_range(obj):
+    ys=[(obj.matrix_local @ v.co).y for v in obj.data.vertices]
+    return min(ys),max(ys)
+
+smoke,=[o for o in fittings(barrel,'Smokebox') if o.name=='Smokebox']
+boiler,=fittings(barrel,'Rolled boiler')
+face_radius,face_front,face_height=bpy.data.meshes['Faceplate exhausted']['face_fit']
+assert np.isclose(smoke.dimensions.x-boiler.dimensions.x,.05)
+assert np.isclose(smoke.dimensions.x/2-face_radius,.039)
+assert np.isclose(face_height,smoke.location.z) and np.isclose(face_front,y_range(smoke)[0]-.015)
+flange,=fittings(barrel,'Smokebox  •  flange')
+saddle,=fittings(barrel,'Smokebox saddle')
+assert all(y_range(plate)[1]>y_range(saddle)[0] for plate in plates)
 cab_parts='04   Cab & brasswork'
 coal_parts='05   Coal bunker'
 wall,=fittings(cab_parts,'Front spectacle plate')
-cab_face=min((wall.matrix_local @ v.co).y for v in wall.data.vertices)
+cab_face=y_range(wall)[0]
+bands=sorted(y_range(o) for o in fittings(barrel,'Vermilion band'))
+assert len(bands)==6
+assert np.isclose(bands[0][0],y_range(flange)[1]) and np.isclose(bands[-1][1],cab_face)
+gaps=[b[0]-a[1] for a,b in zip(bands,bands[1:])]
+assert gaps[0]>0 and np.allclose(gaps,gaps[0],atol=1e-5)
+print('Verified six evenly spaced boiler bands from the smokebox flange to the cab.')
 assert not fittings(barrel,'Whistle plinth') and not fittings(barrel,'Whistle base')
 for side in (-1,1):
     stem,=[o for o in fittings(barrel,'Whistle stem') if o.location.x*side>0]
@@ -47,14 +66,42 @@ for side in (-1,1):
     gland,=[o for o in fittings(barrel,'Brass whistle gland') if o.location.x*side>0]
     assert np.allclose(stem.location.xy,valve.location.xy) and np.allclose(valve.location.xy,bell.location.xy)
     assert 0.03 < cab_face-max((gland.matrix_local @ v.co).y for v in gland.data.vertices) < 0.09
-    uprights=sorted(o.location.y for o in fittings(cab_parts,'Window  •  brass upright') if side*o.location.x>0)
-    assert len(uprights)==4 and uprights[1]-uprights[0]>.28 and uprights[3]-uprights[2]>1.08
-    centre=(uprights[2]+uprights[3])/2
+    fixed,opening=sorted((o for o in fittings(cab_parts,'Window  •  brass surround')
+                          if side*o.data.vertices[0].co.x>0),key=y_range)
+    assert fixed.dimensions.y>.32 and opening.dimensions.y>1.12
+    centre=sum(y_range(opening))/2
+    for trim in (fixed,opening):
+        # The outer corners turn in from the uprights at the top and bottom.
+        points=np.array([tuple(v.co) for v in trim.data.vertices])
+        for z in (points[:,2].min(),points[:,2].max()):
+            edge=points[np.isclose(points[:,2],z),1]
+            assert .15 < trim.dimensions.y-np.ptp(edge) < .17
+    assert not opening.ray_cast((0,centre,3.236),(side,0,0))[0]
+    assert fixed.ray_cast((0,sum(y_range(fixed))/2,3.236),(side,0,0))[0]
     tank,=[o for o in fittings('03   Water tanks & livery','Side tank') if o.location.x*side>0]
+    guard,=[o for o in fittings('03   Water tanks & livery','Leading splasher') if o.location.x*side>0]
+    assert .06<y_range(guard)[0]-y_range(saddle)[0]<.12
+    assert np.allclose([y_range(smoke)[1],y_range(flange)[1]],y_range(tank)[0])
+    # The horizontal shelf clears the crown. The vertical return meets
+    # the splasher at deck level and hides the rear edge of the saddle.
+    crown=max((guard.matrix_local @ v.co).z for v in guard.data.vertices)
+    corners=[tank.matrix_local @ v.co for v in tank.data.vertices]
+    assert max(rear)-.01<min(p.z for p in corners)<=max(rear)
+    shelf=min(p.z for p in corners if np.isclose(p.y,y_range(tank)[0]))
+    tank_foot=min(p.y for p in corners if p.z<crown)
+    assert shelf>crown+.06
+    assert 0<=y_range(guard)[1]-tank_foot<.03
+    assert y_range(saddle)[1]>tank_foot and max((saddle.matrix_local @ v.co).z for v in saddle.data.vertices)>shelf
     cheek,=[o for o in fittings(coal_parts,'Bunker cheek') if o.location.x*side>0]
     gap=[max((tank.matrix_local @ v.co).y for v in tank.data.vertices),
          min((cheek.matrix_local @ v.co).y for v in cheek.data.vertices)]
     assert np.allclose(gap,[centre-.25,centre+.25])
+    # The blue ledges and gold rail must both stop flush with the door jambs.
+    ledges=sorted(y_range(o) for o in fittings(cab_parts,('Cab window  •  sill','Cab window  •  rear sill'))
+                  if side*o.location.x>0)
+    assert np.allclose([ledges[0][1],ledges[1][0]],gap)
+    sill=[v.co.y for v in opening.data.vertices if v.co.z<3.26]
+    assert np.allclose([max(y for y in sill if y<centre),min(y for y in sill if y>centre)],gap)
     rails=[o.location.y for o in fittings(cab_parts,'Cab grab rail') if side*o.location.x>0]
     assert len(rails)==2 and abs(sum(rails)/2-centre)<1e-5
     for collection,label in [(cab_parts,'Cab threshold'),(cab_parts,'Door kick strip'),(frame,'Cab step')]:
@@ -64,7 +111,7 @@ for side in (-1,1):
                 for o in fittings('08   Driving wheels','Crank pin') if side*o.parent.location.x>0)
     axles=sorted(o.parent.location.y for o in fittings('08   Driving wheels','Crank pin')
                  if side*o.parent.location.x>0)
-    assert np.allclose(np.diff(axles),1.925) and .07<axles[-1]-gap[0]<.08
+    assert np.allclose(np.diff(axles),2.13) and abs(axles[-1]-centre)<.05
     step_edge=min(side*(o.matrix_local @ v.co).x for o in fittings(frame,'Cab step') if side*o.location.x>0
                   for v in o.data.vertices)
     pin_edge=max(side*(o.matrix_local @ v.co).x for o in fittings('09   Coupling rods & brakes','Cotter pin')
@@ -78,24 +125,46 @@ sheet,=fittings(coal_parts,'Bunker rear sheet')
 rim=np.array([tuple(sheet.matrix_local @ v.co) for v in sheet.data.vertices])
 bottom,top=rim[:,2].min(),rim[:,2].max()
 back=rim[rim[:,2]<bottom+.001,1].max()
-assert np.isclose(bottom,max(rear)) and np.isclose(top,3.738)
+assert np.isclose(bottom,max(rear)) and np.isclose(top,3.884)
 assert .12<rim[:,1].max()-back<.15
 assert not fittings(coal_parts,('Bunker  •  rear lining','Rear coal rail','Rear grab handle','Grab handle foot'))
 for side in (-1,1):
     cap,=[o for o in fittings(coal_parts,'Bunker top rail') if o.location.x*side>0]
     assert abs(max((cap.matrix_local @ v.co).z for v in cap.data.vertices)-top)<1e-5
     side_bars=sorted(o.location.z for o in fittings(coal_parts,'Bunker rail') if o.location.x*side>0)
-    assert len(side_bars)==3 and np.allclose(side_bars,[3.228,3.371,3.514])
+    assert len(side_bars)==3 and np.allclose(side_bars,[3.255,3.435,3.615])
     lining,=[o for o in fittings(coal_parts,'Bunker lining') if (o.matrix_local @ o.data.vertices[0].co).x*side>0]
     assert all((lining.matrix_local @ v.co).x*side>1.418 for v in lining.data.vertices)
+    # Compare both edges of each stripe at the two sides of the doorway.
+    tank_line,=[o for o in fittings('03   Water tanks & livery','Tank lining')
+                if (o.matrix_local @ o.data.vertices[0].co).x*side>0]
+    def door_corners(obj,edge):
+        points=[obj.matrix_local @ v.co for v in obj.data.vertices]
+        return sorted((abs(p.y-edge),p.z) for p in points)[:4]
+    tank,=[o for o in fittings('03   Water tanks & livery','Side tank') if o.location.x*side>0]
+    cheek,=[o for o in fittings(coal_parts,'Bunker cheek') if o.location.x*side>0]
+    assert np.allclose(door_corners(tank_line,y_range(tank)[1]),
+                       door_corners(lining,y_range(cheek)[0]),atol=1e-5), lining.name
+print('Verified matching tank and bunker lining across both cab entrances.')
 tail,=[o for o in fittings(beams,'Lamp  •  lens') if o.location.y>0]
 assert abs(tail.location.x)<1e-5 and abs(tail.location.z-(bottom+top)/2)<.001
 assert back<tail.location.y<back+.36
-rear_heads=[obj for obj in fittings(beams,'Buffer  •  convex head') if obj.location.y>0]
-assert len(rear_heads)==2
-for head in rear_heads:
-    assert abs(max((head.matrix_local @ v.co).y for v in head.data.vertices)-4.25)<1e-5
-print('Checked cab openings, bunker flare and rear buffer reach.')
+for sign,reach in [(-1,4.02),(1,5.40)]:
+    heads=[obj for obj in fittings(beams,'Buffer  •  convex head') if obj.location.y*sign>0]
+    assert len(heads)==2
+    for head in heads:
+        assert abs(max(sign*y for y in y_range(head))-reach)<1e-5
+        assert .49<head.dimensions.x<.50
+        def matching_buffer(part):
+            obj,=[o for o in fittings(beams,'Buffer  •  '+part)
+                  if sign*o.location.y>0 and abs(o.location.x-head.location.x)<1e-5]
+            return sorted(sign*y for y in y_range(obj))
+        ram_start,ram_end=matching_buffer('ram')
+        _,socket_end=matching_buffer('stock')
+        head_back=min(sign*y for y in y_range(head))
+        # The front ram takes half the 0.151 m stroke at peak compression.
+        assert ram_start<socket_end<head_back-.151/2 and head_back<ram_end<reach, head.name
+print('Checked tank clearances, smokebox, cab openings, bunker flare and both buffer pairs.')
 # A transparent material alone cannot reveal the cab if the painted sheet
 # behind it still spans the opening. Cast through both halves of each sash.
 for sheet in fittings('Gordon','Cab side sheet'):
@@ -125,7 +194,7 @@ def mesh_tree(objects):
         points.extend(obj.matrix_local @ v.co for v in obj.data.vertices)
     return BVHTree.FromPolygons(points,faces)
 
-for crew,collection,trim in [('TCrew',cab_parts,'Window  •  sill cap'),('GCrew','Gordon','Gold frame')]:
+for crew,collection,trim in [('TCrew',cab_parts,'Window  •  brass surround'),('GCrew','Gordon','Gold frame')]:
     sill=mesh_tree(fittings(collection,trim))
     sleeve=fittings(crew,'Window sleeve')
     palm,=fittings(crew,'Palm on sill')

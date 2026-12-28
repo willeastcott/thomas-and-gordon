@@ -130,7 +130,7 @@ async function measure() {
             // silhouette even when partly hidden by the trailing coach.
             for (const [j, axis] of axes.entries()) {
                 const centre = 2 * axis.y - OFFSET * axis.z;
-                const radius = 2 * Math.abs(axis.x) + 2.25 * Math.abs(axis.y) + 5 * Math.abs(axis.z);
+                const radius = 2 * Math.abs(axis.x) + 2.25 * Math.abs(axis.y) + 5.4 * Math.abs(axis.z);
                 lo[j] = Math.min(lo[j], centre - radius);
                 hi[j] = Math.max(hi[j], centre + radius);
             }

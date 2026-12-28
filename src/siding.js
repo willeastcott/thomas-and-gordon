@@ -10,19 +10,21 @@ export const drinkZ = sidingEnd - 17;
 export const clearTime = 316.34;
 export const forwardTime = 316.72;
 const fraction = (z) => Math.min(1, Math.max(0, (z - pointsZ) / 32));
-// Blend in a quintic easing curve to reduce curvature at the two ends of
-// the switch. The longer rigid wheelbase needs the gentler transitions.
-const easing = 0.25;
+// Mirror two tangent curves at the midpoint. A nearly parabolic profile
+// spreads the bend across the full 32 m instead of concentrating it at
+// the switch tips. The small fourth-order term allows for the steeper
+// grade near the middle, keeping all six E2 treads within 30 mm.
+const correction = 0.0125;
 export function branchX(z, width = sidingX) {
     const u = fraction(z);
-    const cubic = u * u * (3 - 2 * u);
-    const quintic = u * u * u * (10 + u * (6 * u - 15));
-    return width * (cubic + easing * (quintic - cubic));
+    const v = 2 * Math.min(u, 1 - u);
+    const offset = width * 0.5 * v * v * (1 + correction * v * v) / (1 + correction);
+    return u < 0.5 ? offset : width - offset;
 }
 function gradient(z, width = sidingX) {
     const u = fraction(z);
-    const t = u * (1 - u);
-    return width * 6 * t * (1 + easing * (5 * t - 1)) / 32;
+    const v = 2 * Math.min(u, 1 - u);
+    return width * v * (1 + 2 * correction * v * v) / (16 * (1 + correction));
 }
 
 // Aim the rigid chassis along the chord joining the outer axles.
