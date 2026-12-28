@@ -14,10 +14,11 @@ export function results(stage) {
     report.setAttribute('aria-label', 'Playback results');
     stage.append(label, report);
 
-    function table(mode, size, headings, rows) {
+    function table(mode, size, headings, rows, settings) {
         report.innerHTML = `
             <form method="dialog"><strong>${mode}</strong>
                 <span>${size}</span><button>Done</button></form>
+            ${settings ? `<div class="settings">${settings}</div>` : ''}
             <table>
                 <thead><tr>${headings.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead>
                 <tbody>${rows.map(([name, ...values]) => `<tr><th scope="row">${name}</th>${
@@ -25,11 +26,11 @@ export function results(stage) {
             </table>`;
         report.showModal();
     }
-    function display(mode, size, heading, rows) {
+    function display(mode, size, heading, rows, settings) {
         table(mode, size, [heading, 'Sec', 'FPS', 'P95 ms'], rows.map(([name, values]) => {
             const { seconds, fps, p95 } = metrics(values);
             return [name, seconds, fps, p95];
-        }));
+        }), settings);
     }
     return { label, display, table };
 }

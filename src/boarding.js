@@ -1,7 +1,7 @@
 import { app, part, mix, range, clamp, PI, sin, cos } from './engine.js';
 import { instanceBoarding } from './instancing.js';
 import { figure, swingHem, waitingPose, walk } from './people.js';
-import { inDepot, nextMorning } from './direction.js';
+import { distantExpress, inDepot, nextMorning } from './direction.js';
 import { visibleInteriors } from './scene-detail.js';
 
 export function arrivals(platform, contact) {
@@ -147,8 +147,14 @@ export function boarding(coaches, contact, berth) {
     // Reset the idle rig on crossing the cue in either direction, including
     // a seek straight from the concourse into a moving carriage.
     let last, interiors,
+        doorsHidden = false,
         onPlatform = false;
     return (t) => {
+        // Only the platform side has separate hinged doors and glazing.
+        if (doorsHidden !== distantExpress) {
+            doorsHidden = distantExpress;
+            for (const door of doors) door.enabled = !doorsHidden;
+        }
         // Hold the crowd for Gordon's "please", then fit the whole door
         // and walking action between the cut to the platform and the signal.
         const time = 190 + Math.max(0, Math.min(4.86, (t - 191.67) * 1.5));

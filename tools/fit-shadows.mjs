@@ -19,7 +19,7 @@ frame.rendering.samples = 1;
 
 const portrait = process.argv.includes('--portrait');
 const server = await createServer({
-    server: { host: '127.0.0.1', port: 0 },
+    server: { host: '127.0.0.1', port: 0, watch: null },
     logLevel: 'error',
     plugins: [{
         name: 'shadow-receivers',
@@ -38,8 +38,8 @@ const server = await createServer({
 
 async function measure() {
     const { app, camera, sun } = await import('/src/engine.js');
-    const { shots, shotPose, opening, inValley } = await import('/src/direction.js');
-    const { positions } = await import('/src/actors.js');
+    const { shots, shotPose, opening, inValley, wideExpress } = await import('/src/direction.js');
+    const { positions, OFFSET } = await import('/src/actors.js');
     const { newBreeze } = await import('/src/weather.js');
     const audio = document.querySelector('audio');
     audio.muted = true;
@@ -77,6 +77,10 @@ async function measure() {
         // Keep the extended opening ranges and the wide valley views.
         if (start < opening.end || inValley(start)) continue;
         const end = shots[i + 1]?.[0] ?? audio.duration;
+        const train = wideExpress(start);
+        // Preserve the near-map density. Beyond the ordinary receiver range
+        // include the whole train, without fitting the distant countryside.
+        const reach = train ? 54 : Infinity;
         const steps = Math.ceil(2 * (end - start));
         const lo = [Infinity, Infinity, Infinity], hi = lo.map(() => -Infinity);
         let axes, texel = Infinity;
@@ -107,7 +111,7 @@ async function measure() {
                         for (let u = 0; u < width; u++) {
                             const index = v * width + u;
                             const z = depth[index];
-                            if (z > light.shadowDistance || z < lens.nearClip) continue;
+                            if (z > reach || z > light.shadowDistance || z < lens.nearClip) continue;
                             // Include the entire foreground, even sunlit surfaces.
                             if (z > 18) {
                                 if (mask[4 * index] < 140 || mask[4 * index + 1] > 65) continue;
@@ -121,9 +125,20 @@ async function measure() {
                 }
             }
         }
+        if (train) {
+            // Straight track, anchored at Gordon. Project Thomas's full
+            // silhouette even when partly hidden by the trailing coach.
+            for (const [j, axis] of axes.entries()) {
+                const centre = 2 * axis.y - OFFSET * axis.z;
+                const radius = 2 * Math.abs(axis.x) + 2.25 * Math.abs(axis.y) + 5 * Math.abs(axis.z);
+                lo[j] = Math.min(lo[j], centre - radius);
+                hi[j] = Math.max(hi[j], centre + radius);
+            }
+        }
         // Pad by 2 m on each side and reserve the map border plus snapping.
         const span = Math.max(hi[0] - lo[0], hi[1] - lo[1]) + 4;
-        const resolution = [1536, 1792, 2048, 2304, 2432, 2560].find(r => span / (r - 6) < texel);
+        const resolution = [1536, 1792, 2048, 2304, 2432, 2560].find(r =>
+            (!train || r >= 2304) && span / (r - 6) < texel);
         if (!resolution || !(span > 4)) continue;
         // PlayCanvas projects a world AABB onto the two shadow axes. Its
         // near plane expands to include casters, so protect the far plane.

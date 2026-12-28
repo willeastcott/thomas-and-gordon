@@ -70,6 +70,10 @@ canvas {
     color: #ffda8b;
     font-size: 1.15em;
 }
+#playback-stats .settings {
+    color: #c4d6e1;
+    padding-bottom: 0.5em;
+}
 #playback-stats button {
     margin-left: auto;
     color: #ffda8b;

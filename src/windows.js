@@ -2,7 +2,7 @@ import {
     ADDRESS_CLAMP_TO_EDGE, ASPECT_MANUAL, BoundingBox, Frustum, Layer, Mat4, PIXELFORMAT_SRGBA8,
     RenderTarget, Texture, Vec4
 } from 'playcanvas';
-import { nextMorning, opening, pullingCoaches, inValley } from './direction.js';
+import { distantExpress, nextMorning, opening, pullingCoaches, inValley } from './direction.js';
 import { app, camera, col, node } from './engine.js';
 
 // The windows share one planar reflection on the straights. On the bend
@@ -207,9 +207,10 @@ export function coachReflections() {
         normalSign = Math.sign(eye.x - p.cx);
         const x = p.cx + 1.489 * normalSign;
         distance = Math.abs(eye.x - p.cx) - 1.489;
+        // The defocused windows behind Gordon retain their sky reflection.
         mirror.enabled =
             ((t >= opening.station && t < opening.end) || pullingCoaches(t) || t >= nextMorning) &&
-            !inValley(t) && distance > 0.02 &&
+            !distantExpress && !inValley(t) && distance > 0.02 &&
             Math.abs(eye.z - p.cz) < 94 &&
             normalSign * forward.x < 0.8 && visibleGlass(x);
         for (const glass of panes) glass.setParameter('paneX', mirror.enabled ? x : -100);

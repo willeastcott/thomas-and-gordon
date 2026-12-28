@@ -1,6 +1,7 @@
 import { results } from './results.js';
 import { prepass } from './benchmark.js';
 import { shots, threeLods } from './direction.js';
+import { expressRun } from './scene-detail.js';
 import { bounds } from './shot-bounds.js';
 import { shadowLod, shotShadows } from './shadow-culling.js';
 
@@ -11,6 +12,9 @@ export function monitorPlayback(app, stage, canvas, audio, frame, pose) {
     const { label, display } = results(stage);
 
     const intervals = new Map(shots.map(([start]) => [start, []]));
+    // A rotation can change the blur kernel partway through playback.
+    const kernels = new Set();
+    const samples = new Set();
     let previous, startTime, frames, size;
     function reset() {
         previous = undefined;
@@ -35,10 +39,13 @@ export function monitorPlayback(app, stage, canvas, audio, frame, pose) {
         const elapsed = now - startTime;
         const dimensions = `${canvas.width}×${canvas.height}`;
         size = !size || size === dimensions ? dimensions : 'Mixed sizes';
-        if (elapsed < 1000) return;
         const { blurRings, blurRingPoints } = frame.dof;
         const taps = 1 + blurRingPoints * blurRings * (blurRings + 1) / 2;
-        label.textContent = `${(frames * 1000 / elapsed).toFixed(1)} fps · ${dimensions} · ${taps} taps · ${frame.renderPassCamera.rt.samples}× MSAA`;
+        const msaa = frame.renderPassCamera.rt.samples;
+        kernels.add(taps);
+        samples.add(msaa);
+        if (elapsed < 1000) return;
+        label.textContent = `${(frames * 1000 / elapsed).toFixed(1)} fps · ${dimensions} · ${taps} taps · ${msaa}× MSAA`;
         startTime = now;
         frames = 0;
     });
@@ -55,9 +62,11 @@ export function monitorPlayback(app, stage, canvas, audio, frame, pose) {
             ['Test shots (' + sampled.length + '/' + eligible.length + ')', test],
             ['0:44 · Knapford', intervals.get(44.41)],
             ['2:59 · Coupling', intervals.get(179)],
-            ['4:07 · Express', intervals.get(247.41)]
-        ]);
+            ['4:07 · Express', intervals.get(expressRun)]
+        ], `DOF ${[...kernels].join('/')} taps · ${[...samples].join('/')}× MSAA`);
         for (const values of intervals.values()) values.length = 0;
+        kernels.clear();
+        samples.clear();
         size = undefined;
         reset();
     }

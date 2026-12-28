@@ -1,7 +1,7 @@
 import { ADDRESS_CLAMP_TO_EDGE, Color, Layer, PIXELFORMAT_SRGBA8, RenderTarget, Texture } from 'playcanvas';
 import { app, Batch, camera, col, draw, node, paint, part, PI, cos, sin, random, rod, texture, sun, withSeed } from './engine.js';
 import { figure } from './people.js';
-import { opening, inValley, nextMorning, clockInsert } from './direction.js';
+import { opening, inValley, nextMorning, clockInsert, wideExpress } from './direction.js';
 import { platformFence } from './platforms.js';
 import { forecourt } from './forecourt.js';
 import { windmill } from './windmill.js';
@@ -419,7 +419,9 @@ export function titleSets({ ties, steel, polished, timber, grass, leaf, ballast,
         const offset = valley ? 0 : onBridge ? -5.6 : 5.6;
         // Include the sails and their moving shadows on the far bank.
         const atMill = stage.enabled && t < opening.bridge;
-        const reach = onBridge ? 148 : atMill ? 85 : shadowDistance;
+        // The wide tracking shot sees past all three coaches to Thomas's
+        // rear buffers, over 80 m from the camera at the start of the take.
+        const reach = onBridge ? 148 : atMill ? 85 : wideExpress(t) ? 90 : shadowDistance;
         if (trackOffset !== offset || sun.light.shadowDistance !== reach) {
             trackOffset = offset;
             sun.light.shadowDistance = reach;

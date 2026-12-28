@@ -203,6 +203,49 @@ try {
     assert.equal(results.back.z, results.waiting.z);
     assert.deepEqual(results.back.wind, results.waiting.wind);
     assert(results.changed);
+
+    // Rotate while paused on the express. The wide view still resolves
+    // the leading coach roof. Seek back to the hinged doors and mirror.
+    await page.evaluate(() => { document.querySelector('audio').currentTime = 248; });
+    const checkExpress = (portrait) => page.waitForFunction((tall) => {
+        const { app, geometry, sun } = window.engine;
+        const coaches = geometry.vehicles.filter(v => v.name === 'Coach');
+        return coaches.map(v => v.level).join() === (tall ? '3,3,3' : '3,3,2') &&
+            sun.light.shadowDistance === (tall ? 54 : 90) &&
+            !app.root.findByName('Coach reflection').enabled &&
+            !app.root.findByName('CoachDoor').enabled;
+    }, portrait);
+    await checkExpress(false);
+    await page.evaluate(() => {
+        const { sun } = window.engine;
+        if (!sun.light.shadowBounds) return;
+        const names = sun.light.light.getRenderData(null, 0).visibleCasters.map(mi => mi.node.name);
+        if (!names.includes('Distant Thomas') || names.filter(name => name === 'Distant Coach' || name === 'Coach').length !== 3)
+            throw Error('The landscape shadow map must include all three coaches and Thomas');
+    });
+    await page.setViewportSize({ width: 393, height: 695 });
+    await checkResolution(590, 1043);
+    await checkExpress(true);
+    await page.evaluate(() => { document.querySelector('audio').currentTime = 192; });
+    await page.waitForFunction(() => {
+        const { root } = window.engine.app;
+        return root.findByName('CoachDoor').enabled && root.findByName('Coach reflection').enabled;
+    });
+
+    // The report covers both orientations, including the actual scene
+    // sample count on GPUs that cannot allocate a two-sample target.
+    await page.evaluate(() => document.querySelector('audio').play());
+    await page.waitForFunction(() => document.querySelector('#frame-rate').textContent.includes('61 taps'));
+    await page.evaluate(() => {
+        const audio = document.querySelector('audio');
+        audio.currentTime = audio.duration - 0.3;
+    });
+    const report = page.locator('#playback-stats[open]');
+    await report.waitFor();
+    const msaa = await page.evaluate(() => window.engine.frame.renderPassCamera.rt.samples);
+    assert.equal(await report.locator('.settings').textContent(), `DOF 51/61 taps · ${msaa}× MSAA`);
+    assert.equal(await report.locator('form span').textContent(), 'Mixed sizes');
+    console.log('Express rotation, boarding restore and mixed playback settings passed.');
     assert.deepEqual(errors, []);
     console.log(
         results.count,

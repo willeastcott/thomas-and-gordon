@@ -5,13 +5,14 @@ const shapes = new Map();
 const sections = [];
 const limits = { Station: 20, House: 13, SignalBox: 45, Bench: 9, PersonStation: 8, PersonReader: 8, PersonGuard: 8 };
 let ready = false;
+export const expressRun = 247.41;
 
 // Number of coach interiors visible, counting from Thomas towards Gordon.
 // Check the glass, reflections and shadows throughout each take. New shots
 // default to all three, as do boarding and the broadside viaduct view.
 const hidden = new Set([
     194.9, 196.69, 198.56, 200.86, 203.53, 208.1, 215.51, 218.38, 224.11,
-    229.5, 233.02, 247.41, 254.42, 257.3, 262.25, 267.12, 268.87, 271.38,
+    229.5, 233.02, expressRun, 254.42, 257.3, 262.25, 267.12, 268.87, 271.38,
     283.5, 286.98, 298.59, 305.72, 318.4, 322.64, 328.21, 332.24, 338.52
 ]);
 const rearOnly = new Set([

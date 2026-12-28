@@ -5,7 +5,7 @@ import { portraitCamera } from './portrait.js';
 import { exchangeIn, exchangeOut, inExchange, replyIn, replyOut, reverseAngle } from './reply.js';
 import { arc, centre, valleyZ } from './curve.js';
 import { frameShadows } from './shadow-culling.js';
-import { selectDetail } from './scene-detail.js';
+import { expressRun, fullScenery, selectDetail } from './scene-detail.js';
 
 export const pullingCoaches = (t) => t >= 44.41 && t < 64.25;
 export const reveal = 75.2;
@@ -18,6 +18,8 @@ const stationApproach = 159.22;
 export const inDepot = t => (t >= nextMorning && t < clockInsert) || (t >= backToShed && t < stationApproach);
 export const waitingThomas = 203.53;
 export const onSiding = (t) => t >= reveal && t < exchangeOut;
+const expressEnd = 250.83;
+export const wideExpress = t => t >= expressRun && t < expressEnd && canvas.width >= canvas.height;
 export const crossing = 276.2;
 export const chase = 280.3;
 export const chaseEnd = 283.5;
@@ -96,8 +98,8 @@ export const shots = [
     [233.02, 'G', [3.62, 2.89, 11.87, 0, 3.24, 5.57, 28], [2.08, 3.21, 10.47, 0, 3.25, 5.77, 32]],
     [239.53, 'T', [6.19, 2.06, 5.27, 0, 2.1, 2.4, 36], [2.93, 2.95, 4.6, 0, 2.91, 2.97, 34]],
     // Express run.
-    [247.41, 'G', [9.1, 6.7, 21, 0, 2.15, -3, 26], [8.62, 4.07, 16, 0, 2.27, -1, 29]],
-    [250.83, 'T', [6.83, 1.21, -6.29, 0, 2.18, 1.45, 33], [5.64, 1.72, 0.39, 0, 2.13, 0.91, 42]],
+    [expressRun, 'G', [9.1, 6.7, 21, 0, 2.15, -3, 26], [8.62, 4.07, 16, 0, 2.27, -1, 29]],
+    [expressEnd, 'T', [6.83, 1.21, -6.29, 0, 2.18, 1.45, 33], [5.64, 1.72, 0.39, 0, 2.13, 0.91, 42]],
     [254.42, 'T', [5.36, 1.07, 3.84, 0, 1.31, 0.28, 26], [5.53, 0.81, 1.71, 0, 0.89, 0.36, 24]],
     [257.3, 'T', [3.71, 3.14, 4.85, 0, 2.91, 2.84, 32], [2.38, 2.67, 4.43, 0, 2.89, 2.98, 41]],
     [262.25, 'G', [3.77, 2.3, 12.3, 0, 3.01, 5.22, 30], [1.88, 2.82, 11.27, 0, 3.27, 5.76, 31]],
@@ -200,12 +202,13 @@ function shotPose(t, p, i) {
 export const threeLods = new URLSearchParams(location.search).has('threeLods');
 
 // These side views span several axles, but the rims and rods fill the frame.
-const runningGearInserts = new Set([224.11, 250.83, 267.12]);
+const runningGearInserts = new Set([224.11, expressEnd, 267.12]);
 
 // Hold the finest detail needed anywhere in the take, including its last
 // frame. Sampling the authored paths also makes seeking independent of
 // playback history. Re-evaluate when the story library joins the intro.
 let lastShot, lastCount, lastAspect;
+export let distantExpress = false;
 export function vehicleDetail(t, positions) {
     const i = shots.findLastIndex(([time]) => t >= time);
     const { vehicles } = geometry;
@@ -214,6 +217,9 @@ export function vehicleDetail(t, positions) {
     lastAspect = aspect;
     lastShot = i;
     lastCount = vehicles.length;
+    // Both cameras stay ahead of Gordon on the non-platform side. Hold
+    // the same detail and visibility decisions through the whole shot.
+    distantExpress = !fullScenery && shots[i]?.[0] === expressRun;
     for (const vehicle of vehicles) {
         vehicle.level = vehicle.shadowLevel = i < 0 ? 0 : 3;
     }
@@ -248,7 +254,10 @@ export function vehicleDetail(t, positions) {
             const distance = Math.hypot(x - ox - dx, 2 - h, z - oz - dz) - vehicle.radius - 2;
             const height = span * distance;
             const near = threeLods || (height < 3.5 && closeUp) ? 0 : 1;
-            const level = height < 12 ? near : height < 52 ? 2 : 3;
+            // The trailing train is defocused. Keep the nearest coach's
+            // roof vents in the wide master and leave Gordon unchanged.
+            const trailing = distantExpress && (vehicle.name === 'Coach' || vehicle.name === 'T');
+            const level = height < 12 ? near : height < (trailing ? 20 : 52) ? 2 : 3;
             vehicle.level = min(vehicle.level, level);
             // Use the medium silhouette for nearby shadows, including the
             // first part of the medium colour range. Keep both splits alike.
