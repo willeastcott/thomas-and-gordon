@@ -3,7 +3,9 @@ import {
     RenderTarget, Texture, Vec4
 } from 'playcanvas';
 import { distantExpress, nextMorning, opening, pullingCoaches, inValley } from './direction.js';
-import { app, camera, col, node } from './engine.js';
+import { app, camera, col, node, useScenery } from './engine.js';
+import { windowDetail } from './scene-detail.js';
+import { railwayLookup } from './reflections.js';
 
 // The windows share one planar reflection on the straights. On the bend
 // each coach has its own heading, so the glass keeps its sky reflection.
@@ -94,30 +96,47 @@ export function coachReflections() {
         }
     }
     function prepareGlass(glass) {
+        useScenery(glass);
         glass.shaderChunksVersion = '2.25';
         glass.getShaderChunks().set(
             'emissivePS',
             `
+        ${railwayLookup}
         uniform sampler2D windowReflection;
+        uniform bool useProbes;
         uniform float paneX;
         void getEmission() {
-            // Shots with the mirror off use just the sky.
+            // Sky-only shots and panes outside the picture.
             if (paneX == -100.0) {
                 dEmission = vec3(0.0);
                 return;
             }
-            vec4 clip = matrix_viewProjection * vec4(vPositionW,1.0);
-            vec2 uv = 0.5 + vec2(-0.5,0.5) * clip.xy / clip.w;
-            vec3 reflected = texture2D(windowReflection,uv).rgb;
-            float facing = abs(normalize(view_position - vPositionW).x);
-            float strength = 0.38 + 0.59 * pow(1.0-facing,3.0);
             // Moving doors leave the shared mirror plane and retain sky reflections.
             float side = (1.0-smoothstep(0.01,0.2,abs(vPositionW.x-paneX))) * smoothstep(0.95,1.0,abs(vNormalW.x));
+            vec3 ray = normalize(vPositionW - view_position);
+            float strength = 0.38 + 0.59 * pow(1.0-abs(ray.x),3.0);
+            vec3 reflected;
+            if (useProbes) {
+                if (side == 0.0) {
+                    dEmission = vec3(0.0);
+                    return;
+                }
+                ray.x = -ray.x;
+                vec4 sampleColor = reflectScenery(ray);
+                // The platform canopy shades the glass at Knapford.
+                float exposure = mix(0.48, 1.0, smoothstep(50.0, 65.0, vPositionW.z));
+                reflected = (sampleColor.rgb + (1.0 - sampleColor.a) * vec3(0.4, 0.69, 0.96)) * sceneryStrength * exposure;
+            } else {
+                vec4 clip = matrix_viewProjection * vec4(vPositionW,1.0);
+                vec2 uv = 0.5 + vec2(-0.5,0.5) * clip.xy / clip.w;
+                reflected = texture2D(windowReflection,uv).rgb;
+            }
             dEmission = reflected * strength * side * abs(vNormalW.x);
         }
     `
         );
         glass.setParameter('windowReflection', reflection);
+        glass.setParameter('useProbes', false);
         glass.setParameter('paneX', -100);
         glass.update();
     }
@@ -207,13 +226,16 @@ export function coachReflections() {
         normalSign = Math.sign(eye.x - p.cx);
         const x = p.cx + 1.489 * normalSign;
         distance = Math.abs(eye.x - p.cx) - 1.489;
-        // The defocused windows behind Gordon retain their sky reflection.
-        mirror.enabled =
+        const reflect =
             ((t >= opening.station && t < opening.end) || pullingCoaches(t) || t >= nextMorning) &&
-            !distantExpress && !inValley(t) && distance > 0.02 &&
-            Math.abs(eye.z - p.cz) < 94 &&
-            normalSign * forward.x < 0.8 && visibleGlass(x);
-        for (const glass of panes) glass.setParameter('paneX', mirror.enabled ? x : -100);
+            !distantExpress && !inValley(t) && windowDetail !== 'sky' && distance > 0.02 &&
+            Math.abs(eye.z - p.cz) < 94 && normalSign * forward.x < 0.8;
+        const probes = reflect && windowDetail === 'scenery';
+        mirror.enabled = reflect && !probes && visibleGlass(x);
+        for (const glass of panes) {
+            glass.setParameter('paneX', mirror.enabled || probes ? x : -100);
+            glass.setParameter('useProbes', probes);
+        }
         if (!mirror.enabled) return;
         const eyeX = 2 * x - eye.x;
         mirror.setPosition(eyeX, eye.y, eye.z);

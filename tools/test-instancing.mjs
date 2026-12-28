@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
-const server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
+const server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: null }, logLevel: 'error' });
 let browser;
 
 async function capture(instanced, prepass = false) {
@@ -268,12 +268,22 @@ async function capture(instanced, prepass = false) {
             throw Error('Expected to skip the track behind the train while keeping the scenery');
         }
         const mirror = app.root.findByName('Coach reflection');
-        const { z: width, w: height } = mirror.camera.rect;
-        if (!mirror.enabled || !(width * height > 0 && width * height < 1)) {
-            throw Error('Expected the coach mirror to cover just the visible windows');
+        const glass = app.root.findByName('CoachGlass').render.meshInstances[0].material;
+        const usingProbes = () => glass.getParameter('useProbes').data;
+        if (mirror.enabled || pulling.triangles['Coach reflection'] || !usingProbes()) {
+            throw Error('Expected the lineside panoramas to replace the Knapford mirror pass');
         }
         if (!track.some(({ far }) => far.enabled) || !track.some(({ near }) => near.enabled)) {
             throw Error('Expected both near and distant track along the platform');
+        }
+        await sample(192);
+        const { z: width, w: height } = mirror.camera.rect;
+        if (!mirror.enabled || usingProbes() || !(width * height > 0 && width * height < 1)) {
+            throw Error('Expected the boarding mirror to cover just the visible windows');
+        }
+        await sample(173);
+        if (mirror.enabled || usingProbes() || glass.getParameter('paneX').data !== -100) {
+            throw Error('Expected hidden coach windows to skip both reflection sources');
         }
         if (instanced) {
             // Keep rendering every stone and blade in the visible tiles.

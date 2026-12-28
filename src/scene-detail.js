@@ -7,6 +7,19 @@ const limits = { Station: 20, House: 13, SignalBox: 45, Bench: 9, PersonStation:
 let ready = false;
 export const expressRun = 247.41;
 
+// Hold one reflection source for the whole take, including parallax.
+// The coach sides here are either obscured or soft enough to use the
+// existing lineside panoramas. Close and unreviewed views keep the mirror.
+const distantGlass = new Set([
+    44.41, 58.04, 175.23, 186.83, 194.9, 198.56, 200.86, 218.38,
+    229.5, 233.02, 262.25, 268.87, 318.4, 322.64
+]);
+// At 203.53 the windows are hidden at centre but visible at full parallax.
+const hiddenWide = new Set([159.22, 172.67, 183.48, 208.1]);
+// Wider portrait tablets can reveal windows beyond the phone framing.
+const hiddenPhone = new Set([139.21, 142, 159.22, 172.67, 183.48, 208.1, 215.51, 257.3, 298.59]);
+export let windowDetail = 'planar';
+
 // Number of coach interiors visible, counting from Thomas towards Gordon.
 // Check the glass, reflections and shadows throughout each take. New shots
 // default to all three, as do boarding and the broadside viaduct view.
@@ -43,12 +56,15 @@ export function trackDetail(z, close, middle) {
 
 // Test the whole shot envelope, including parallax. A single foreground
 // instance keeps the batch detailed for the entire take.
-export function selectDetail(start, path) {
+export function selectDetail(start, path, aspect) {
     // Both rail variants must be enabled while the story builds its
     // instance lists in the background during the opening.
     if (!ready) return;
     visibleInteriors = 3;
+    windowDetail = 'planar';
     if (!fullScenery) {
+        if (distantGlass.has(start) || (aspect <= 0.6 && start === 210.62)) windowDetail = 'scenery';
+        else if ((aspect >= 1 && hiddenWide.has(start)) || (aspect <= 0.6 && hiddenPhone.has(start))) windowDetail = 'sky';
         if (hidden.has(start)) visibleInteriors = 0;
         else if (rearOnly.has(start)) visibleInteriors = 1;
         else if (start === 273.95) visibleInteriors = 2;

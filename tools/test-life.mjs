@@ -226,6 +226,18 @@ try {
     await page.setViewportSize({ width: 393, height: 695 });
     await checkResolution(590, 1043);
     await checkExpress(true);
+    // At the same instant a wider frame reveals the coach sides.
+    await page.evaluate(() => { document.querySelector('audio').currentTime = 143; });
+    const checkMirror = (enabled) => page.waitForFunction(async (expected) => {
+        const { windowDetail } = await import('/src/scene-detail.js');
+        return windowDetail === (expected ? 'planar' : 'sky') &&
+            window.engine.app.root.findByName('Coach reflection').enabled === expected;
+    }, enabled);
+    await checkMirror(false);
+    await page.setViewportSize({ width: 960, height: 540 });
+    await checkMirror(true);
+    await page.setViewportSize({ width: 393, height: 695 });
+    await checkMirror(false);
     await page.evaluate(() => { document.querySelector('audio').currentTime = 192; });
     await page.waitForFunction(() => {
         const { root } = window.engine.app;

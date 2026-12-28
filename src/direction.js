@@ -265,7 +265,7 @@ export function vehicleDetail(t, positions) {
         }
     }
     // Keep the lettering and window trim on the opening's signal box.
-    selectDetail(start, start < opening.end ? null : path);
+    selectDetail(start, start < opening.end ? null : path, aspect);
 }
 
 export function direct(t, p, view) {

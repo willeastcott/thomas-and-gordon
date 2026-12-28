@@ -31,6 +31,10 @@ function scenerySampler(device) {
         #define addReflection addSkyReflection
         ${ShaderChunks.get(device).get('reflectionEnvPS')}
         #undef addReflection
+    `;
+}
+
+const probeSampler = `
         uniform sampler2D sceneryAtlas;
         uniform float sceneryStrength;
 
@@ -42,8 +46,7 @@ function scenerySampler(device) {
             vec4 sampleColor = texture2D(sceneryAtlas, uv);
             return vec4(sampleColor.rgb * sampleColor.a, sampleColor.a);
         }
-    `;
-}
+`;
 
 // The front doors face the turntable. One panorama there serves the
 // entire fan, with the live sky filling gaps between the trees and roofs.
@@ -51,6 +54,7 @@ export function shedReflections(device, chunks) {
     const probe = runs[0].first + Math.round((turntableZ - runs[0].start) / spacing);
     chunks.set('reflectionEnvPS', `
         ${scenerySampler(device)}
+        ${probeSampler}
         void addReflection(vec3 ray, float gloss) {
             vec3 sky = calcReflection(ray, gloss);
             vec4 yard = readScenery(${probe}.0, ray) * sceneryStrength;
@@ -62,11 +66,9 @@ export function shedReflections(device, chunks) {
 
 // Each run starts on a multiple of the same four-metre grid.
 const origin = (run) => (run.first - run.start / spacing).toFixed(1);
-function railwayEnvironment(device) {
-    return `
-        ${scenerySampler(device)}
+export const railwayLookup = `
+        ${probeSampler}
         uniform float restingOnSiding;
-        vec4 lineside;
 
         vec4 reflectScenery(vec3 ray) {
             vec3 p = vPositionW;
@@ -83,7 +85,10 @@ function railwayEnvironment(device) {
                 base = ${origin(runs[2])};
                 trackX = ${runs[2].x};
             }
+            // The rear coaches can overhang the short Knapford probe run.
+            // Hold the last valid panorama at either end of that track.
             float grid = p.z / ${spacing}.0;
+            if (rightTrack > 0.5) grid = clamp(grid, ${(runs[1].start / spacing).toFixed(1)}, ${(runs[1].end / spacing - 0.001).toFixed(3)});
             float index = base + floor(grid);
             float t = fract(grid);
 
@@ -107,7 +112,13 @@ function railwayEnvironment(device) {
             vec4 next = readScenery(index + 1.0, hit - vec3(0.0, 0.0, ${spacing}.0));
             return mix(first, next, smoothstep(0.0, 1.0, t));
         }
+`;
 
+function railwayEnvironment(device) {
+    return `
+        ${scenerySampler(device)}
+        ${railwayLookup}
+        vec4 lineside;
         vec3 railwayLight(vec3 ray, float gloss) {
             vec3 sky = calcReflection(ray, gloss);
             // The dark track bed sits below the bright lineside scenery.
