@@ -1,9 +1,8 @@
-function row(name, values) {
+export function metrics(values) {
     const ms = values.reduce((a, b) => a + b, 0);
     const fps = ms ? (1000 * values.length / ms).toFixed(1) : '—';
     const p95 = values.sort((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1];
-    return `<tr><th scope="row">${name}</th><td>${(ms / 1000).toFixed(1)}</td>
-        <td>${fps}</td><td>${p95?.toFixed(1) ?? '—'}</td></tr>`;
+    return { seconds: (ms / 1000).toFixed(1), fps, p95: p95?.toFixed(1) ?? '—' };
 }
 
 export function results(stage) {
@@ -15,15 +14,22 @@ export function results(stage) {
     report.setAttribute('aria-label', 'Playback results');
     stage.append(label, report);
 
-    function display(mode, size, heading, rows) {
+    function table(mode, size, headings, rows) {
         report.innerHTML = `
             <form method="dialog"><strong>${mode}</strong>
                 <span>${size}</span><button>Done</button></form>
             <table>
-                <thead><tr><th>${heading}</th><th>Sec</th><th>FPS</th><th>P95 ms</th></tr></thead>
-                <tbody>${rows.map(([name, values]) => row(name, values)).join('')}</tbody>
+                <thead><tr>${headings.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead>
+                <tbody>${rows.map(([name, ...values]) => `<tr><th scope="row">${name}</th>${
+                    values.map(value => `<td>${value}</td>`).join('')}</tr>`).join('')}</tbody>
             </table>`;
         report.showModal();
     }
-    return { label, display };
+    function display(mode, size, heading, rows) {
+        table(mode, size, [heading, 'Sec', 'FPS', 'P95 ms'], rows.map(([name, values]) => {
+            const { seconds, fps, p95 } = metrics(values);
+            return [name, seconds, fps, p95];
+        }));
+    }
+    return { label, display, table };
 }

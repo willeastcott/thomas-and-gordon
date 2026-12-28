@@ -94,6 +94,29 @@ canvas {
     color: #ffda8b;
     font-weight: 700;
 }
+.effects-test #playback-stats {
+    width: min(96vw, 540px);
+    padding: .6em .8em;
+    font-size: clamp(11px, 3.2vw, 16px);
+}
+.effects-test #playback-stats td {
+    color: inherit;
+    font-weight: inherit;
+}
+.effects-test #playback-stats tbody tr:first-child {
+    color: #ffda8b;
+    font-weight: 700;
+}
+.effects-test #playback-stats tbody tr:last-child {
+    color: #c4d6e1;
+    border-top: 2px solid #536a7b;
+}
+.effects-test #frame-rate {
+    font-size: clamp(10px, 3.1cqw, 15px);
+}
+.effects-test #hint {
+    font-size: clamp(11px, 3.2cqw, 15px);
+}
 #poster {
     background: #0d213a;
 }

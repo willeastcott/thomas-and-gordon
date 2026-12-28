@@ -1,4 +1,4 @@
-import { app, canvas, loadIntro, loadStory, range, setBakedAO, setSceneryReflections } from './engine.js';
+import { app, canvas, frame, loadIntro, loadStory, range, setBakedAO, setSceneryReflections } from './engine.js';
 import { buildRailway } from './railway.js';
 import { cast, positions } from './actors.js';
 import { direct, opening as intro } from './direction.js';
@@ -388,7 +388,7 @@ export async function init(progress, failed) {
     if (benchmark) {
         stage.classList.add('benchmark');
         start.querySelector('span').textContent = 'Run benchmark';
-        test = shotBenchmark(app, stage, canvas, render, () => {
+        test = shotBenchmark(app, stage, canvas, frame, render, () => {
             opening = true;
             stage.classList.add('opening');
             stage.classList.remove('hide');

@@ -1,12 +1,14 @@
 import { results } from './results.js';
 import { fullScenery } from './scene-detail.js';
+import { effectPlan, effectReport, effectSettings } from './effect-benchmark.js';
 
-// Use physical pixels for the test so Safari's toolbar, orientation and
-// device pixel ratio cannot change the render cost between samples.
+// The original comparisons use fixed physical pixels. Test effects with
+// the same framing, resolution cap and filters as ordinary playback.
 const query = new URLSearchParams(location.search);
 export const benchmark = query.has('benchmark');
+const effects = query.get('benchmark') === 'effects';
 export const prepass = query.has('prepass');
-export const fixedSize = benchmark || (query.has('stats') && query.has('fixed'))
+export const fixedSize = !effects && (benchmark || (query.has('stats') && query.has('fixed')))
     ? query.get(benchmark ? 'benchmark' : 'fixed') === 'landscape' ? [1398, 786] : [786, 442]
     : null;
 
@@ -21,17 +23,33 @@ const clips = [
 ];
 const sustained = query.has('soak');
 const rounds = sustained ? 8 : 2;
-const warmup = 0.3;
-const duration = 3.1;
-export const benchmarkHint = `Five shots · ${rounds} runs · ${clips.length * rounds * duration} seconds`;
+const warmup = effects ? 0.6 : 0.3;
+const duration = effects ? 2.6 : 3.1;
+export const benchmarkHint = effects ? 'Effects test · 3 min · Keep this orientation'
+    : `Five shots · ${rounds} runs · ${clips.length * rounds * duration} seconds`;
 
-export function shotBenchmark(app, stage, canvas, render, finish) {
-    const { label, display } = results(stage);
-    const samples = Array.from({ length: clips.length * rounds }, () => []);
+export function shotBenchmark(app, stage, canvas, frame, render, finish) {
+    const { label, display, table } = results(stage);
+    const plan = effects ? effectPlan() : Array.from({ length: clips.length * rounds }, (_, i) => {
+        const [caption, time] = clips[i % clips.length];
+        return { caption, time };
+    });
+    const configure = effects ? effectSettings(frame) : null;
+    if (effects) stage.classList.add('effects-test');
+    const samples = plan.map(() => []);
+    let width, height;
     let index, start, previous, pending, current, caption, windowStart, windowFrames;
     function resetClock() {
         start = previous = undefined;
         pending = false;
+    }
+    function begin() {
+        width = canvas.width;
+        height = canvas.height;
+        for (const list of samples) list.length = 0;
+        index = 0;
+        current = [];
+        resetClock();
     }
     document.addEventListener('visibilitychange', () => {
         if (index === undefined) return;
@@ -61,7 +79,9 @@ export function shotBenchmark(app, stage, canvas, render, finish) {
     function show() {
         index = undefined;
         label.textContent = '';
+        configure?.(0);
         finish();
+        if (effects) return effectReport(table, `${width}×${height}`, plan, samples);
         const mode = prepass ? 'Prepass' : sustained ? 'Shared depth' : fullScenery ? 'Original' : 'Optimised';
         const pair = 2 * clips.length;
         display(mode, `${canvas.width}×${canvas.height}`, sustained ? '8 runs' : 'Two runs', [
@@ -74,32 +94,30 @@ export function shotBenchmark(app, stage, canvas, render, finish) {
         ]);
     }
     return {
-        begin() {
-            for (const list of samples) list.length = 0;
-            index = 0;
-            current = [];
-            resetClock();
-        },
+        begin,
         update() {
             if (document.hidden || index === undefined) return;
+            // Never pool two resolutions or two camera tracks in one report.
+            if (effects && (width !== canvas.width || height !== canvas.height)) begin();
             const now = performance.now();
             if (start !== undefined && now - start >= duration * 1000) {
                 if (current.length) {
                     samples[index].push(...current);
-                    if (++index === clips.length * rounds) return show();
+                    if (++index === plan.length) return show();
                 }
                 current = [];
                 resetClock();
             }
-            const [name, time] = clips[index % clips.length];
+            const step = plan[index];
             if (start === undefined) {
+                configure?.(step.mode);
                 start = now;
-                caption = `${name} · ${index + 1}/${clips.length * rounds}`;
+                caption = `${step.caption} · ${index + 1}/${plan.length}`;
                 label.textContent = `— fps · ${caption}`;
             }
             const elapsed = (now - start) / 1000;
             pending = elapsed >= warmup;
-            render(time + elapsed);
+            render(step.time + elapsed);
         }
     };
 }
