@@ -40,8 +40,7 @@ def running_plate():
 
     # Straight sheet edges and unbroken lining above the level rear deck.
     C=bunker
-    remove(bunker,('Bunker cheek','Bunker lining','Bunker rear sheet','Bunker  •  rear lining'))
-    # Move the coal space, rear rails and fittings together. Only the side
+    # Move the coal space, rear sheet and side rails together. Only the side
     # panels continue forward below the extended open cab window.
     for obj in bunker.objects:
         obj.location.y+=rear_extension
@@ -52,9 +51,6 @@ def running_plate():
             (.099,cheek_end-door_back,1.632),blue,.015)
         pathstrip('Bunker lining'+side(s),[(lining_start,1.678),(3.123+rear_extension,1.678),
                   (3.123+rear_extension,3.043),(lining_start,3.043)],.044,stripe,0,1.424*s)
-    box('Bunker rear sheet',(0,3.178+rear_extension,2.352),(2.816,.113,1.636),blue,.019)
-    pathstrip('Bunker  •  rear lining',[(-1.285,1.674),(1.285,1.674),
-              (1.285,3.048),(-1.285,3.048)],.051,stripe,1,3.241+rear_extension)
 
     C=buffer
     box('Rear buffer beam',(0,3.428,1.071),(3.069,.191,.8),red,.017)
@@ -67,11 +63,8 @@ def running_plate():
 
     lamp_x=1.109
     for o in list(buffer.objects):
-        if o.name.startswith(('Lamp','Oil lamp')):
-            if aft(o):
-                o.location+=Vector((0,.109,.341))
-            else:
-                o.location+=Vector((1.249-lamp_x,-.067,0))
+        if o.name.startswith(('Lamp','Oil lamp')) and not aft(o):
+            o.location+=Vector((1.249-lamp_x,-.067,0))
         elif o.name.startswith(('Vacuum brake hose','Hose rib','Hose dock','Hose ferrule')) and aft(o):
             bpy.data.objects.remove(o,do_unlink=True)
 

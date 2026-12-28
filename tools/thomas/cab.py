@@ -97,45 +97,40 @@ for s in (-1,1):
         link('Regulator spoke',(s*.521,1.832,2.836),(s*.521+.131*cos(t),1.832,2.836+.131*sin(t)),.012,red)
 
 C=bunker
-# Coal bunker slopes into the rear step.
-rail_levels=(3.228,3.371,3.514)
-sides=[(2.402,1.548),(2.846,1.548),(3.029,1.223),(3.233,1.223),(3.233,3.166),(2.402,3.166)]
+# A single plain sheet from the deck to the rounded edge. Start the
+# flare below the top side bar so the turn is gradual in profile.
+rear_y=3.235
+bunker_top=3.738
+radius=.42
+half_thickness=.04
+angle=radians(44)
+bend_z=bunker_top-half_thickness-(radius+half_thickness)*sin(angle)
+def sheet_point(r,a):
+    return (rear_y+radius-r*cos(a),bend_z+r*sin(a))
+outer=[sheet_point(radius,a) for a in arc(0,angle,16)]
+inner=[sheet_point(radius+2*half_thickness,a) for a in arc(angle,0,16)]
+cy,cz=sheet_point(radius+half_thickness,angle)
+# Sample the crown explicitly so the lip finishes level with both sides.
+rim_angles=arc(angle,-pi/2,9)[1:]+arc(-pi/2,angle-pi,3)[1:-1]
+rim=[(cy+half_thickness*cos(a),cz-half_thickness*sin(a)) for a in rim_angles]
+deck_z=1.534
+lamp_height=(deck_z+bunker_top)/2
+profile=[(outer[0][0],deck_z),*outer,*rim,*inner,(inner[-1][0],deck_z)]
+sheet=slab('Bunker rear sheet',profile,-1.416,1.416,blue,b=.005)
+for f in sheet.data.polygons:
+    if abs(f.normal.x)<.1 and f.center.z+sheet.location.z>bend_z:
+        f.use_smooth=True
+
+# Only the sides have open rails. Extend the top rail into the flare.
 for s in (-1,1):
-    slab('Bunker cheek'+side(s),sides,1.319*s,1.418*s,blue,b=.018)
-    pathstrip('Bunker lining'+side(s),[(2.526,1.678),(2.878,1.678),(3.07,1.37),(3.123,1.37),(3.123,3.043),(2.526,3.043)],.044,stripe,0,1.424*s)
-    for y in (2.585,3.181):
+    for y in (2.585,3.151):
         box('Coal rail post',(s*1.336,y,3.407),(.104,.105,.579),blue,.014)
-    for z in rail_levels:
-        box('Bunker rail',(s*1.366,2.89,z),(.105,.69,.088),blue,.011)
+    for z in (3.228,3.371,3.514):
+        box('Bunker rail',(s*1.366,2.875,z),(.105,.66,.088),blue,.011)
         for y in (2.637,3.128):
             oval('Rail bolt',(1.422*s,y,z),(.013,.023,.023),blue,16)
-    box('Coal board cap',(1.364*s,2.85,3.157),(.14,.772,.049),blue,.011)
-box('Bunker rear sheet',(0,3.178,2.196),(2.816,.113,1.948),blue,.021)
-pathstrip('Bunker  •  rear lining',[(-1.285,1.358),(1.285,1.358),(1.285,3.048),(-1.285,3.048)],.051,stripe,1,3.241)
-for z in rail_levels:
-    box('Rear coal rail',(0,3.184,z),(2.748,.103,.088),blue,.011)
-# Carry all three rails around the corners, below a separate rolled lip.
-# The inside and outside faces bend about the same centre. A half round
-# on the free edge joins them tangentially across the full width.
-lip_angle=radians(77)
-def lip_point(r,a):
-    return (3.379-r*cos(a),3.613+r*sin(a))
-outer=[lip_point(.144,a) for a in arc(0,lip_angle,18)]
-inner=[lip_point(.212,a) for a in arc(lip_angle,0,18)]
-cy,cz=lip_point(.178,lip_angle)
-rim=[(cy+.034*cos(a),cz-.034*sin(a)) for a in arc(lip_angle,lip_angle-pi,12)[1:-1]]
-lip=slab('Flared bunker lip',outer+rim+inner,-1.416,1.416,blue,b=.005)
-for f in lip.data.polygons:
-    if abs(f.normal.x)<.1 and f.center.z+lip.location.z>3.614:
-        f.use_smooth=True
-for s in (-1,1):
-    cap=[(2.545,3.613),(3.201,3.613),(3.248,3.738),(2.545,3.738)]
+    box('Coal board cap',(1.364*s,2.83,3.157),(.14,.732,.049),blue,.011)
+    cap=[(2.545,3.613),(3.244,3.613),(cy,bunker_top),(2.545,bunker_top)]
     slab('Bunker top rail',cap,s*1.313,s*1.419,blue,b=.009)
-for x in (-.875,0,.875):
-    box('Rear coal rail post',(x,3.125,3.391),(.105,.093,.55),blue,.014)
-for z in (1.683,2.153,2.623,3.053):
-    wire('Rear grab handle',[(-1.179,3.233,z),(-1.179,3.333,z),(-.811,3.333,z),(-.811,3.233,z)],.022,gun)
-    for x in (-1.179,-.811):
-        cyl('Grab handle foot',(x,3.25,z),.049,.04,black,Y,.004,24)
 box('Bunker bottom',(0,2.889,2.338),(2.64,.602,1.585),dark,.016)
 coal_load(False)

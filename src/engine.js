@@ -1,7 +1,8 @@
 import {
     AppBase, AppOptions, Asset, BLEND_NONE, BLEND_NORMAL, CLOUDTYPE_VOLUMETRIC, CULLFACE_NONE,
     CameraComponentSystem, CameraFrame, Color, ContainerHandler, Entity, FOG_EXP2,
-    LightComponentSystem, Mesh, MeshInstance, MorphInstance, PIXELFORMAT_SRGBA8, RenderComponentSystem,
+    LightComponentSystem, Mesh, MeshInstance, MorphInstance, PIXELFORMAT_RG11B10F, PIXELFORMAT_RGBA16F,
+    PIXELFORMAT_RGBA32F, PIXELFORMAT_SRGBA8, RenderComponentSystem,
     SEMANTIC_TANGENT, SEMANTIC_TEXCOORD0, SEMANTIC_TEXCOORD1, SHADER_PREPASS, SHADOW_PCF5_32F,
     SPECOCC_AO, SPECOCC_NONE, ShaderChunks, ShaderPass, StandardMaterial, TONEMAP_LINEAR,
     TONEMAP_NEUTRAL, Texture, TextureHandler, Vec3, WebglGraphicsDevice, basisInitialize,
@@ -43,7 +44,7 @@ export const col = (h) => new Color().fromString('#' + h);
 export const canvas = document.querySelector('#film');
 export const app = new AppBase(canvas);
 const options = new AppOptions();
-// CameraFrame resolves the 4× MSAA scene before the full-screen composite.
+// Only CameraFrame needs multisampling, not the final composite.
 options.graphicsDevice = new WebglGraphicsDevice(canvas, {
     antialias: false, alpha: false, powerPreference: 'high-performance'
 });
@@ -117,7 +118,25 @@ camera.addComponent('camera', {
 export const geometry = bindDepthProxies(app.scene, camera.camera, mergeVehicle, prepass);
 const Frame = prepass ? CameraFrame : SceneDepthFrame;
 export const frame = new Frame(app, camera.camera);
-frame.rendering.samples = 4;
+// Keep the same MSAA allocation through rotation and Safari toolbar changes.
+// Leave the fixed-size benchmarks on their original settings.
+const phone = !fixedSize && matchMedia('(pointer: coarse)').matches &&
+    Math.min(screen.width, screen.height) <= 540 && new URLSearchParams(location.search).get('quality') !== 'original';
+
+function supportsTwoSamples(device) {
+    // WebGL can round a 2× request up to 4×. The two scene renderbuffers
+    // must support the same count, including the depth used for steam.
+    const gl = device.gl;
+    const formats = {
+        [PIXELFORMAT_RG11B10F]: gl.R11F_G11F_B10F,
+        [PIXELFORMAT_RGBA16F]: gl.RGBA16F,
+        [PIXELFORMAT_RGBA32F]: gl.RGBA32F
+    };
+    const hdr = device.getRenderableHdrFormat(frame.rendering.renderFormats, true, 2);
+    return [formats[hdr] ?? gl.RGBA8, gl.DEPTH_COMPONENT32F].every(format =>
+        gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES)?.includes(2));
+}
+frame.rendering.samples = phone && supportsTwoSamples(app.graphicsDevice) ? 2 : 4;
 // Steam reads the same depth map as the depth-of-field effect.
 frame.rendering.sceneDepthMap = true;
 // Apply Neutral once at composition, after the HDR effects and grading.
@@ -166,13 +185,13 @@ function resize() {
         const width = Math.round(w * scale), height = Math.round(h * scale);
         if (canvas.width !== width || canvas.height !== height) app.graphicsDevice.setResolution(width, height);
     } else app.graphicsDevice.resizeCanvas(canvas.clientWidth, canvas.clientHeight);
-    // At phone resolution the far texture's blur radius spans about
-    // three texels. Match the radial variance of the larger filter with
-    // 51 taps instead of 91, retaining the full-size blur output.
+    // Four rings with six points per sector give 61 taps on tall phones.
+    // Shorter views already use 51. Keep the full-size blur output.
     const compact = canvas.height <= 810;
-    frame.dof.blurRings = compact ? 4 : 5;
+    const fourRings = compact || (phone && canvas.height > canvas.width);
+    frame.dof.blurRings = fourRings ? 4 : 5;
     frame.dof.blurRingPoints = compact ? 5 : 6;
-    frame.dof.blurRadius = compact ? 4.43 : 4.5;
+    frame.dof.blurRadius = fourRings ? 4.43 : 4.5;
     app.renderNextFrame = true;
 }
 new ResizeObserver(resize).observe(canvas);

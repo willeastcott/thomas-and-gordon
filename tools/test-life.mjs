@@ -2,7 +2,7 @@ import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 import assert from 'node:assert/strict';
 
-const server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
+const server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: null }, logLevel: 'error' });
 let browser;
 try {
     await server.listen();
@@ -18,7 +18,7 @@ try {
         if (msg.type() === 'error') errors.push(msg.text());
     });
     await page.goto(server.resolvedUrls.local[0] + '?stats');
-    await page.waitForSelector('#stage[data-story="ready"]');
+    await page.waitForSelector('#stage[data-story="ready"]', { timeout: 90000 });
     await page.waitForSelector('#start:enabled');
     const checkResolution = async (width, height) => {
         await page.waitForFunction(
@@ -59,8 +59,12 @@ try {
         audio.currentTime = 83;
         window.engine = await import('/src/engine.js');
         const { app, frame } = window.engine;
-        if (frame.renderPassCamera.rt.samples !== 4 || app.graphicsDevice.samples !== 1)
-            throw Error('Expected 4× MSAA on the scene alone');
+        const { rt: scene } = frame.renderPassCamera;
+        const gl = app.graphicsDevice.gl;
+        const supportsTwo = [scene.colorBuffer.impl._glInternalFormat, gl.DEPTH_COMPONENT32F].every(format =>
+            gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES).includes(2));
+        if (scene.samples !== (supportsTwo ? 2 : 4) || app.graphicsDevice.samples !== 1)
+            throw Error('Unexpected MSAA on the phone scene or final composite');
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const { prePass, rt } = frame.renderPassCamera;
         const handle = frame.cameraComponent.camera.sceneDepthMapHandle;

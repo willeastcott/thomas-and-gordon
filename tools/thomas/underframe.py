@@ -134,13 +134,22 @@ for s in (-1,1):
     cyl('Hose dock',(x,hose(1).y,z+.456),.057,.368,black,Z,.008,32)
     cyl('Hose ferrule',(x,hose(1).y,z+.6),.064,.074,gun,Z,.004,32)
     # White oil lamp with a glazed bullseye and loop handle
-    x=s*1.249
-    y=s*3.274
-    base=deckheight(3.274*s)
-    box('Lamp foot',(x,y,base+.029),(.32,.263,.062),ivory,.015)
+    if s==-1:
+        x,y,base=-1.249,-3.274,deckheight(-3.274)
+        box('Lamp foot',(x,y,base+.029),(.32,.263,.062),ivory,.015)
+    else:
+        # The tail lamp hangs from a short iron on the bunker centreline.
+        x,y,base=0,rear_y+.169,lamp_height-.208
+        box('Lamp iron bracket',(x,rear_y+.04,base+.145),(.092,.092,.264),black,.009)
+        cyl('Lamp foot',(x,y,base+.01),.102,.104,ivory,Z,.009)
     turn('Oil lamp  •  body',(x,y,base),[(.141,.053),(.141,.081),(.127,.094),(.123,.292),(.115,.312),(.074,.332),(.067,.37),(.086,.38),(.086,.407),(.077,.416)],ivory)
     tor('Lamp collar',(x,y,base+.341),.073,.008,brass)
     cyl('Lamp bezel',(x,y+s*.124,base+.208),.128,.111,ivory,Y,.016)
     tor('Lamp  •  brass rim',(x,y+s*.178,base+.208),.106,.013,brass,Y)
     oval('Lamp  •  lens',(x,y+s*.178,base+.208),(.095,.041,.095),lens if s==-1 else ruby,48)
-    wire('Lamp handle',[(x+.12*cos(t),y,base+.303+.201*sin(t)) for t in arc(0,pi,24)],.012,ivory)
+    if s==-1:
+        wire('Lamp handle',[(x+.12*cos(t),y,base+.303+.201*sin(t)) for t in arc(0,pi,24)],.012,ivory)
+    else:
+        loop=[(-.09,.312)]+[(-.052+.038*cos(a),.505+.038*sin(a)) for a in arc(pi,pi/2,6)]
+        wire('Lamp handle',[(x+dx,y,base+dz) for dx,dz in loop]+
+             [(x-dx,y,base+dz) for dx,dz in reversed(loop)],.017,ivory)

@@ -74,16 +74,23 @@ for side in (-1,1):
                   if o.location.x*side>0)
     assert len(pins)==len(joints)==3 and np.allclose(pins,joints,atol=1e-5)
 print('Checked both centred cab entrances and all six crank pin bearings.')
-lip,=fittings(coal_parts,'Flared bunker lip')
-rim=np.array([tuple(lip.matrix_local @ v.co) for v in lip.data.vertices])
-bottom=rim[:,2].min()
-flare=rim[:,1].max()-rim[rim[:,2]<bottom+.001,1].max()
-assert .12<flare<.15
-bars=sorted(o.location.z for o in fittings(coal_parts,'Rear coal rail') if o.dimensions.x>2)
-assert len(bars)==3 and np.allclose(np.diff([*bars,bottom+.044]),.143)
+sheet,=fittings(coal_parts,'Bunker rear sheet')
+rim=np.array([tuple(sheet.matrix_local @ v.co) for v in sheet.data.vertices])
+bottom,top=rim[:,2].min(),rim[:,2].max()
+back=rim[rim[:,2]<bottom+.001,1].max()
+assert np.isclose(bottom,max(rear)) and np.isclose(top,3.738)
+assert .12<rim[:,1].max()-back<.15
+assert not fittings(coal_parts,('Bunker  •  rear lining','Rear coal rail','Rear grab handle','Grab handle foot'))
 for side in (-1,1):
+    cap,=[o for o in fittings(coal_parts,'Bunker top rail') if o.location.x*side>0]
+    assert abs(max((cap.matrix_local @ v.co).z for v in cap.data.vertices)-top)<1e-5
     side_bars=sorted(o.location.z for o in fittings(coal_parts,'Bunker rail') if o.location.x*side>0)
-    assert np.allclose(side_bars,bars)
+    assert len(side_bars)==3 and np.allclose(side_bars,[3.228,3.371,3.514])
+    lining,=[o for o in fittings(coal_parts,'Bunker lining') if (o.matrix_local @ o.data.vertices[0].co).x*side>0]
+    assert all((lining.matrix_local @ v.co).x*side>1.418 for v in lining.data.vertices)
+tail,=[o for o in fittings(beams,'Lamp  •  lens') if o.location.y>0]
+assert abs(tail.location.x)<1e-5 and abs(tail.location.z-(bottom+top)/2)<.001
+assert back<tail.location.y<back+.36
 rear_heads=[obj for obj in fittings(beams,'Buffer  •  convex head') if obj.location.y>0]
 assert len(rear_heads)==2
 for head in rear_heads:

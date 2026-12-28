@@ -397,7 +397,7 @@ export async function init(progress, failed) {
             render(last);
         });
     } else if (new URLSearchParams(location.search).has('stats')) {
-        stats = monitorPlayback(app, stage, canvas, audio, () => last);
+        stats = monitorPlayback(app, stage, canvas, audio, frame, () => last);
     }
     audio.ontimeupdate = checkBoundary;
     app.on('update', (dt) => {

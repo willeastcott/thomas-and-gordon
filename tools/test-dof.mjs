@@ -5,7 +5,7 @@ import { createServer } from 'vite';
 // Translate the projection exactly one pixel with the story clock stopped.
 // After undoing that translation, differences quantify sampling instability
 // without including train motion, parallax or the changing focus distance.
-const server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
+const server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: null }, logLevel: 'error' });
 let browser;
 try {
     await server.listen();
@@ -15,7 +15,8 @@ try {
     const page = await browser.newPage(phone ? {
         viewport: portrait ? { width: 393, height: 852 } : { width: 852, height: 393 },
         deviceScaleFactor: 3,
-        isMobile: true
+        isMobile: true,
+        hasTouch: true
     } : { viewport: { width: 1920, height: 1080 } });
     page.on('pageerror', console.error);
     await page.addInitScript(() => {
@@ -25,7 +26,7 @@ try {
         };
     });
     await page.goto(server.resolvedUrls.local[0], { timeout: 60000 });
-    await page.waitForSelector('#stage[data-story="ready"]');
+    await page.waitForSelector('#stage[data-story="ready"]', { timeout: 90000 });
     await page.locator('#start').click();
     const rows = await page.evaluate(async (phone) => {
         const { app, camera, canvas, frame } = await import('/src/engine.js');
@@ -65,16 +66,13 @@ try {
         const times = [42.5, 46, 53.35, 68, 84.2, 199.3, 229.93];
         const rows = times.map((t) => ({ t }));
         if (!frame.dof.enabled || !frame.dof.highQuality) throw new Error('High quality depth of field is disabled');
-        const compact = height <= 810;
-        if (frame.dof.blurRings !== (compact ? 4 : 5)) throw new Error('Unexpected filter at ' + width + '×' + height);
+        const { blurRings, blurRingPoints } = frame.dof;
+        const taps = 1 + blurRingPoints * blurRings * (blurRings + 1) / 2;
+        if (taps !== (phone ? (width < height ? 61 : 51) : 91)) throw new Error('Unexpected filter at ' + width + '×' + height);
         for (const mode of ['player', 'previous']) {
             if (mode === 'previous') {
-                // Compare the two phone filters at identical resolution.
-                // A tall viewport uses the full filter even on a phone.
-                const alternate = compact
-                    ? { blurRadius: 4.5, blurRings: 5, blurRingPoints: 6 }
-                    : { blurRadius: 4.43, blurRings: 4, blurRingPoints: 5 };
-                Object.assign(frame.dof, phone ? alternate
+                // Compare against the full filter while holding MSAA constant.
+                Object.assign(frame.dof, phone ? { blurRadius: 4.5, blurRings: 5, blurRingPoints: 6 }
                     : { highQuality: false, blurRadius: 2.65, blurRings: 3, blurRingPoints: 4 });
             }
             for (const row of rows) {

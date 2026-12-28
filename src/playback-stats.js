@@ -6,7 +6,7 @@ import { shadowLod, shotShadows } from './shadow-culling.js';
 
 // Use the same set of eligible shots for both runs. The remaining shots
 // always use cascades, so their cost can mask changes to the experiment.
-export function monitorPlayback(app, stage, canvas, audio, pose) {
+export function monitorPlayback(app, stage, canvas, audio, frame, pose) {
     const eligible = [...bounds].filter(([, fit]) => fit[4] <= app.graphicsDevice.maxTextureSize).map(([t]) => t);
     const { label, display } = results(stage);
 
@@ -36,7 +36,9 @@ export function monitorPlayback(app, stage, canvas, audio, pose) {
         const dimensions = `${canvas.width}×${canvas.height}`;
         size = !size || size === dimensions ? dimensions : 'Mixed sizes';
         if (elapsed < 1000) return;
-        label.textContent = `${(frames * 1000 / elapsed).toFixed(1)} fps · ${dimensions}`;
+        const { blurRings, blurRingPoints } = frame.dof;
+        const taps = 1 + blurRingPoints * blurRings * (blurRings + 1) / 2;
+        label.textContent = `${(frames * 1000 / elapsed).toFixed(1)} fps · ${dimensions} · ${taps} taps · ${frame.renderPassCamera.rt.samples}× MSAA`;
         startTime = now;
         frames = 0;
     });
