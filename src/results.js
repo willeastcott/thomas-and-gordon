@@ -5,7 +5,8 @@ export function metrics(values) {
     return { seconds: (ms / 1000).toFixed(1), fps, p95: p95?.toFixed(1) ?? '—' };
 }
 
-export function results(stage) {
+export function results(stage, canvas) {
+    const { renderer } = canvas.dataset;
     const label = document.createElement('span');
     label.id = 'frame-rate';
     label.setAttribute('aria-hidden', 'true');
@@ -18,7 +19,7 @@ export function results(stage) {
         report.innerHTML = `
             <form method="dialog"><strong>${mode}</strong>
                 <span>${size}</span><button>Done</button></form>
-            ${settings ? `<div class="settings">${settings}</div>` : ''}
+            <div class="settings">${renderer}${settings ? ` · ${settings}` : ''}</div>
             <table>
                 <thead><tr>${headings.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead>
                 <tbody>${rows.map(([name, ...values]) => `<tr><th scope="row">${name}</th>${

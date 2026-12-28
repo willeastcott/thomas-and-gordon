@@ -34,6 +34,23 @@ function scaledNormals(material) {
         #endif
     `
     );
+    material.shaderChunks.wgsl.set(
+        'normalVS',
+        `
+        #if defined(INSTANCING) && !defined(SHADOW_PASS)
+            var<private> dNormalMatrix: mat3x3f;
+            fn getNormal() -> vec3f {
+                let m = mat3x3f(dModelMatrix[0].xyz, dModelMatrix[1].xyz, dModelMatrix[2].xyz);
+                dNormalMatrix = mat3x3f(m[0] / dot(m[0], m[0]),
+                                     m[1] / dot(m[1], m[1]),
+                                     m[2] / dot(m[2], m[2]));
+                return normalize(dNormalMatrix * getLocalNormal(vertex_normal));
+            }
+        #else
+            ${ShaderChunks.get(app.graphicsDevice, 'wgsl').get('normalVS')}
+        #endif
+    `
+    );
     material.update();
 }
 
@@ -164,6 +181,19 @@ function limbLayout(limbs) {
         #if defined(INSTANCING) && defined(VERTEX_COLOR)
             vec3 diff = vertex_color.rgb - fabricKey;
             vVertexColor = gammaCorrectInput(dot(diff, diff) < 0.000001 ? fabric : trim);
+        #endif
+    `);
+    material.shaderChunks.wgsl.set('litUserDeclarationVS', `
+        #if defined(INSTANCING) && defined(VERTEX_COLOR)
+            attribute fabric: vec4f;
+            attribute trim: vec4f;
+            uniform fabricKey: vec3f;
+        #endif
+    `);
+    material.shaderChunks.wgsl.set('litUserMainEndVS', `
+        #if defined(INSTANCING) && defined(VERTEX_COLOR)
+            let diff = vertex_color.rgb - uniform.fabricKey;
+            output.vVertexColor = gammaCorrectInputVec4(select(trim, fabric, dot(diff, diff) < 0.000001));
         #endif
     `);
     material.update();

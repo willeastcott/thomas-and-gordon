@@ -17,7 +17,7 @@ try {
     page.on('console', (msg) => {
         if (msg.type() === 'error') errors.push(msg.text());
     });
-    await page.goto(server.resolvedUrls.local[0] + '?stats');
+    await page.goto(server.resolvedUrls.local[0] + '?stats&renderer=webgl2');
     await page.waitForSelector('#stage[data-story="ready"]', { timeout: 90000 });
     await page.waitForSelector('#start:enabled');
     const checkResolution = async (width, height) => {
@@ -255,7 +255,7 @@ try {
     const report = page.locator('#playback-stats[open]');
     await report.waitFor();
     const msaa = await page.evaluate(() => window.engine.frame.renderPassCamera.rt.samples);
-    assert.equal(await report.locator('.settings').textContent(), `DOF 51/61 taps · ${msaa}× MSAA`);
+    assert.equal(await report.locator('.settings').textContent(), `WebGL 2 · DOF 51/61 taps · ${msaa}× MSAA`);
     assert.equal(await report.locator('form span').textContent(), 'Mixed sizes');
     console.log('Express rotation, boarding restore and mixed playback settings passed.');
     assert.deepEqual(errors, []);

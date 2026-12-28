@@ -233,6 +233,18 @@ function graniteMaterial() {
             vLinearDepth = gl_Position.w;
         #endif
     `);
+    granite.shaderChunks.wgsl.set('litUserDeclarationVS', 'uniform view_position: vec3f;');
+    granite.shaderChunks.wgsl.set('litUserMainEndVS', `
+        let fade = smoothstep(9.0, ${stoneReach}.0, distance(uniform.view_position, output.vPositionW));
+        // Most tips are buried after 5 cm. Finish below even the grass
+        // plane where the broken shoulder meets the verge.
+        let sink = fade * (0.065 + 0.17 * fade * fade * fade);
+        output.vPositionW.y -= sink;
+        output.position -= uniform.matrix_viewProjection[1] * sink;
+        #ifdef LINEAR_DEPTH
+            output.vLinearDepth = output.position.w;
+        #endif
+    `);
     granite.update();
     return granite;
 }

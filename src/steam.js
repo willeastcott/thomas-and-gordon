@@ -60,6 +60,14 @@ class SteamEffect extends CameraFrameEffect {
                     vec4 steam = texture2D(steamTexture, uv);
                     return steam.rgb + colour * (1.0 - steam.a);
                 }
+            `,
+            wgsl: `
+                var steamTexture: texture_2d<f32>;
+                var steamTextureSampler: sampler;
+                fn applySteam(colour: vec3f, uv: vec2f) -> vec3f {
+                    let steam = textureSample(steamTexture, steamTextureSampler, uv);
+                    return steam.rgb + colour * (1.0 - steam.a);
+                }
             `
         });
     }
@@ -178,6 +186,105 @@ const fragmentGLSL = `
     }
 `;
 
+const vertexWGSL = `
+    attribute vertex_position: vec3f;
+    attribute parcel: vec4f;
+    attribute flow: vec4f;
+    attribute properties: vec4f;
+    uniform matrix_view: mat4x4f;
+    uniform matrix_viewProjection: mat4x4f;
+    varying offset: vec3f;
+    varying worldPos: vec3f;
+    varying screenUV: vec2f;
+    varying vapour: vec4f;
+    varying eddies: vec4f;
+    varying defocus: f32;
+    @vertex
+    fn vertexMain(input: VertexInput) -> VertexOutput {
+        var output: VertexOutput;
+        output.offset = vertex_position * mat3x3f(uniform.matrix_view[0].xyz, uniform.matrix_view[1].xyz, uniform.matrix_view[2].xyz);
+        output.worldPos = parcel.xyz + parcel.w * output.offset;
+        output.vapour = vec4f(properties.xyz, parcel.w);
+        output.eddies = flow;
+        output.defocus = properties.w;
+        output.position = uniform.matrix_viewProjection * vec4f(output.worldPos, 1.0);
+        // WebGPU depth textures start at the top left.
+        output.screenUV = output.position.xy / output.position.w * vec2f(0.5, -0.5) + 0.5;
+        return output;
+    }
+`;
+
+const fragmentWGSL = `
+    #include "screenDepthPS"
+    varying offset: vec3f;
+    varying worldPos: vec3f;
+    varying screenUV: vec2f;
+    varying vapour: vec4f;
+    varying eddies: vec4f;
+    varying defocus: f32;
+    var turbulence: texture_3d<f32>;
+    var turbulenceSampler: sampler;
+    uniform railSun: vec3f;
+    uniform view_position: vec3f;
+    uniform chimneyMouth: vec4f;
+    @fragment
+    fn fragmentMain(input: FragmentInput) -> FragmentOutput {
+        var output: FragmentOutput;
+        let r2 = dot(offset, offset);
+        if (r2 >= 1.0) { discard; }
+        let radius = vapour.w;
+        let gap = getLinearScreenDepth(screenUV) - 1.0 / pcPosition.w;
+        var coverage = smoothstep(0.0, min(0.85, radius * 0.74), gap);
+        if (vapour.y < 0.5) {
+            let delta = worldPos - uniform.chimneyMouth.xyz;
+            let rise = max(0.0, delta.y);
+            let rim = uniform.chimneyMouth.w + rise * (0.32 + rise);
+            let aperture = 1.0 - smoothstep(0.75 * rim, rim, length(delta.xz));
+            coverage *= smoothstep(-0.002, 0.022, delta.y) * mix(aperture, 1.0, smoothstep(0.16, 0.54, rise));
+        }
+        // The jets spread across the ballast. Keep the low edge soft at
+        // rail level even where the scene depth is several tracks away.
+        if (vapour.y > 3.5) { coverage *= smoothstep(-0.15, 0.09, worldPos.y); }
+        if (coverage <= 0.0) { discard; }
+
+        // Follow a rolling, expanding parcel. Warp the large folds first,
+        // then break up their edges with two finer scales of moving vapour.
+        let eye = normalize(uniform.view_position - worldPos);
+        let front = offset + eye * (0.55 * sqrt(1.0 - r2));
+        let p = eddies.xyz + 2.1 * front;
+        let fold = textureSampleLevel(turbulence, turbulenceSampler, p / 48.0, 0.0) - 0.5;
+        let curl = p * 2.67 + 1.55 * fold.yzx + vec3f(0.0, eddies.w, 0.0);
+        let rolls = textureSampleLevel(turbulence, turbulenceSampler, curl / 48.0, 0.0) - 0.5;
+        let fine = textureSampleLevel(turbulence, turbulenceSampler, (p * 7.6 + 2.0 * rolls.xyz) / 48.0, 0.0).x - 0.5;
+        let mixIn = (0.34 + 0.66 * smoothstep(0.0, 0.21, eddies.w)) * (1.0 - 0.85 * defocus);
+        let air = fold.w + 0.58 * rolls.w + 0.29 * fine;
+        let q = offset + (0.78 * fold.xyz + 0.32 * rolls.xyz) * mixIn;
+        var thickness = 1.0 - smoothstep(0.12, 0.99, length(q) - air * mixIn * 0.74);
+        thickness *= max(0.0, 1.0 + air * mixIn * 2.8) * (1.0 - smoothstep(0.61, 1.0, r2));
+
+        // Dense condensate breaks into uneven wet folds as it leaves
+        // the jet. Leave clearer pockets of air between the rolls.
+        if (vapour.y > 4.5) { thickness *= smoothstep(-0.28, 0.14, air) * 1.46; }
+
+        // Use the shaded underside of the billow and a second sample
+        // towards the key light to pick out sunlit ridges and dark hollows.
+        let shadow = textureSampleLevel(turbulence, turbulenceSampler, (p + 0.74 * uniform.railSun) / 48.0, 0.0).w;
+        let normal = normalize(front + mixIn * (fold.xyz + 0.52 * rolls.xyz));
+        let lit = clamp(0.44 + 0.34 * dot(uniform.railSun, normal) + 0.25 * normal.y
+                        + 0.97 * mixIn * (0.5 - shadow), 0.0, 1.0);
+        var colour = mix(vec3f(0.235,0.27,0.335), vec3f(1.055,1.05,1.028), lit);
+        if (vapour.y > 3.5) {
+            // Skylight reaches the upper folds, less so under the footplate.
+            colour *= mix(vec3f(0.62,0.68,0.76), vec3f(1.08), smoothstep(-0.02, 0.76, worldPos.y));
+        }
+        colour *= 1.0 - vapour.z * (1.0 - 0.55 * lit);
+        colour = mix(colour, vec3f(0.58,0.68,0.75), 0.65 * defocus);
+        let opacity = 1.0 - exp(-thickness * vapour.x * coverage);
+        output.color = vec4f(colour, opacity);
+        return output;
+    }
+`;
+
 let sharedSteam;
 function createSteamMaterial() {
     const material = new ShaderMaterial({
@@ -186,7 +293,7 @@ function createSteamMaterial() {
             vertex_position: SEMANTIC_POSITION,
             parcel: SEMANTIC_ATTR11, flow: SEMANTIC_ATTR12, properties: SEMANTIC_ATTR14
         },
-        vertexGLSL, fragmentGLSL
+        vertexGLSL, fragmentGLSL, vertexWGSL, fragmentWGSL
     });
     material.blendType = BLEND_NORMAL;
     material.depthWrite = false;

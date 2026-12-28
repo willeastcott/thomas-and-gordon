@@ -1,3 +1,4 @@
+import { shedReflectionsWGSL } from './reflections-wgsl.js';
 import { BLEND_NORMAL, CULLFACE_NONE } from 'playcanvas';
 import { app, Batch, cos, draw, matte, node, paint, part, PI, random, range, rod, sin, texture, useScenery, withSeed } from './engine.js';
 import { shedReflections } from './reflections.js';
@@ -150,6 +151,7 @@ function oldGlass() {
     });
     glass.shaderChunksVersion = '2.25';
     shedReflections(app.graphicsDevice, glass.getShaderChunks());
+    shedReflectionsWGSL(app.graphicsDevice, glass.shaderChunks.wgsl);
     useScenery(glass);
     glass.update();
     return glass;

@@ -143,6 +143,17 @@ export function createWoodland(bark) {
         gl_Position = matrix_viewProjection * vec4(vPositionW, 1.0);
         ${chunks.get('litUserMainEndVS')}
     `);
+    fine.shaderChunks.wgsl.set('litUserDeclarationVS', `
+        uniform railBreeze: vec4f;
+        uniform woodlandEye: vec3f;
+        attribute vertex_texCoord0: vec3f;
+    `);
+    fine.shaderChunks.wgsl.set('litUserMainEndVS', `
+        let fade = smoothstep(14.0, ${reach}.0, distance(uniform.woodlandEye, dModelMatrix[3].xyz));
+        output.vPositionW = (dModelMatrix * vec4f(mix(vertex_position.xyz, vertex_texCoord0, fade), 1.0)).xyz;
+        output.position = uniform.matrix_viewProjection * vec4f(output.vPositionW, 1.0);
+        ${fine.shaderChunks.wgsl.get('litUserMainEndVS')}
+    `);
     const eye = new Float32Array(3);
     fine.setParameter('woodlandEye', eye);
     fine.update();

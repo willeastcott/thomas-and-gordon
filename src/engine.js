@@ -1,3 +1,4 @@
+import { surfaceReflectionsWGSL } from './reflections-wgsl.js';
 import {
     AppBase, AppOptions, Asset, BLEND_NONE, BLEND_NORMAL, CLOUDTYPE_VOLUMETRIC, CULLFACE_NONE,
     CameraComponentSystem, CameraFrame, Color, ContainerHandler, Entity, FOG_EXP2,
@@ -5,10 +6,11 @@ import {
     PIXELFORMAT_RGBA32F, PIXELFORMAT_SRGBA8, RenderComponentSystem,
     SEMANTIC_TANGENT, SEMANTIC_TEXCOORD0, SEMANTIC_TEXCOORD1, SHADER_PREPASS, SHADOW_PCF5_32F,
     SPECOCC_AO, SPECOCC_NONE, ShaderChunks, ShaderPass, StandardMaterial, TONEMAP_LINEAR,
-    TONEMAP_NEUTRAL, Texture, TextureHandler, Vec3, WebglGraphicsDevice, basisInitialize,
+    TONEMAP_NEUTRAL, Texture, TextureHandler, Vec3, basisInitialize,
     calculateTangents, meshoptInitialize
 } from 'playcanvas';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
+import { canvas, device } from './graphics.js';
 import { RailwaySky } from './sky.js';
 import { SceneDepthFrame } from './scene-depth.js';
 import { shadowCache, shadowCulling } from './shadow-culling.js';
@@ -42,20 +44,18 @@ export function withSeed(initial, build) {
     }
 }
 export const col = (h) => new Color().fromString('#' + h);
-export const canvas = document.querySelector('#film');
+export { canvas };
 export const app = new AppBase(canvas);
 const options = new AppOptions();
 // Only CameraFrame needs multisampling, not the final composite.
-options.graphicsDevice = new WebglGraphicsDevice(canvas, {
-    antialias: false, alpha: false, powerPreference: 'high-performance'
-});
+options.graphicsDevice = device;
 options.componentSystems = [RenderComponentSystem, CameraComponentSystem, LightComponentSystem];
 options.resourceHandlers = [TextureHandler, ContainerHandler];
 app.init(options);
 app.graphicsDevice.maxPixelRatio = 1.5;
-// The sun, bounce and mirror fills are directional. No local
-// lights need a clustered grid, light textures or per-fragment lookup.
-app.scene.clusteredLightingEnabled = false;
+// Only directional lights. PlayCanvas requires clustered lighting on
+// WebGPU, while WebGL can skip the grid entirely.
+if (!device.isWebGPU) app.scene.clusteredLightingEnabled = false;
 export function node(name, parent = app.root, x = 0, y = 0, z = 0) {
     const obj = new Entity(name);
     parent.addChild(obj);
@@ -137,7 +137,7 @@ function supportsTwoSamples(device) {
     return [formats[hdr] ?? gl.RGBA8, gl.DEPTH_COMPONENT32F].every(format =>
         gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES)?.includes(2));
 }
-frame.rendering.samples = phone && supportsTwoSamples(app.graphicsDevice) ? 2 : 4;
+frame.rendering.samples = phone && !device.isWebGPU && supportsTwoSamples(device) ? 2 : 4;
 // Steam reads the same depth map as the depth-of-field effect.
 frame.rendering.sceneDepthMap = true;
 // Apply Neutral once at composition, after the HDR effects and grading.
@@ -427,6 +427,37 @@ turnedSteel.getShaderChunks().set(
     }
 `
 );
+turnedSteel.shaderChunks.wgsl.set(
+    'reflectionEnvPS',
+    `
+    ${ShaderChunks.get(app.graphicsDevice, 'wgsl').get('reflectionEnvPS')?.replace('fn addReflection(', 'fn addSkyReflection(')}
+    fn addReflection(ray: vec3f, gloss: f32) {
+        let sky = calcReflection(ray, gloss);
+        let h = ray.y;
+        let blur = max(0.055, fwidth(h) * 0.52);
+        let horizon = smoothstep(-0.02-blur, 0.02+blur, h);
+        let skyLight = 1.0 - smoothstep(0.01, 0.26+blur, abs(h-0.18));
+        let rail = 1.0 - smoothstep(0.016, 0.104+blur, abs(h+0.69));
+        let groundLight = smoothstep(-0.16, 0.68, -h);
+        var ground = mix(vec3f(0.038,0.044,0.056), vec3f(0.31,0.305,0.30), groundLight);
+        ground += vec3f(0.79,0.81,0.85) * rail;
+        let upper = sky * 1.15 + vec3f(0.11,0.13,0.16) + vec3f(0.82) * skyLight;
+        var reflected = mix(ground, upper, horizon);
+        #ifdef POLISHED_MOTION
+            // The broad faces of the rods cross the horizon together. A
+            // softer reflection here keeps the whole linkage from flashing.
+            let face = smoothstep(0.74, 0.97, abs(dot(vNormalW.xz, uniform.gearFrame.zw)));
+            let band = 1.0 - smoothstep(0.0, 0.19+blur, abs(ray.z - 0.48*h - 0.19));
+            let soft = mix(vec3f(0.23,0.27,0.32), vec3f(0.72,0.78,0.84), smoothstep(-0.25,0.10,h));
+            reflected = mix(reflected, soft + 0.46*band, 0.78*face);
+        #endif
+        // Soften the brightest steel reflections before tone mapping.
+        let peak = max(reflected - 0.54, vec3f(0.0));
+        reflected += peak / (1.0 + 1.28 * peak) - peak;
+        dReflection += vec4f(reflected, uniform.material_reflectivity);
+    }
+`
+);
 turnedSteel.update();
 const motionSteel = turnedSteel.clone();
 motionSteel.setDefine('POLISHED_MOTION', true);
@@ -444,6 +475,7 @@ const eyes = paint({
 });
 eyes.shaderChunksVersion = '2.25';
 surfaceReflections(app.graphicsDevice, eyes.getShaderChunks());
+surfaceReflectionsWGSL(app.graphicsDevice, eyes.shaderChunks.wgsl);
 eyes.update();
 // Gordon's uncoated face has 44% of the usual dielectric reflectance
 // at normal incidence. Express it through the same Fresnel term as china
@@ -474,6 +506,7 @@ cabGlass.occludeSpecular = SPECOCC_NONE;
 cabGlass.reflectivity = 3.6;
 cabGlass.shaderChunksVersion = '2.25';
 surfaceReflections(app.graphicsDevice, cabGlass.getShaderChunks());
+surfaceReflectionsWGSL(app.graphicsDevice, cabGlass.shaderChunks.wgsl);
 cabGlass.update();
 // Compare the baked and unoccluded views without recompiling the shaders.
 export function setBakedAO(enabled) {

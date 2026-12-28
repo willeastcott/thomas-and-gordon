@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { chromium } from 'playwright-core';
+import sharp from 'sharp';
+import { preview } from 'vite';
+
+// Use the deployed bundle. Require a real WebGPU device for the comparison
+// so an automatic fallback can never appear as a successful WebGPU run.
+const benchmark = process.argv.includes('--benchmark');
+const server = await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
+let browser;
+const errors = [];
+const captures = new Map();
+const directory = '.work/renderers';
+mkdirSync(directory, { recursive: true });
+
+async function open(query, expected, fallback = false) {
+    const page = await browser.newPage({ viewport: benchmark ? { width: 1398, height: 786 } : { width: 960, height: 540 } });
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => {
+        if (m.type() === 'error' || /validation error|invalid shader|GPUError/i.test(m.text())) errors.push(m.text());
+    });
+    await page.addInitScript(fallback => {
+        // Keep weather and scenery deterministic across the two devices.
+        let seed = 1984;
+        Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+        if (fallback) {
+            Object.defineProperty(navigator.gpu, 'requestAdapter', { value: async () => {
+                window.triedAdapter = true;
+                return null;
+            } });
+        }
+    }, fallback);
+    await page.goto(server.resolvedUrls.local[0] + query);
+    await page.waitForSelector('#film[data-renderer]', { state: 'attached', timeout: 60000 });
+    assert.equal(await page.locator('#film').getAttribute('data-renderer'), expected);
+    if (fallback) assert(await page.evaluate(() => window.triedAdapter));
+    await page.waitForSelector('#stage[data-story="ready"]', { timeout: 90000 });
+    return page;
+}
+
+async function compare(page, name) {
+    await page.addStyleTag({ content: '#stage > :not(canvas,#grade) {display:none!important}' });
+    await page.evaluate(() => {
+        const audio = document.querySelector('audio');
+        audio.muted = true;
+        document.querySelector('#start').click();
+        audio.pause();
+        window.pose = 0;
+        Object.defineProperty(audio, 'currentTime', { get: () => window.pose });
+    });
+    for (const [width, height, times] of [
+        [960, 540, [6, 18, 33, 46, 100, 180, 203, 248, 277, 317, 341]],
+        [393, 695, [46, 203, 248, 341, 6]]
+    ]) {
+        await page.setViewportSize({ width, height });
+        for (const time of times) {
+            await page.evaluate(async t => {
+                window.pose = t;
+                for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+            }, time);
+            const key = width + '-' + time;
+            const png = await page.locator('#film').screenshot({ path: directory + '/' + name + '-' + key + '.png' });
+            const pixels = await sharp(png).removeAlpha().raw().toBuffer();
+            if (captures.has(key)) {
+                const reference = captures.get(key);
+                assert.equal(pixels.length, reference.length);
+                let error = 0;
+                for (let i = 0; i < pixels.length; i++) error += Math.abs(pixels[i] - reference[i]);
+                const mean = error / pixels.length;
+                console.log(key, 'mean RGB error', mean.toFixed(2));
+                // Allow different sample positions and shadow filtering.
+                if (mean > 5) errors.push(key + ' mean RGB error ' + mean);
+            } else captures.set(key, pixels);
+        }
+    }
+    await page.close();
+}
+
+// Use the player's own timing and controls. Record the first run separately
+// so stalls on first use remain visible alongside steady playback.
+async function measure(renderer, expected) {
+    const page = await open('?benchmark=landscape&renderer=' + renderer, expected);
+    for (const run of ['First', 'Repeat']) {
+        await page.locator('#start').click();
+        const dialog = page.locator('#playback-stats[open]');
+        await dialog.waitFor({ timeout: 90000 });
+        assert.equal(await dialog.locator('form span').innerText(), '1398×786');
+        console.log(run, expected, '\n' + await dialog.locator('table').innerText());
+        await dialog.getByRole('button').click();
+    }
+    await page.close();
+}
+
+async function verify() {
+    await compare(await open('?renderer=webgl2', 'WebGL 2'), 'gl');
+    await compare(await open('', 'WebGPU'), 'gpu');
+    const fallback = await open('?stats', 'WebGL 2', true);
+    await fallback.locator('#start').click();
+    await fallback.waitForFunction(() => document.querySelector('#frame-rate').textContent.includes('WebGL 2'));
+}
+
+try {
+    browser = await chromium.launch({
+        channel: 'chrome', headless: true,
+        args: benchmark ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []
+    });
+    if (benchmark) {
+        const session = await browser.newBrowserCDPSession();
+        const { gpu } = await session.send('SystemInfo.getInfo');
+        await session.detach();
+        console.log('Chrome', browser.version(), '1398×786, uncapped', gpu.auxAttributes.glRenderer);
+        await measure('webgl2', 'WebGL 2');
+        await measure('webgpu', 'WebGPU');
+    } else {
+        await verify();
+    }
+    assert.deepEqual(errors, []);
+    if (!benchmark) console.log('Verified WebGPU, forced WebGL 2 and automatic WebGL 2 fallback.');
+} finally {
+    await browser?.close();
+    await server.close();
+}

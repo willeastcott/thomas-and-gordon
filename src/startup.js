@@ -33,8 +33,8 @@ async function start() {
         loadStory();
     } catch (error) {
         console.error(error);
-        if (/WebGL|graphics device/i.test(error?.message)) {
-            failed('This story needs WebGL 2. Enable graphics acceleration or try another browser.');
+        if (/WebGL|WebGPU|graphics device/i.test(error?.message)) {
+            failed('This story needs WebGPU or WebGL 2. Enable graphics acceleration or try another browser.');
         } else if (audio.error) {
             failed('The recording could not load. Check your connection and AAC playback support.');
         } else {

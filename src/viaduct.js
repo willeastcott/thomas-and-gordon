@@ -220,6 +220,24 @@ function riverSurface(image) {
             dEmission = reflected * (0.31 + (0.035*wave + 0.049*ripple) * 0.56) + vec3(0.005, 0.067, 0.097);
         }
     `);
+    surface.shaderChunks.wgsl.set('emissivePS', `
+        var pond: texture_2d<f32>;
+        var pondSampler: sampler;
+        uniform railBreeze: vec4f;
+        fn getEmission() {
+            let screen = uniform.matrix_viewProjection * vec4f(vPositionW, 1.0);
+            var uv = 0.5 + screen.xy / screen.w * 0.5;
+            var p = vPositionW.xz;
+            let t = uniform.railBreeze.x;
+            // Oblique, less regular ripples for the flowing water.
+            p += vec2f(p.y*0.47 + 0.32*sin(p.y*2.7+t), -p.x*0.57);
+            let wave = sin(p.x*7.0 + 1.4*sin(p.y*1.6+t) + t*1.6) + 0.6*sin(dot(p,vec2f(17.0,2.8))-t);
+            let ripple = sin(p.x*3.1 + p.y*1.9 + wave*0.52 - t*0.7);
+            uv += vec2f(ripple*0.003, -wave*0.009);
+            let reflected = textureSample(pond, pondSampler, uv).rgb;
+            dEmission = reflected * (0.31 + (0.035*wave + 0.049*ripple) * 0.56) + vec3f(0.005, 0.067, 0.097);
+        }
+    `);
     surface.setParameter('pond', image);
     surface.update();
     return surface;

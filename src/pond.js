@@ -212,6 +212,53 @@ function pondSurface(image, shade, z) {
             return mix(below, reflection, fresnel) * (1.0 - 0.6 * shade);
         }
     `);
+    surface.shaderChunks.wgsl.set('combinePS', `
+        var pond: texture_2d<f32>;
+        var pondSampler: sampler;
+        var shelter: texture_2d<f32>;
+        var shelterSampler: sampler;
+        uniform railBreeze: vec4f;
+        uniform pondOrigin: vec2f;
+
+        // A short, damped wave train behind an expanding ripple.
+        fn ring(p: vec2f, age: f32) -> vec2f {
+            let r = length(p);
+            let d = r - age * 0.82;
+            let amount = smoothstep(0.0, 0.36, age) * (1.0 - smoothstep(1.0, 3.2, age));
+            return p / max(r, 0.01) * (amount * cos(24.0*d) * exp(-15.0*d*d));
+        }
+
+        fn combineColor(albedo: vec3f, sheenSpecularity: vec3f, clearcoatSpecularity: f32) -> vec3f {
+            let screen = uniform.matrix_viewProjection * vec4f(vPositionW, 1.0);
+            var uv = 0.5 + screen.xy / screen.w * 0.5;
+            let p = vPositionW.xz - uniform.pondOrigin;
+            let shade = textureSample(shelter, shelterSampler, (p + vec2f(0.0, 32.0)) / 64.0).a;
+            let t = uniform.railBreeze.x;
+            let wind = uniform.railBreeze.yz;
+            let phase = dot(p, wind);
+            let chop = sin(phase * 2.4 - 1.81*t + sin(p.y*1.35 - t*0.52));
+            let crossWave = sin(dot(p, vec2f(4.7, 1.58)) + t*2.7 + 1.03*chop);
+            let fine = sin(phase * 9.7 - 3.96*t + 1.65*crossWave) * (1.0 - smoothstep(0.13, 0.38, fwidth(p.x)));
+            var slope = wind * (chop + fine * 0.51) + vec2f(0.89, 0.32) * crossWave;
+            slope *= 0.41 + 0.24 * uniform.railBreeze.w;
+            let rings = ring(p - vec2f(23.1, 0.9), (t % 6.7)) + ring(p - vec2f(28.6, -10.9), ((t + 3.1) % 8.5));
+            slope += 1.38 * rings;
+            slope *= 1.0 - 0.86 * shade;
+
+            let eye = normalize(uniform.view_position - vPositionW);
+            let normal = normalize(vec3f(slope.x * 0.011, 1.0, slope.y * 0.011));
+            var sky = vec3f(0.37, 0.54, 0.69);
+            #ifdef LIT_REFLECTIONS
+                sky = calcReflection(reflect(-eye, normal), 0.98);
+            #endif
+            uv += vec2f(slope.y * 0.0038, -slope.x * 0.0065);
+            let scene = textureSample(pond, pondSampler, uv);
+            let reflection = scene.rgb + (1.0 - scene.a) * sky * vec3f(0.74, 0.92, 1.14);
+            let fresnel = 0.076 + 0.72 * pow(1.0 - clamp(dot(eye, normal), 0.0, 1.0), 5.0);
+            let below = vec3f(0.008, 0.042, 0.046) + 0.018 * max(0.0, -rings.x);
+            return mix(below, reflection, fresnel) * (1.0 - 0.6 * shade);
+        }
+    `);
     surface.setParameter('pond', image);
     surface.setParameter('shelter', shade);
     surface.setParameter('pondOrigin', new Float32Array([pondX, z]));

@@ -1,3 +1,4 @@
+import { railwayLookupWGSL } from './reflections-wgsl.js';
 import {
     ADDRESS_CLAMP_TO_EDGE, ASPECT_MANUAL, BoundingBox, Frustum, Layer, Mat4, PIXELFORMAT_SRGBA8,
     RenderTarget, Texture, Vec4
@@ -130,6 +131,44 @@ export function coachReflections() {
                 vec4 clip = matrix_viewProjection * vec4(vPositionW,1.0);
                 vec2 uv = 0.5 + vec2(-0.5,0.5) * clip.xy / clip.w;
                 reflected = texture2D(windowReflection,uv).rgb;
+            }
+            dEmission = reflected * strength * side * abs(vNormalW.x);
+        }
+    `
+        );
+        glass.shaderChunks.wgsl.set(
+            'emissivePS',
+            `
+        ${railwayLookupWGSL}
+        var windowReflection: texture_2d<f32>;
+        var windowReflectionSampler: sampler;
+        uniform useProbes: f32;
+        uniform paneX: f32;
+        fn getEmission() {
+            // Sky-only shots and panes outside the picture.
+            if (uniform.paneX == -100.0) {
+                dEmission = vec3f(0.0);
+                return;
+            }
+            // Moving doors leave the shared mirror plane and retain sky reflections.
+            let side = (1.0-smoothstep(0.01,0.2,abs(vPositionW.x-uniform.paneX))) * smoothstep(0.95,1.0,abs(vNormalW.x));
+            var ray = normalize(vPositionW - uniform.view_position);
+            let strength = 0.38 + 0.59 * pow(1.0-abs(ray.x),3.0);
+            var reflected: vec3f;
+            if (uniform.useProbes > 0.5) {
+                if (side == 0.0) {
+                    dEmission = vec3f(0.0);
+                    return;
+                }
+                ray.x = -ray.x;
+                let sampleColor = reflectScenery(ray);
+                // The platform canopy shades the glass at Knapford.
+                let exposure = mix(0.48, 1.0, smoothstep(50.0, 65.0, vPositionW.z));
+                reflected = (sampleColor.rgb + (1.0 - sampleColor.a) * vec3f(0.4, 0.69, 0.96)) * uniform.sceneryStrength * exposure;
+            } else {
+                let clip = uniform.matrix_viewProjection * vec4f(vPositionW,1.0);
+                let uv = 0.5 + vec2f(-0.5,-0.5) * clip.xy / clip.w;
+                reflected = textureSampleLevel(windowReflection, windowReflectionSampler, uv, 0.0).rgb;
             }
             dEmission = reflected * strength * side * abs(vNormalW.x);
         }

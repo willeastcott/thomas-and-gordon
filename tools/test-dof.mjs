@@ -25,7 +25,7 @@ try {
             return get.call(this, name, name === 'webgl2' ? { ...opts, preserveDrawingBuffer: true } : opts);
         };
     });
-    await page.goto(server.resolvedUrls.local[0], { timeout: 60000 });
+    await page.goto(server.resolvedUrls.local[0] + '?renderer=webgl2', { timeout: 60000 });
     await page.waitForSelector('#stage[data-story="ready"]', { timeout: 90000 });
     await page.locator('#start').click();
     const rows = await page.evaluate(async (phone) => {

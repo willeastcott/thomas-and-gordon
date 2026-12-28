@@ -81,6 +81,20 @@ polished.getShaderChunks().set('endPS', `
     #endif
     ${ShaderChunks.get(app.graphicsDevice).get('endPS')}
 `);
+polished.shaderChunks.wgsl.set('endPS', `
+    #ifdef LIT_SPECULAR
+        dSpecularLight /= 1.0 + 2.4 * dSpecularLight;
+    #endif
+    #ifdef LIT_REFLECTIONS
+        // The narrow crown still picks up the sky under the footplate.
+        let band = smoothstep(0.61, 0.78, litArgs_gloss);
+        let horizon = 1.0 - smoothstep(0.015, 0.32, abs(dReflDirW.y - 0.16));
+        let reflectedRail = dReflection.rgb + band * (0.046 + horizon * 0.096) * vec3f(0.91, 0.96, 1.0);
+        let peak = max(vec3f(0.0), reflectedRail - 0.28);
+        dReflection = vec4f(reflectedRail + peak / (1.0 + peak * 3.2) - peak, dReflection.a);
+    #endif
+    ${ShaderChunks.get(app.graphicsDevice, 'wgsl').get('endPS')}
+`);
 polished.update();
 
 const boards = [0x917563, 0x7d6254, 0x8c7266, 0x776259, 0x886955, 0x81685b, 0x70594c];

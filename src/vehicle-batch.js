@@ -21,6 +21,17 @@ export function vehicleFinish(enamel) {
             return vehiclePose[int(slot + 0.5)];
         }
     `);
+    // Feed the batch transform from the packed slot without claiming the
+    // engine's reserved vertex attribute for skeletal animation.
+    material.shaderChunks.wgsl.set('litUserMainStartVS', 'vertex_boneIndices = vehicleSlot.x * 255.0;');
+    material.shaderChunks.wgsl.set('skinBatchVS', `
+        attribute vehicleSlot: vec2f;
+        var<private> vertex_boneIndices: f32;
+        uniform vehiclePose: array<mat4x4f, ${capacity}>;
+        fn getBoneMatrix(slot: f32) -> mat4x4f {
+            return uniform.vehiclePose[i32(slot + 0.5)];
+        }
+    `);
     material.update();
     return material;
 }

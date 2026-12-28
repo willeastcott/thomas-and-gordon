@@ -9,7 +9,7 @@ import { shadowCache, shadowLod, shotShadows } from './shadow-culling.js';
 // always use cascades, so their cost can mask changes to the experiment.
 export function monitorPlayback(app, stage, canvas, audio, frame, pose) {
     const eligible = [...bounds].filter(([, fit]) => fit[4] <= app.graphicsDevice.maxTextureSize).map(([t]) => t);
-    const { label, display } = results(stage);
+    const { label, display } = results(stage, canvas);
 
     const intervals = new Map(shots.map(([start]) => [start, []]));
     // A rotation can change the blur kernel partway through playback.
@@ -45,7 +45,7 @@ export function monitorPlayback(app, stage, canvas, audio, frame, pose) {
         kernels.add(taps);
         samples.add(msaa);
         if (elapsed < 1000) return;
-        label.textContent = `${(frames * 1000 / elapsed).toFixed(1)} fps · ${dimensions} · ${taps} taps · ${msaa}× MSAA`;
+        label.textContent = `${(frames * 1000 / elapsed).toFixed(1)} fps · ${dimensions} · ${taps} taps · ${msaa}× · ${canvas.dataset.renderer}`;
         startTime = now;
         frames = 0;
     });

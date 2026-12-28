@@ -1,13 +1,15 @@
 import {
     ADDRESS_CLAMP_TO_EDGE, CameraFrame, FILTER_LINEAR, FILTER_NEAREST, FramePassCameraFrame,
-    PIXELFORMAT_DEPTH, RenderTarget, ShaderUtils, Texture
+    PIXELFORMAT_DEPTH, PIXELFORMAT_R32F, RenderTarget, ShaderUtils, Texture
 } from 'playcanvas';
 
 // The only consumers are post-scene effects. Keep the hardware depth from
 // the colour pass and let screenDepthPS linearise it where it is sampled.
 class SceneDepthPass extends FramePassCameraFrame {
     createRenderTarget(name, depth, stencil, samples, textures) {
-        if (!depth || stencil || textures?.length || this.options.prepassDepthRequired) {
+        // A single-sample WebGPU depth attachment cannot be sampled as
+        // texture_2d<f32> by the screen-depth chunk. Use the stock prepass.
+        if ((this.device.isWebGPU && samples === 1) || !depth || stencil || textures?.length || this.options.prepassDepthRequired) {
             return super.createRenderTarget(name, depth, stencil, samples, textures);
         }
         const base = {
@@ -18,10 +20,10 @@ class SceneDepthPass extends FramePassCameraFrame {
             ...base, name, format: this.hdrFormat, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR
         });
         const depthBuffer = new Texture(this.device, {
-            ...base, name: 'SceneDepth', format: PIXELFORMAT_DEPTH,
+            ...base, name: 'SceneDepth', format: this.device.isWebGPU ? PIXELFORMAT_R32F : PIXELFORMAT_DEPTH,
             minFilter: FILTER_NEAREST, magFilter: FILTER_NEAREST
         });
-        return new RenderTarget({ colorBuffer, depthBuffer, samples, autoResolve: false });
+        return new RenderTarget({ colorBuffer, depthBuffer, samples, autoResolve: this.device.isWebGPU });
     }
 
     setupScenePrepass(options) {
@@ -41,10 +43,22 @@ class SceneDepthPass extends FramePassCameraFrame {
             // Resolve both attachments together before steam and DOF run.
             const pass = this.scenePassTransparent ?? this.scenePass;
             const gl = this.device.gl;
-            const attachments = [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT];
+            // WebGPU resolves MSAA depth into R32F at the end of the scene pass.
+            const attachments = gl && [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT];
+            if (this.device.isWebGPU) {
+                pass.depthStencilOps.resolveDepth = true;
+                // Precompile skips onAfter. Steam and DOF still build bind
+                // groups and need the same texture format as a real frame.
+                const precompile = pass.precompile.bind(pass);
+                const depth = this.device.scope.resolve('uSceneDepthMap');
+                pass.precompile = () => {
+                    precompile();
+                    depth.setValue(this.rt.depthBuffer);
+                };
+            }
             pass.onAfter = () => {
                 const rt = this.rt;
-                if (rt.samples > 1) {
+                if (gl && rt.samples > 1) {
                     rt.resolve(true, true);
                     // WebGL leaves the multisample source bound after resolve.
                     // Only the single-sample textures are read from here on.
@@ -60,6 +74,18 @@ class SceneDepthPass extends FramePassCameraFrame {
 }
 
 export class SceneDepthFrame extends CameraFrame {
+    constructor(app, camera) {
+        super(app, camera);
+        // Release last frame's sampled depth before reattaching it for writing.
+        const depth = app.graphicsDevice.scope.resolve('uSceneDepthMap');
+        this.resetDepth = app.on('prerender', () => depth.setValue(null));
+    }
+
+    destroy() {
+        this.resetDepth.off();
+        super.destroy();
+    }
+
     createRenderPass() {
         return new SceneDepthPass(this.app, this, this.cameraComponent, this.options);
     }

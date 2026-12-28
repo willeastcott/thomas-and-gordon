@@ -39,6 +39,30 @@ export function pasture() {
         }
     `
     );
+    turf.shaderChunks.wgsl.set(
+        'diffusePS',
+        `
+        uniform secondTrackX: f32;
+        fn tuftNoise(p: vec2f) -> f32 {
+            return textureSample({STD_DIFFUSE_TEXTURE_NAME}, {STD_DIFFUSE_TEXTURE_NAME}Sampler, p / 256.0).a - 0.5;
+        }
+        fn getAlbedo() {
+            let p = vPositionW.xz + vec2f(0.31, 0.72) * vPositionW.y;
+            let q = mat2x2f(0.8, 0.6, -0.6, 0.8) * p;
+            let field = tuftNoise(q * 0.11) + 0.67 * tuftNoise(p * 0.47);
+            let clumps = tuftNoise(q * 2.8) + 0.55 * tuftNoise(p * 9.0);
+            let fibres = tuftNoise(q * vec2f(64.0, 24.0)) + 0.7 * tuftNoise(p * 103.0);
+            let sun = smoothstep(-0.49, 0.58, field + 0.55 * clumps);
+            var green = mix(vec3f(0.068, 0.155, 0.037), vec3f(0.293, 0.35, 0.071), sun);
+            // Dry broken edges where grass gives way to the stone shoulders.
+            var edge = min(abs(vPositionW.x), abs(vPositionW.x - uniform.secondTrackX)) + 0.31 * clumps;
+            // The valley has a raised, curved formation with its own shoulders.
+            if (uniform.secondTrackX == 0.0) { edge = 4.0; }
+            green = mix(vec3f(0.145, 0.113, 0.052), green, smoothstep(2.23, 2.8, edge));
+            dAlbedo = green * vVertexColor.rgb * (0.98 + clumps * 0.54 + fibres * 0.79);
+        }
+    `
+    );
     turf.setParameter('secondTrackX', 5.6);
     turf.update();
     return turf;

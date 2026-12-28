@@ -103,6 +103,32 @@ function streamMaterial() {
         }
     `
     );
+    mat.shaderChunks.wgsl.set(
+        'emissivePS',
+        `
+        uniform pourTime: f32;
+        fn getEmission() {
+            let normal = normalize(vNormalW);
+            let view = normalize(uniform.view_position - vPositionW);
+            let drop = max(0.0, ${spoutY}-vPositionW.y);
+            let age = (sqrt(${initialSpeed ** 2}+${2 * gravity}*drop)-${initialSpeed})/${gravity};
+            let phase = uniform.pourTime-age;
+            let radial = vPositionW.xz - vec2f(${filler[0]},${filler[2]});
+            let a = atan2(radial.y,radial.x);
+            let ridge = sin(a*8.0+phase*18.0+sin(54.0*phase+a*3.0));
+            let flow = 0.6*sin(a*22.0+ridge*2.7+phase*43.0)+0.4*sin(127.0*phase+a*11.0);
+            let slope = vec3f(-normal.z,0.0,normal.x)*flow;
+            let r = reflect(-view,normalize(normal+slope*0.19+vec3f(0.0,0.095*ridge,0.0)));
+            let edge = pow(1.0-max(0.0,dot(normal,view)),2.0);
+            let sun = max(dot(r,normalize(vec3f(-0.4,0.65,0.55))),0.0);
+            let glint = pow(abs(dot(normalize(r.xz), normalize(vec2f(.68,.73)))),42.0);
+            let fine = smoothstep(0.53,0.95,flow+ridge*.25);
+            let silver = (0.035+0.65*edge+glint*0.67+fine*0.42)*(0.72+0.28*ridge);
+            let aeration = smoothstep(0.47,0.94,drop)*smoothstep(0.13,0.9,abs(flow));
+            dEmission = vec3f(0.68,0.91,1.0)*(silver+aeration*.4)+vec3f(1.0,.97,.86)*2.3*pow(sun,60.0);
+        }
+    `
+    );
     mat.setParameter('pourTime', 0);
     mat.update();
     return mat;

@@ -51,7 +51,7 @@ try {
         window.compareDepth = update;
         window.comparisons = 0;
     });
-    await page.goto(new URL('../Thomas and Gordon.html', import.meta.url).href);
+    await page.goto(new URL('../Thomas and Gordon.html?renderer=webgl2', import.meta.url).href);
     await page.waitForSelector('#stage[data-story="ready"]');
     await page.locator('#start').click();
     const results = await page.evaluate(async (times) => {

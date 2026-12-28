@@ -470,7 +470,8 @@ export async function init(progress, failed) {
         // Request the story shaders one shot at a time without presenting
         // those frames. The ordinary precompile loop would stop the intro
         // until every shader had finished. Restore the live pose immediately.
-        if (app.precompileScene && app.graphicsDevice.extParallelShaderCompile) {
+        const device = app.graphicsDevice;
+        if (app.precompileScene && (device.isWebGPU || device.extParallelShaderCompile)) {
             // The 317 s view includes the moving blades and non-instanced turnout steel.
             for (const sample of [32, 44.8, 55.2, 77, 130, 173.64, 202, 278, 317, 341.7]) {
                 await new Promise(requestAnimationFrame);
@@ -484,6 +485,11 @@ export async function init(progress, failed) {
                     render(last);
                 }
             }
+        }
+        // Let asynchronous WebGPU pipelines finish before timing the
+        // benchmark. Normal playback can continue throughout the intro.
+        if (benchmark && device.isWebGPU) {
+            while (device.getPrecompilePendingCount()) await new Promise(requestAnimationFrame);
         }
         storyReady = true;
         app.renderNextFrame = true;

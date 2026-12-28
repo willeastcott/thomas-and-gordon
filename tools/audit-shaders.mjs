@@ -50,7 +50,7 @@ try {
         window.programs = programs;
         window.stages = stages;
     });
-    await page.goto(server.resolvedUrls.local[0]);
+    await page.goto(server.resolvedUrls.local[0] + '?renderer=webgl2');
     await page.waitForSelector('#stage[data-story="ready"]');
     await page.locator('#start').click();
     const audit = await page.evaluate(async () => {

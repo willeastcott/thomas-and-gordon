@@ -116,6 +116,49 @@ function turnHead(material) {
         }
     `
     );
+    material.shaderChunks.wgsl.set('litUserDeclarationVS', `
+        #ifdef INSTANCING
+            attribute passengerPose: vec2f;
+        #else
+            uniform headTurn: f32;
+            uniform hemSwing: f32;
+        #endif
+    `);
+    material.shaderChunks.wgsl.set(
+        'litUserMainEndVS',
+        `
+        #ifdef INSTANCING
+            let headTurn = passengerPose.x;
+            let hemSwing = passengerPose.y;
+        #else
+            let headTurn = uniform.headTurn;
+            let hemSwing = uniform.hemSwing;
+        #endif
+        if (vertex_position.y > 1.53) {
+            let c = cos(headTurn);
+            let s = sin(headTurn);
+            let turn = mat2x2f(c, -s, s, c);
+            let rotated = turn * vertex_position.xz - vertex_position.xz;
+            let delta = vec3f(rotated.x, 0.0, rotated.y);
+            let shift = dModelMatrix * vec4f(delta, 0.0);
+            output.vPositionW += shift.xyz;
+            output.position += uniform.matrix_viewProjection * shift;
+            #ifdef NORMALS
+                let normalXZ = turn * output.vNormalW.xz;
+                output.vNormalW = vec3f(normalXZ.x, output.vNormalW.y, normalXZ.y);
+            #endif
+        } else if (vertex_position.y < 0.845 && hemSwing != 0.0) {
+            // Follow the advancing knee on each side. Let the centre fold
+            // open enough to clear both legs, without flaring at rest.
+            let side = clamp(vertex_position.x / 0.094, -1.0, 1.0);
+            let middle = (1.0 - abs(side)) * clamp(vertex_position.z / 0.12, -1.0, 1.0);
+            let dz = (0.845 - vertex_position.y) * (middle * abs(hemSwing) - side * hemSwing);
+            let shift = dModelMatrix[2] * dz;
+            output.vPositionW += shift.xyz;
+            output.position += uniform.matrix_viewProjection * shift;
+        }
+    `
+    );
     material.setParameter('headTurn', 0);
     material.setParameter('hemSwing', 0);
     material.update();

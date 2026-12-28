@@ -12,7 +12,7 @@ A five-minute, 57-second miniature railway story in 84 shots. The opening follow
 
 Turn your phone upright or make the browser window taller than it is wide to see the portrait version. Both cuts follow the same recording. You can switch between them at any point, including while paused.
 
-Use a WebGL 2 browser with AAC playback support. The gold bar tracks preparation of the opening. Select **Play story** to begin while the rest of the railway loads in the background. If you skip ahead before it’s ready, the player holds your place. Move the pointer near the lower edge or press Tab to reveal the controls. On a touchscreen, tap to pause and show the controls.
+Use a browser with WebGPU or WebGL 2 and AAC playback support. The player tries WebGPU first and falls back to WebGL 2. The gold bar tracks preparation of the opening. Select **Play story** to begin while the rest of the railway loads in the background. If you skip ahead before it’s ready, the player holds your place. Move the pointer near the lower edge or press Tab to reveal the controls. On a touchscreen, tap to pause and show the controls.
 
 | Control | Action |
 | --- | --- |

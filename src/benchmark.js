@@ -29,7 +29,7 @@ export const benchmarkHint = effects ? 'Effects test · 3 min · Keep this orien
     : `Five shots · ${rounds} runs · ${clips.length * rounds * duration} seconds`;
 
 export function shotBenchmark(app, stage, canvas, frame, render, finish) {
-    const { label, display, table } = results(stage);
+    const { label, display, table } = results(stage, canvas);
     const plan = effects ? effectPlan() : Array.from({ length: clips.length * rounds }, (_, i) => {
         const [caption, time] = clips[i % clips.length];
         return { caption, time };
@@ -71,7 +71,7 @@ export function shotBenchmark(app, stage, canvas, frame, render, finish) {
         const elapsed = now - windowStart;
         if (elapsed >= 500) {
             const fps = (current.length - windowFrames) * 1000 / elapsed;
-            label.textContent = `${fps.toFixed(1)} fps · ${caption}`;
+            label.textContent = `${fps.toFixed(1)} fps · ${caption} · ${canvas.dataset.renderer}`;
             windowStart = now;
             windowFrames = current.length;
         }
@@ -113,7 +113,7 @@ export function shotBenchmark(app, stage, canvas, frame, render, finish) {
                 configure?.(step.mode);
                 start = now;
                 caption = `${step.caption} · ${index + 1}/${plan.length}`;
-                label.textContent = `— fps · ${caption}`;
+                label.textContent = `— fps · ${caption} · ${canvas.dataset.renderer}`;
             }
             const elapsed = (now - start) / 1000;
             pending = elapsed >= warmup;

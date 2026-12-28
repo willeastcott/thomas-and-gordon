@@ -56,7 +56,7 @@ try {
         const el = document.querySelector('audio');
         return !el.paused && el.currentTime > t;
     }, t);
-    await page.goto(server.resolvedUrls.local[0], { waitUntil: 'domcontentloaded' });
+    await page.goto(server.resolvedUrls.local[0] + '?renderer=webgl2', { waitUntil: 'domcontentloaded' });
     // The intro download accounts for 8–66% of opening preparation.
     await page.waitForFunction(() => document.querySelector('#progress').value === 37);
     resumeIntro.resolve();

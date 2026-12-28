@@ -12,7 +12,7 @@ try {
     browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] });
     const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
     page.on('pageerror', console.error);
-    await page.goto(server.resolvedUrls.local[0]);
+    await page.goto(server.resolvedUrls.local[0] + '?renderer=webgl2');
     await page.waitForSelector('#stage[data-story="ready"]');
     await page.locator('#start').click();
     const result = await page.evaluate(async () => {

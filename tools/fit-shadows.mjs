@@ -161,7 +161,7 @@ try {
     const viewport = portrait ? { width: 252, height: 448 } : { width: 448, height: 252 };
     const page = await browser.newPage({ viewport });
     page.on('pageerror', console.error);
-    await page.goto(server.resolvedUrls.local[0] + '?cascades&noShadowLod&prepass');
+    await page.goto(server.resolvedUrls.local[0] + '?renderer=webgl2&cascades&noShadowLod&prepass');
     await page.waitForSelector('#stage[data-story="ready"]', { timeout: 90000 });
     const fits = await page.evaluate(measure);
     const rows = fits.map(([start, data]) => '    [' + start + ', [' + data.join(', ') + ']]');

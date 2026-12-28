@@ -52,6 +52,24 @@ export function weather() {
         }
     `
     );
+    ShaderChunks.get(device, 'wgsl').set(
+        'lightDiffuseLambertPS',
+        `
+        var railClouds: texture_2d<f32>;
+        var railCloudsSampler: sampler;
+        uniform railSun: vec3f;
+        uniform cloudTravel: vec2f;
+        fn getLightDiffuse(normal: vec3f, viewDir: vec3f, lightDir: vec3f) -> f32 {
+            var light = max(dot(normal, -lightDir), 0.0);
+            if (dot(-lightDir, uniform.railSun) > 0.999) {
+                let ground = vPositionW.xz - vPositionW.y * uniform.railSun.xz / uniform.railSun.y;
+                let cover = textureSampleLevel(railClouds, railCloudsSampler, (ground - uniform.cloudTravel) / 284.0, 0.0).a;
+                light *= 1.06 - 0.35 * cover;
+            }
+            return light;
+        }
+    `
+    );
     const scope = device.scope;
     scope.resolve('railClouds').setValue(cloudCover());
     const wind = new Float32Array(4),
@@ -136,6 +154,53 @@ export function sway(material, blades = false) {
         gl_Position += matrix_viewProjection * vec4(delta, 0.0);
         #ifdef LINEAR_DEPTH
             vLinearDepth = gl_Position.w;
+        #endif
+    `
+    );
+    material.shaderChunks.wgsl.set('litUserDeclarationVS', 'uniform railBreeze: vec4f;' + (blades ? `
+        uniform view_position: vec3f;
+        attribute vertex_texCoord0: vec2f;
+    ` : ''));
+    material.shaderChunks.wgsl.set(
+        'litUserMainEndVS',
+        `
+        let time = uniform.railBreeze.x;
+        let p = output.vPositionW.xz;
+        let breeze = uniform.railBreeze.yz;
+        let gust = uniform.railBreeze.w * (0.82 + 0.33 * sin(2.1*time - 0.32 * dot(p, breeze)));
+        ${
+            blades
+                ? `
+            let tip = max(0.0, output.vPositionW.y + 0.366);
+            let ripple = sin(5.3*time - 2.9 * dot(p, breeze) + sin(p.x*3.0 + p.y*1.6));
+            var bend = tip * min(1.0, tip*4.4) * (0.40*gust + 0.13*ripple);
+            // Lower the middle joint to the soil first. The same top
+            // triangle then carries the silhouette until the tip sinks.
+            let radius = distance(uniform.view_position, output.vPositionW);
+            // UV0 carries the horizontal offset from a joint to its
+            // original root. Preserve the fan shape and darken the base.
+            let fold = smoothstep(8.0, ${bladeReach}.0, radius);
+            let joint = select(0.0, fold, any(vertex_texCoord0 != vec2f(0.0)));
+            let shift = mat2x2f(dModelMatrix[0].xz, dModelMatrix[2].xz) * vertex_texCoord0 * fold;
+            #ifdef VERTEX_COLOR
+                output.vVertexColor *= vec4f(vec3f(1.0 - 0.78 * joint), 1.0);
+            #endif
+            let fade = smoothstep(13.0, ${grassReach}.0, radius);
+            let sink = max(joint, fade) * (output.vPositionW.y + 0.373);
+            bend *= 1.0 - joint;
+            let delta = vec3f(breeze.x * bend + shift.x, -sink - abs(bend)*0.13, breeze.y * bend + shift.y);
+        `
+                : `
+            let weight = smoothstep(0.0, 8.5, output.vPositionW.y + 0.32);
+            let flutter = sin(time*3.6 - p.x*0.81 - p.y*0.73 + output.vPositionW.y);
+            let bend = weight * (0.32*gust + 0.049*flutter);
+            let delta = vec3f(breeze.x*bend, weight*0.027*flutter, breeze.y*bend);
+        `
+        }
+        output.vPositionW += delta;
+        output.position += uniform.matrix_viewProjection * vec4f(delta, 0.0);
+        #ifdef LINEAR_DEPTH
+            output.vLinearDepth = output.position.w;
         #endif
     `
     );

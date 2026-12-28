@@ -23,7 +23,7 @@ async function capture(instanced, prepass = false) {
             route.fulfill({ contentType: 'text/javascript', body: 'export function instanceScenery() {} export function instanceBoarding() {}' })
         );
     }
-    await page.goto(server.resolvedUrls.local[0] + (prepass ? '?prepass' : ''));
+    await page.goto(server.resolvedUrls.local[0] + '?renderer=webgl2' + (prepass ? '&prepass' : ''));
     await page.waitForSelector('#stage[data-story="ready"]');
     await page.locator('#start').click();
     const frames = await page.evaluate(async ([instanced, prepass]) => {
