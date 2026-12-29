@@ -264,11 +264,20 @@ input:focus-visible {
     margin: 0 0 1.2em;
 }
 #loading {
+    position: relative;
     display: grid;
     align-content: center;
     gap: .75em;
     height: max(44px, 3.95cqw);
     width: max(165px, 19cqw);
+}
+#loading[data-phase]::after {
+    content: attr(data-phase);
+    position: absolute;
+    top: 100%;
+    width: 100%;
+    color: #ffd880;
+    font-size: .9em;
 }
 progress {
     appearance: none;
@@ -746,7 +755,7 @@ main.hide:not(:has(#controls :focus-visible, #seek:active)) #controls {
     }
     main.adaptive.failed #problem {
         padding: 0;
-        margin-top: auto;
+        margin-top: 0;
     }
     main.adaptive #comparison {
         inset: max(10px, env(safe-area-inset-top)) 0 auto;

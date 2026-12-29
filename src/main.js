@@ -387,8 +387,8 @@ export async function init(progress, failed) {
     const samples = benchmark
         ? [...benchmarkShots, ['Cover', -1]]
         : [['Windmill', 1.3], ['Bridge', 16.4], ['Station', 27.8], ['Opening', 0]];
-    await warmUp(app, samples, render, (index, name) => {
-        progress(75 + index * 25 / samples.length, `${canvas.dataset.renderer} · ${name}`);
+    await warmUp(app, samples, render, (index, name, phase) => {
+        progress(75 + index * 25 / samples.length, `${canvas.dataset.renderer} · ${name}`, phase);
     });
     if (benchmark) stage.dataset.story = 'ready';
     progress(100);

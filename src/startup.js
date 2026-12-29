@@ -6,9 +6,32 @@ const label = document.querySelector('#loading label');
 const retry = document.querySelector('#retry');
 const audio = document.querySelector('audio');
 
-function progress(value, message) {
+// A blocked browser thread cannot run a timeout. In a traced benchmark,
+// keep only the latest checkpoint so reopening the same link can show it.
+const query = new URLSearchParams(location.search);
+const traceKey = query.has('trace') && query.has('benchmark') && query.get('renderer') === 'webgpu'
+    ? 'thomas-and-gordon.webgpu-warmup.' + (query.get('v') ?? 'dev') : null;
+
+function takeCheckpoint() {
+    if (!traceKey) return;
+    try {
+        const previous = localStorage.getItem(traceKey);
+        localStorage.removeItem(traceKey);
+        return previous;
+    } catch { /* Storage is optional. */ }
+}
+
+function progress(value, message, phase = '') {
     meter.value = Math.round(value);
     if (message) label.textContent = message;
+    if (phase && message.startsWith('WebGPU')) {
+        meter.parentElement.dataset.phase = phase;
+        if (traceKey) {
+            try {
+                localStorage.setItem(traceKey, `${message} · ${phase}`);
+            } catch { /* Storage is optional. */ }
+        }
+    }
 }
 
 function failed(message) {
@@ -25,15 +48,22 @@ function failed(message) {
 // Engine creation happens at module evaluation time, before model loading.
 async function start() {
     try {
+        const previous = takeCheckpoint();
+        if (previous) {
+            failed(`Previous test interrupted at ${previous}`);
+            return;
+        }
         progress(4);
         const { init } = await import('./main.js');
         const loadStory = await init(progress, failed);
+        takeCheckpoint();
         if (audio.error) throw audio.error;
         stage.classList.remove('loading');
         document.querySelector('#start').disabled = false;
         audio.onerror = () => failed('The recording stopped loading. Check your connection and try again.');
         loadStory?.();
     } catch (error) {
+        takeCheckpoint();
         console.error(error);
         if (error instanceof WarmupError) {
             const renderer = document.querySelector('#film').dataset.renderer;

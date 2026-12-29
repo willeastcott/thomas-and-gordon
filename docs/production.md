@@ -117,7 +117,9 @@ The [player](../src/engine.js) initialises PlayCanvas `AppBase` with a [WebGPU o
 
 The player requests WebGPU first. PlayCanvas falls back to WebGL 2 if the API is unavailable or device creation fails. The custom materials and steam effect include native WGSL and GLSL. No shader translator is downloaded.
 
-The benchmark prepares its own shots and displays the renderer and shot name during warm-up. It waits for the end of each frame and, on WebGPU, for the submitted GPU work to finish. A device error or a 30-second stall while the page is visible shows a diagnostic. The WebGL 2 retry preserves the test settings. Ordinary playback automatically retries in WebGL 2 if WebGPU fails during opening warm-up.
+The benchmark prepares its own shots and displays the renderer and shot name during warm-up. WebGPU precompiles visible pipelines asynchronously before drawing each sample and waits for submitted GPU work to finish. Startup time is excluded from the measurements. A device error or 30 seconds without progress while the page is visible shows a diagnostic. The WebGL 2 retry preserves the test settings. Ordinary playback automatically retries in WebGL 2 if WebGPU fails during opening warm-up.
+
+Add `&trace` to an explicit WebGPU benchmark link to save the last warm-up step in local storage. If the browser freezes before the timeout can run, close the tab and reopen the same URL to read the checkpoint. **Try again** starts a fresh test. The checkpoint is cleared on recovery, handled errors and successful startup. The optional `v` parameter separates checkpoints by build.
 
 Run `npm run build` then `npm run benchmark:renderers` for an uncapped desktop comparison in Chrome. It prints first and repeat timings for each backend and fails if WebGPU falls back.
 

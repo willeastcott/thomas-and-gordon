@@ -92,6 +92,27 @@ async function measure(renderer, expected) {
     await page.close();
 }
 
+async function checkInterruptedCompile() {
+    // Reopen the link before the watchdog can run, as after a frozen tab.
+    const page = await browser.newPage({ viewport: { width: 393, height: 695 }, isMobile: true });
+    await page.addInitScript(() => {
+        if (sessionStorage.getItem('interrupted')) return;
+        sessionStorage.setItem('interrupted', 'yes');
+        GPUDevice.prototype.createRenderPipelineAsync = () => new Promise(() => {});
+    });
+    await page.goto(server.resolvedUrls.local[0] + '?benchmark=landscape&soak&renderer=webgpu&trace');
+    await page.waitForSelector('#loading[data-phase*="%"]', { timeout: 90000 });
+    await page.reload();
+    await page.locator('#retry').waitFor();
+    assert.match(await page.locator('#problem').innerText(), /WebGPU · Knapford · Compiling shaders/);
+    assert.equal(await page.locator('#film').getAttribute('data-renderer'), null);
+    await page.locator('#retry').click();
+    await page.waitForSelector('#stage[data-story=ready]', { timeout: 90000 });
+    assert.equal(await page.locator('#film').getAttribute('data-renderer'), 'WebGPU');
+    assert.equal(await page.evaluate(() => localStorage.getItem('thomas-and-gordon.webgpu-warmup.dev')), null);
+    await page.close();
+}
+
 async function checkStalledFrame() {
     // Simulate an iPhone that submits the first frame and stalls on the
     // second. Keep the real first frame, then shorten only the watchdog.
@@ -109,7 +130,7 @@ async function checkStalledFrame() {
     });
     await page.goto(server.resolvedUrls.local[0] + '?benchmark=landscape&soak&renderer=webgpu');
     await page.locator('#retry').waitFor({ timeout: 90000 });
-    assert.match(await page.locator('#problem').innerText(), /WebGPU · Coupling · No frame/);
+    assert.match(await page.locator('#problem').innerText(), /WebGPU · Coupling · Waiting for GPU · No frame/);
     const poster = page.locator('#poster');
     assert(await poster.isVisible());
     assert.match(await poster.evaluate(img => img.currentSrc), /\/cover\.webp$/);
@@ -128,6 +149,7 @@ async function verify() {
     await fallback.locator('#start').click();
     await fallback.waitForFunction(() => document.querySelector('#frame-rate').textContent.includes('WebGL 2'));
     await fallback.close();
+    await checkInterruptedCompile();
     await checkStalledFrame();
 }
 
@@ -147,7 +169,7 @@ try {
         await verify();
     }
     assert.deepEqual(errors, []);
-    if (!benchmark) console.log('Verified WebGPU, forced WebGL 2, adapter fallback and stalled frame recovery.');
+    if (!benchmark) console.log('Verified WebGPU, forced WebGL 2, adapter fallback, interrupted compilation and stalled frame recovery.');
 } finally {
     await browser?.close();
     await server.close();
