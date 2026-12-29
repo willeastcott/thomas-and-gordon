@@ -1,4 +1,5 @@
-import { createGraphicsDevice, DEVICETYPE_WEBGL2, DEVICETYPE_WEBGPU } from 'playcanvas';
+import { createGraphicsDevice, DEVICETYPE_WEBGL2, DEVICETYPE_WEBGPU, platform } from 'playcanvas';
+import { trace } from './benchmark-trace.js';
 
 export const canvas = document.querySelector('#film');
 const query = new URLSearchParams(location.search);
@@ -9,4 +10,7 @@ export const device = await createGraphicsDevice(canvas, {
     deviceTypes: webgl ? [DEVICETYPE_WEBGL2] : [DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2],
     antialias: false, alpha: false, powerPreference: 'high-performance'
 });
+// Bound simultaneous compiler work on iOS. Use the same serial queue
+// for diagnostics so a stalled pipeline can be identified by its position.
+if (device.isWebGPU && (platform.ios || trace)) device.renderPipeline.maxAsyncCreations = 1;
 canvas.dataset.renderer = device.isWebGPU ? 'WebGPU' : 'WebGL 2';

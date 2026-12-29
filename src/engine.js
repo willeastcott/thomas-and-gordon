@@ -69,7 +69,17 @@ export function node(name, parent = app.root, x = 0, y = 0, z = 0) {
 const depthOnly = new StandardMaterial();
 depthOnly.useLighting = false;
 depthOnly.useSkybox = false;
+// All four lights are directional. Keep the WebGPU view bindings PlayCanvas
+// requires, but omit the unused point/spot light loop from the material WGSL.
+function directionalLighting(options) {
+    options.litOptions.clusteredLightingEnabled = false;
+    options.litOptions.clusteredLightingShadowsEnabled = false;
+    return options;
+}
+
 class RailwayMaterial extends StandardMaterial {
+    onUpdateShader = device.isWebGPU ? directionalLighting : undefined;
+
     getShaderVariant(params) {
         if (!this.movesVertices && !this.alphaTest && !this.opacityMap && this.blendType === BLEND_NONE &&
             (params.pass === SHADER_PREPASS || ShaderPass.get(params.device).getByIndex(params.pass).isShadow)) {

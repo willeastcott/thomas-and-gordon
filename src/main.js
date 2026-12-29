@@ -409,7 +409,7 @@ export async function init(progress, failed) {
             start.querySelector('span').textContent = 'Run again';
             last = -1;
             render(last);
-        });
+        }, failed);
     } else if (new URLSearchParams(location.search).has('stats')) {
         stats = monitorPlayback(app, stage, canvas, audio, frame, () => last);
     }

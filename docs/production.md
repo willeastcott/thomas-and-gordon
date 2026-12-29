@@ -119,7 +119,9 @@ The player requests WebGPU first. PlayCanvas falls back to WebGL 2 if the API is
 
 The benchmark prepares its own shots and displays the renderer and shot name during warm-up. WebGPU precompiles visible pipelines asynchronously before drawing each sample and waits for submitted GPU work to finish. Startup time is excluded from the measurements. A device error or 30 seconds without progress while the page is visible shows a diagnostic. The WebGL 2 retry preserves the test settings. Ordinary playback automatically retries in WebGL 2 if WebGPU fails during opening warm-up.
 
-Add `&trace` to an explicit WebGPU benchmark link to save the last warm-up step in local storage. If the browser freezes before the timeout can run, close the tab and reopen the same URL to read the checkpoint. **Try again** starts a fresh test. The checkpoint is cleared on recovery, handled errors and successful startup. The optional `v` parameter separates checkpoints by build.
+WebGPU on iOS and explicit `&trace` WebGPU benchmarks compile one pipeline at a time. Tracing records the current render target and shader ID during warm-up, then the first frame of each cut through submission and GPU completion. It reports a stalled cut after ten seconds. If the browser freezes before the timeout can run, close the tab and reopen the same URL to read the last local checkpoint. **Try again** starts a fresh test. Recovery, handled errors and completed tests clear the checkpoint. The optional `v` parameter separates builds.
+
+Add `&probes` to a benchmark to isolate the live coach mirror. This diagnostic uses the existing scenery panoramas for reflective coach windows. Compare results only with matching reflection settings.
 
 Run `npm run build` then `npm run benchmark:renderers` for an uncapped desktop comparison in Chrome. It prints first and repeat timings for each backend and fails if WebGPU falls back.
 
@@ -215,7 +217,7 @@ Run `npm run audit:shaders` after building. The [audit](../tools/audit-shaders.m
 
 These measurements used the 82-shot edit of the two-stage player before and after shader sharing. Counts may vary with the engine, graphics device and camera. Program binds and draw calls measure different work.
 
-The sun, bounce light and mirror fills are directional. PlayCanvas requires clustered lighting on WebGPU. On WebGL 2 disabling clustered lighting removes the local-light grid and its shader code. On its own this leaves the program count unchanged. Revisit this choice if adding point or spot lights.
+The sun, bounce light and mirror fills are directional. PlayCanvas requires clustered lighting on WebGPU. Keep its view bindings and use `RailwayMaterial.onUpdateShader` to omit the unused local-light loop. WebGL 2 disables the grid entirely. Revisit both choices if adding point or spot lights.
 
 Rigid opaque meshes use a shared material to generate linear depth and shadow programs. Instancing still selects a separate transform path. Set `movesVertices` on any material that changes positions in a vertex shader, as the wind and head-turn materials do. This keeps silhouettes aligned across passes. The main camera and mirrors have different lighting. Each view shares a normal transform across the baked instanced scenery. The exhaust shader uses the outlet type to restrict clipping at the lip to chimney steam. Cab and coach glazing share a shader with mirror sampling disabled for the cab.
 

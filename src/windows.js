@@ -11,6 +11,8 @@ import { railwayLookup } from './reflections.js';
 // The windows share one planar reflection on the straights. On the bend
 // each coach has its own heading, so the glass keeps its sky reflection.
 export function coachReflections() {
+    const query = new URLSearchParams(location.search);
+    const testProbes = query.has('benchmark') && query.has('probes');
     const layer = new Layer({ name: 'Window scenery' });
     app.scene.layers.pushOpaque(layer);
     const scenery = new Set([
@@ -269,7 +271,7 @@ export function coachReflections() {
             ((t >= opening.station && t < opening.end) || pullingCoaches(t) || t >= nextMorning) &&
             !distantExpress && !inValley(t) && windowDetail !== 'sky' && distance > 0.02 &&
             Math.abs(eye.z - p.cz) < 94 && normalSign * forward.x < 0.8;
-        const probes = reflect && windowDetail === 'scenery';
+        const probes = reflect && (testProbes || windowDetail === 'scenery');
         mirror.enabled = reflect && !probes && visibleGlass(x);
         for (const glass of panes) {
             glass.setParameter('paneX', mirror.enabled || probes ? x : -100);

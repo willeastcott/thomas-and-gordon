@@ -1,3 +1,4 @@
+import { trace, watchCuts } from './benchmark-trace.js';
 import { results } from './results.js';
 import { fullScenery } from './scene-detail.js';
 import { effectPlan, effectReport, effectSettings } from './effect-benchmark.js';
@@ -30,7 +31,7 @@ const duration = effects ? 2.6 : 3.1;
 export const benchmarkHint = effects ? 'Effects test · 3 min · Keep this orientation'
     : `Five shots · ${rounds} runs · ${clips.length * rounds * duration} seconds`;
 
-export function shotBenchmark(app, stage, canvas, frame, render, finish) {
+export function shotBenchmark(app, stage, canvas, frame, render, finish, failed) {
     const { label, display, table } = results(stage, canvas);
     const plan = effects ? effectPlan() : Array.from({ length: clips.length * rounds }, (_, i) => {
         const [caption, time] = clips[i % clips.length];
@@ -41,7 +42,14 @@ export function shotBenchmark(app, stage, canvas, frame, render, finish) {
     const samples = plan.map(() => []);
     let width, height;
     let index, start, previous, pending, current, caption, windowStart, windowFrames;
+    const monitor = trace && app.graphicsDevice.isWebGPU ? watchCuts(app, message => {
+        index = undefined;
+        pending = false;
+        label.textContent = '';
+        failed(message);
+    }) : null;
     function resetClock() {
+        monitor?.stop();
         start = previous = undefined;
         pending = false;
     }
@@ -79,12 +87,13 @@ export function shotBenchmark(app, stage, canvas, frame, render, finish) {
         }
     });
     function show() {
+        monitor?.stop();
         index = undefined;
         label.textContent = '';
         configure?.(0);
         finish();
         if (effects) return effectReport(table, `${width}×${height}`, plan, samples);
-        const mode = prepass ? 'Prepass' : sustained ? 'Shared depth' : fullScenery ? 'Original' : 'Optimised';
+        const mode = query.has('probes') ? 'Window probes' : prepass ? 'Prepass' : sustained ? 'Shared depth' : fullScenery ? 'Original' : 'Optimised';
         const pair = 2 * clips.length;
         display(mode, `${canvas.width}×${canvas.height}`, sustained ? '8 runs' : 'Two runs', [
             ['Combined', samples.flat()],
@@ -115,6 +124,7 @@ export function shotBenchmark(app, stage, canvas, frame, render, finish) {
                 configure?.(step.mode);
                 start = now;
                 caption = `${step.caption} · ${index + 1}/${plan.length}`;
+                monitor?.start(caption);
                 label.textContent = `— fps · ${caption} · ${canvas.dataset.renderer}`;
             }
             const elapsed = (now - start) / 1000;

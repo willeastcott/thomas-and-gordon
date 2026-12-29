@@ -113,6 +113,40 @@ async function checkInterruptedCompile() {
     await page.close();
 }
 
+async function checkCouplingStall() {
+    const page = await browser.newPage({ viewport: { width: 393, height: 695 }, isMobile: true });
+    await page.addInitScript(() => {
+        let count = 0;
+        const compile = GPUDevice.prototype.createRenderPipelineAsync;
+        GPUDevice.prototype.createRenderPipelineAsync = function (descriptor) {
+            if (document.querySelector('#loading label')?.textContent === 'WebGPU · Coupling' &&
+                !location.search.includes('probes') && ++count === 6) return new Promise(() => {});
+            return compile.call(this, descriptor);
+        };
+        // Stall the first Coupling frame after submission in the alternate test.
+        const raf = window.requestAnimationFrame;
+        window.requestAnimationFrame = fn => raf.call(window, time => {
+            if (!document.querySelector('#frame-rate')?.textContent.includes('Coupling')) fn(time);
+        });
+        const timeout = window.setTimeout;
+        window.setTimeout = (fn, delay, ...args) => {
+            const compiling = / · 6\/\d+ Coach reflection/.test(document.querySelector('#loading')?.dataset.phase);
+            const playing = document.querySelector('#frame-rate')?.textContent.includes('Knapford');
+            const shorten = (compiling && delay === 30000) || (playing && delay === 10000);
+            return timeout(fn, shorten ? 1500 : delay, ...args);
+        };
+    });
+    const url = server.resolvedUrls.local[0] + '?benchmark=landscape&soak&renderer=webgpu&trace';
+    await page.goto(url);
+    await page.locator('#retry').waitFor({ timeout: 90000 });
+    assert.match(await page.locator('#problem').innerText(), /Coupling · Compiling shaders .*6\/\d+ Coach reflection #\d+/);
+    await page.goto(url + '&probes');
+    await page.locator('#start').click({ timeout: 90000 });
+    await page.locator('#retry').waitFor({ timeout: 20000 });
+    assert.match(await page.locator('#problem').innerText(), /Coupling · 2\/40 · First frame completed · No next shot/);
+    await page.close();
+}
+
 async function checkStalledFrame() {
     // Simulate an iPhone that submits the first frame and stalls on the
     // second. Keep the real first frame, then shorten only the watchdog.
@@ -150,6 +184,7 @@ async function verify() {
     await fallback.waitForFunction(() => document.querySelector('#frame-rate').textContent.includes('WebGL 2'));
     await fallback.close();
     await checkInterruptedCompile();
+    await checkCouplingStall();
     await checkStalledFrame();
 }
 

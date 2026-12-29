@@ -1,3 +1,5 @@
+import { trace } from './benchmark-trace.js';
+
 export class WarmupError extends Error {}
 
 // postrender fires before the WebGPU command buffer is submitted. Wait for
@@ -34,12 +36,30 @@ export async function warmUp(app, samples, render, report) {
                 // Give the browser a chance to paint the status before app.start().
                 step('Compiling shaders');
                 await Promise.race([new Promise(requestAnimationFrame), failure]);
-                compiling = app.on('precompile:progress', fraction => {
-                    step(`Compiling shaders · ${Math.round(fraction * 100)}%`);
-                });
-                const compiled = app.precompile({ frustumCulling: true });
-                if (index === 0) app.start();
-                await Promise.race([compiled, failure]);
+                // PlayCanvas 2.25 reports an aggregate fraction. Only the traced
+                // serial queue can map the pending count to one render target.
+                const queue = device.renderPipeline;
+                const create = queue.createAsync;
+                const jobs = [];
+                if (trace) {
+                    queue.createAsync = function (...args) {
+                        const [, , , shader, target] = args;
+                        jobs.push(`${target.name} #${shader.id}`);
+                        return create.apply(this, args);
+                    };
+                }
+                try {
+                    compiling = app.on('precompile:progress', fraction => {
+                        const done = jobs.length - queue.pendingCount;
+                        const job = jobs[done] ? ` · ${done + 1}/${jobs.length} ${jobs[done]}` : '';
+                        step(`Compiling shaders · ${Math.round(fraction * 100)}%${job}`);
+                    });
+                    const compiled = app.precompile({ frustumCulling: true });
+                    if (index === 0) app.start();
+                    await Promise.race([compiled, failure]);
+                } finally {
+                    if (trace) queue.createAsync = create;
+                }
                 step('Drawing frame');
                 app.renderNextFrame = true;
             }
