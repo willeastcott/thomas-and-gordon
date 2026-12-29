@@ -1,5 +1,6 @@
 import { createGraphicsDevice, DEVICETYPE_WEBGL2, DEVICETYPE_WEBGPU, platform } from 'playcanvas';
 import { trace } from './benchmark-trace.js';
+import { useUniformWrites } from './webgpu-uniforms.js';
 
 export const canvas = document.querySelector('#film');
 const query = new URLSearchParams(location.search);
@@ -10,7 +11,15 @@ export const device = await createGraphicsDevice(canvas, {
     deviceTypes: webgl ? [DEVICETYPE_WEBGL2] : [DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2],
     antialias: false, alpha: false, powerPreference: 'high-performance'
 });
-// Bound simultaneous compiler work on iOS. Use the same serial queue
-// for diagnostics so a stalled pipeline can be identified by its position.
-if (device.isWebGPU && (platform.ios || trace)) device.renderPipeline.maxAsyncCreations = 1;
+if (device.isWebGPU) {
+    // iPad Safari can identify itself as desktop Safari.
+    const ios = platform.ios || (platform.browserName === 'safari' && platform.touch);
+    function configureUploads() {
+        // Device restoration creates fresh pipeline and uniform pools.
+        if (ios || trace) device.renderPipeline.maxAsyncCreations = 1;
+        if (ios) useUniformWrites(device);
+    }
+    configureUploads();
+    device.on('devicerestored', configureUploads);
+}
 canvas.dataset.renderer = device.isWebGPU ? 'WebGPU' : 'WebGL 2';

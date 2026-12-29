@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
-import { chromium } from 'playwright-core';
+import { chromium, devices } from 'playwright-core';
 import sharp from 'sharp';
 import { preview } from 'vite';
 
@@ -89,6 +89,34 @@ async function measure(renderer, expected) {
         console.log(run, expected, '\n' + await dialog.locator('table').innerText());
         await dialog.getByRole('button').click();
     }
+    await page.close();
+}
+
+async function checkUniformWrites() {
+    // Exercise the iOS upload path on Chrome's real WebGPU device. Recreate
+    // the reported failure if the renderer tries to map a staging buffer.
+    const page = await browser.newPage(devices['iPhone 14 Pro']);
+    page.on('pageerror', e => errors.push(e.message));
+    await page.addInitScript(() => {
+        window.stagingMaps = 0;
+        const getRange = GPUBuffer.prototype.getMappedRange;
+        GPUBuffer.prototype.getMappedRange = function (...args) {
+            if (this.usage & GPUBufferUsage.MAP_WRITE) {
+                window.stagingMaps++;
+                throw new DOMException('getMappedRange failed', 'OperationError');
+            }
+            return getRange.apply(this, args);
+        };
+    });
+    await page.goto(server.resolvedUrls.local[0] + '?benchmark=landscape&soak&renderer=webgpu&trace');
+    await page.waitForSelector('#start:enabled, #stage.failed', { timeout: 90000 });
+    assert.equal(await page.locator('#problem').innerText(), '');
+    assert.equal(await page.locator('#film').getAttribute('data-renderer'), 'WebGPU');
+    await page.locator('#start').click();
+    await page.waitForFunction(() => document.querySelector('#frame-rate').textContent.includes('Gordon · 3/40') ||
+        document.querySelector('#stage').classList.contains('failed'));
+    assert.equal(await page.locator('#problem').innerText(), '');
+    assert.equal(await page.evaluate(() => window.stagingMaps), 0);
     await page.close();
 }
 
@@ -183,6 +211,7 @@ async function verify() {
     await fallback.locator('#start').click();
     await fallback.waitForFunction(() => document.querySelector('#frame-rate').textContent.includes('WebGL 2'));
     await fallback.close();
+    await checkUniformWrites();
     await checkInterruptedCompile();
     await checkCouplingStall();
     await checkStalledFrame();
@@ -204,7 +233,7 @@ try {
         await verify();
     }
     assert.deepEqual(errors, []);
-    if (!benchmark) console.log('Verified WebGPU, forced WebGL 2, adapter fallback, interrupted compilation and stalled frame recovery.');
+    if (!benchmark) console.log('Verified WebGPU, forced WebGL 2, iOS uniform uploads, adapter fallback, interrupted compilation and stalled frame recovery.');
 } finally {
     await browser?.close();
     await server.close();
