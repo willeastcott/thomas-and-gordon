@@ -7,7 +7,8 @@ import { parallax } from './parallax.js';
 import { newBreeze } from './weather.js';
 import { animated, setAnimated } from './reply.js';
 import { monitorPlayback } from './playback-stats.js';
-import { benchmark, benchmarkHint, shotBenchmark } from './benchmark.js';
+import { warmUp } from './warmup.js';
+import { benchmark, benchmarkHint, benchmarkShots, shotBenchmark } from './benchmark.js';
 
 const $ = (q) => document.querySelector(q);
 const audio = $('audio'),
@@ -341,9 +342,10 @@ function credits(t) {
 
 
 export async function init(progress, failed) {
+    const introWeight = benchmark ? 20 : 58;
     progress(8);
     await Promise.all([
-        loadIntro((ratio) => progress(8 + ratio * 58, ratio === 1 ? 'Building the opening…' : null)),
+        loadIntro((ratio) => progress(8 + ratio * introWeight, ratio === 1 ? 'Building the opening…' : null)),
         audio.error
             ? Promise.reject(audio.error)
             : audio.readyState
@@ -353,7 +355,7 @@ export async function init(progress, failed) {
                     audio.onerror = () => fail(audio.error);
                 })
     ]);
-    progress(74, 'Preparing the opening…');
+    progress(benchmark ? 30 : 74, benchmark ? 'Preparing the test…' : 'Preparing the opening…');
     const actors = cast(),
         scenery = buildRailway();
     const reflect = coachReflections();
@@ -368,16 +370,28 @@ export async function init(progress, failed) {
         reflect.animate(t, p);
         app.renderNextFrame = true;
     }
-    // Warm only the three opening shots. Keep the poster on the cover
-    // until the live two-engine composition can replace it.
-    const samples = [1.3, 16.4, 27.8, 0];
-    for (const [i, t] of samples.entries()) {
-        render(t);
-        const drawn = new Promise((resolve) => app.once('postrender', resolve));
-        if (i === 0) app.start();
-        await drawn;
-        progress(75 + ((i + 1) * 25) / samples.length);
+    async function addStory() {
+        await scenery.addStory();
+        actors.addStory();
+        reflect.addStory();
     }
+    // A benchmark never plays the opening. Warm its own shots behind the
+    // poster, without compiling the rest of the film or timing startup.
+    if (benchmark) {
+        stage.dataset.story = 'loading';
+        await loadStory(ratio => progress(30 + ratio * 35, 'Loading the test…'));
+        progress(67, 'Building the railway…');
+        await addStory();
+        storyReady = true;
+    }
+    const samples = benchmark
+        ? [...benchmarkShots, ['Cover', -1]]
+        : [['Windmill', 1.3], ['Bridge', 16.4], ['Station', 27.8], ['Opening', 0]];
+    await warmUp(app, samples, render, (index, name) => {
+        progress(75 + index * 25 / samples.length, `${canvas.dataset.renderer} · ${name}`);
+    });
+    if (benchmark) stage.dataset.story = 'ready';
+    progress(100);
     await new Promise(requestAnimationFrame);
     function checkBoundary() {
         if (opening || storyReady || waiting || audio.currentTime < intro.end) return;
@@ -464,9 +478,7 @@ export async function init(progress, failed) {
             icons();
             return;
         }
-        await scenery.addStory();
-        actors.addStory();
-        reflect.addStory();
+        await addStory();
         // Request the story shaders one shot at a time without presenting
         // those frames. The ordinary precompile loop would stop the intro
         // until every shader had finished. Restore the live pose immediately.
@@ -486,15 +498,10 @@ export async function init(progress, failed) {
                 }
             }
         }
-        // Let asynchronous WebGPU pipelines finish before timing the
-        // benchmark. Normal playback can continue throughout the intro.
-        if (benchmark && device.isWebGPU) {
-            while (device.getPrecompilePendingCount()) await new Promise(requestAnimationFrame);
-        }
         storyReady = true;
         app.renderNextFrame = true;
         app.once('postrender', () => { stage.dataset.story = 'ready'; });
         releaseWait();
     }
-    return startStory;
+    return benchmark ? null : startStory;
 }

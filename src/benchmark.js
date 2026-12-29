@@ -21,6 +21,8 @@ const clips = [
     ['Express', 247.45],
     ['Viaduct', 276.3]
 ];
+// The effects test already primes each variant before measuring it.
+export const benchmarkShots = effects ? [['Knapford', clips[0][1]]] : clips;
 const sustained = query.has('soak');
 const rounds = sustained ? 8 : 2;
 const warmup = effects ? 0.6 : 0.3;

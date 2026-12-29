@@ -117,6 +117,8 @@ The [player](../src/engine.js) initialises PlayCanvas `AppBase` with a [WebGPU o
 
 The player requests WebGPU first. PlayCanvas falls back to WebGL 2 if the API is unavailable or device creation fails. The custom materials and steam effect include native WGSL and GLSL. No shader translator is downloaded.
 
+The benchmark prepares its own shots and displays the renderer and shot name during warm-up. It waits for the end of each frame and, on WebGPU, for the submitted GPU work to finish. A device error or a 30-second stall while the page is visible shows a diagnostic. The WebGL 2 retry preserves the test settings. Ordinary playback automatically retries in WebGL 2 if WebGPU fails during opening warm-up.
+
 Run `npm run build` then `npm run benchmark:renderers` for an uncapped desktop comparison in Chrome. It prints first and repeat timings for each backend and fails if WebGPU falls back.
 
 Compare `?benchmark=landscape&renderer=webgpu` with `?benchmark=landscape&renderer=webgl2` at 1398 × 786 with 4× MSAA. The first URL permits fallback. Check the renderer on both results before comparing. Add `&soak` for eight rounds. For full playback use `?stats&renderer=webgpu` and `?stats&renderer=webgl2`. WebGPU uses 4× MSAA on phones too. Add `&fixed=landscape` to both full playback URLs for matching resolution, depth of field and MSAA.
@@ -285,7 +287,7 @@ Run `npm ci` and `npm run build` first. The browser tests use the locally instal
 | `npm run test:life` | Framing across all shots, pointer, touch, simulated tilt, reduced motion and reverse seeks |
 | `npm run test:station` | Bridge shadows, branch coach wheels and spacing, doors, passengers, cab crews and glazing, clock, guard, coupling, buffer springs, sleeping faces, steam and water |
 | `npm run test:instancing` | Shared limb geometry, colour regions and AO, plus WebGL draw counts and per-pass triangle totals with and without instancing across all shots |
-| `npm run test:renderers` | Check the production build on a WebGPU-capable Chrome installation, compare frames in both orientations and simulate an unavailable adapter |
+| `npm run test:renderers` | Check the production build on a WebGPU-capable Chrome installation, compare frames in both orientations, simulate an unavailable adapter and exercise recovery from a stalled frame |
 | `npm run test:shadow-cache` | Compare cached and live shadows in portrait and landscape across motion, cuts and backwards seeks |
 | `npm run test:benchmark` | Both benchmark modes, fixed resolution through rotation, silent playback, results and replay |
 | `npm run test:depth` | Equal-depth comparisons at the beginning, middle and end of each shot |

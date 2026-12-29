@@ -122,6 +122,7 @@ canvas {
     font-size: clamp(11px, 3.2cqw, 15px);
 }
 #poster {
+    object-fit: cover;
     background: #0d213a;
 }
 [hidden],
@@ -258,6 +259,7 @@ input:focus-visible {
     text-shadow: 0 1px 5px #071324;
 }
 #problem {
+    overflow-wrap: anywhere;
     max-width: 32cqw;
     margin: 0 0 1.2em;
 }

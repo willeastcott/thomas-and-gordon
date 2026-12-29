@@ -173,7 +173,11 @@ const bounce = node('Bounce');
 bounce.addComponent('light', { type: 'directional', color: col('cadfff'), intensity: 0.66 });
 bounce.setEulerAngles(68, 142, 0);
 // Fixed-resolution performance comparisons always use the wide master.
-document.querySelector('#stage').classList.toggle('adaptive', !fixedSize);
+if (fixedSize) {
+    // Match the poster to the fixed 16:9 camera even on an upright phone.
+    document.querySelector('#stage picture source').remove();
+    document.querySelector('#stage').classList.remove('adaptive');
+}
 let displayRatio;
 function resize() {
     displayRatio = window.devicePixelRatio;

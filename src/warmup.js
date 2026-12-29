@@ -1,0 +1,47 @@
+export class WarmupError extends Error {}
+
+// postrender fires before the WebGPU command buffer is submitted. Wait for
+// frameend too, and drain each submission before preparing the next set.
+export async function warmUp(app, samples, render, report) {
+    const device = app.graphicsDevice;
+    const gpu = device.wgpu;
+    for (const [index, [name, time]] of samples.entries()) {
+        report(index, name);
+        let timer, drawn, ended, lost, rejectFrame;
+        const failure = new Promise((_, reject) => { rejectFrame = reject; });
+        const onError = event => rejectFrame(event.error ?? event.reason ?? event.message);
+        // Background tabs can suspend animation frames for an arbitrary time.
+        function arm() {
+            clearTimeout(timer);
+            if (!document.hidden) timer = setTimeout(() => rejectFrame('No frame after 30 seconds.'), 30000);
+        }
+        try {
+            arm();
+            document.addEventListener('visibilitychange', arm);
+            window.addEventListener('error', onError);
+            window.addEventListener('unhandledrejection', onError);
+            gpu?.addEventListener('uncapturederror', onError);
+            lost = device.once('devicelost', () => rejectFrame('Graphics device lost.'));
+            render(time);
+            const frame = new Promise(resolve => {
+                drawn = app.once('postrender', () => { ended = app.once('frameend', resolve); });
+            });
+            if (index === 0) app.start();
+            await Promise.race([frame, failure]);
+            if (gpu) await Promise.race([gpu.queue.onSubmittedWorkDone(), failure]);
+        } catch (error) {
+            app.renderNextFrame = false;
+            const detail = String(error?.message ?? error).slice(0, 200);
+            throw new WarmupError(`${name} · ${detail}`, { cause: error });
+        } finally {
+            clearTimeout(timer);
+            drawn?.off();
+            ended?.off();
+            lost?.off();
+            document.removeEventListener('visibilitychange', arm);
+            window.removeEventListener('error', onError);
+            window.removeEventListener('unhandledrejection', onError);
+            gpu?.removeEventListener('uncapturederror', onError);
+        }
+    }
+}

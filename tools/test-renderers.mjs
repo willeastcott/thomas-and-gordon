@@ -92,12 +92,43 @@ async function measure(renderer, expected) {
     await page.close();
 }
 
+async function checkStalledFrame() {
+    // Simulate an iPhone that submits the first frame and stalls on the
+    // second. Keep the real first frame, then shorten only the watchdog.
+    const page = await browser.newPage({ viewport: { width: 393, height: 695 }, isMobile: true });
+    await page.addInitScript(() => {
+        const second = () => document.querySelector('#loading label')?.textContent === 'WebGPU · Coupling';
+        const timeout = window.setTimeout;
+        window.setTimeout = (fn, delay, ...args) =>
+            timeout(fn, second() && delay === 30000 ? 1500 : delay, ...args);
+        const done = GPUQueue.prototype.onSubmittedWorkDone;
+        GPUQueue.prototype.onSubmittedWorkDone = function () {
+            if (second()) return new Promise(() => {});
+            return done.call(this);
+        };
+    });
+    await page.goto(server.resolvedUrls.local[0] + '?benchmark=landscape&soak&renderer=webgpu');
+    await page.locator('#retry').waitFor({ timeout: 90000 });
+    assert.match(await page.locator('#problem').innerText(), /WebGPU · Coupling · No frame/);
+    const poster = page.locator('#poster');
+    assert(await poster.isVisible());
+    assert.match(await poster.evaluate(img => img.currentSrc), /\/cover\.webp$/);
+    await page.getByRole('button', { name: 'Try WebGL 2' }).click();
+    await page.waitForSelector('#stage[data-story=ready]', { timeout: 90000 });
+    assert.equal(await page.locator('#film').getAttribute('data-renderer'), 'WebGL 2');
+    assert.equal(await page.locator('#film').evaluate(el => el.width), 1398);
+    assert(new URL(page.url()).searchParams.has('soak'));
+    await page.close();
+}
+
 async function verify() {
     await compare(await open('?renderer=webgl2', 'WebGL 2'), 'gl');
     await compare(await open('', 'WebGPU'), 'gpu');
     const fallback = await open('?stats', 'WebGL 2', true);
     await fallback.locator('#start').click();
     await fallback.waitForFunction(() => document.querySelector('#frame-rate').textContent.includes('WebGL 2'));
+    await fallback.close();
+    await checkStalledFrame();
 }
 
 try {
@@ -116,7 +147,7 @@ try {
         await verify();
     }
     assert.deepEqual(errors, []);
-    if (!benchmark) console.log('Verified WebGPU, forced WebGL 2 and automatic WebGL 2 fallback.');
+    if (!benchmark) console.log('Verified WebGPU, forced WebGL 2, adapter fallback and stalled frame recovery.');
 } finally {
     await browser?.close();
     await server.close();
